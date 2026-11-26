@@ -128,6 +128,20 @@ the engineering detail (3,700+ commits since 29 June 2026).
   with the in-app privacy setting, and they never include which project.
 
 ### Fixed
+- **ERC no longer reports a project's own libraries as missing.** In every demo, and in any
+  project whose `.kicad_pro` sits in a folder (a .zip with a top folder, a repository's
+  `hardware/`), the Electrical Rules Checker warned that the project's symbol libraries were
+  "not found" and its footprint libraries "not included" - 27 false warnings on the ECC83
+  demo and 234 on StickHub. Both now match KiCad: none.
+- Pressing Ctrl+X, Ctrl+V or another shortcut in the 3D viewer could edit the board hidden
+  behind it, and sometimes crashed. The board editor now ignores keys while the 3D viewer is
+  open, as KiCad's separate 3D window does.
+- Save As, Rename, Change filename, saving a demo copy and naming a 3D viewer preset or
+  viewport now ask in ZiroEDA's own dialog. They used the browser's prompt box, which some
+  browsers refuse, so Save As failed there.
+- Pages translated with the browser's built-in translator (Chrome's "Translate this page") no
+  longer break: menus and dialogs could stop updating with a "NotFoundError".
+- The Footprint Editor's tab title no longer reads "Footprint Editor" twice.
 - A second browser tab (or another device) with the same project open could
   replace the schematic open in the first with an empty sheet.
 - A failed cloud save is tried again by itself (after 15 seconds, backing off
