@@ -27,5 +27,14 @@ describe('formatTitle', () => {
     expect(formatTitle('Footprint Editor')).toBe(`Footprint Editor · ${APP_NAME}`);
     expect(formatTitle('Footprint Editor', null, true)).toBe(`Footprint Editor · ${APP_NAME}`);
     expect(formatTitle('Symbol Editor', '  ')).toBe(`Symbol Editor · ${APP_NAME}`);
+    // A frame's own placeholder for no document is no document.
+    expect(formatTitle('Footprint Editor', '[no footprint loaded]')).toBe(
+      `Footprint Editor · ${APP_NAME}`,
+    );
+    expect(formatTitle('Symbol Editor', ' [no symbol loaded] ', true)).toBe(
+      `Symbol Editor · ${APP_NAME}`,
+    );
+    // A bracketed part of a document's name is the name.
+    expect(formatTitle('Symbol Editor', '[lib]:R')).toBe(`[lib]:R, Symbol Editor · ${APP_NAME}`);
   });
 });

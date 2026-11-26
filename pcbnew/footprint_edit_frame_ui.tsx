@@ -84,7 +84,11 @@ import {
 } from '@ziroeda/common/tool/library_editor_control.js';
 import type { TOOL_ACTION } from '@ziroeda/common/tool/tool_action.js';
 import type { ToolbarDefaults, ToolbarLoc } from '@ziroeda/common/tool/ui/toolbar_configuration.js';
-import { formatTitle, useDocumentTitle } from '@ziroeda/common/use_document_title.js';
+import {
+  FRAME_TITLE_SEPARATOR,
+  formatTitle,
+  useDocumentTitle,
+} from '@ziroeda/common/use_document_title.js';
 import { useUnsavedGuard } from '@ziroeda/common/use_unsaved_guard.js';
 import { type FocusLike, wasBrowserSuppressed } from '@ziroeda/common/browser_hotkeys.js';
 import { KiStatusBar } from '@ziroeda/common/widgets/kistatusbar.js';
@@ -1268,7 +1272,13 @@ export function FootprintEditFrame({
   });
 
   const modified = frame.IsContentModified();
-  useDocumentTitle('footprints', formatTitle(FP_FRAME_NAME, title, false));
+  // The tab names the document half of the frame title, before its " — Footprint Editor".
+  const titleSep = title.lastIndexOf(FRAME_TITLE_SEPARATOR);
+  const fpDocument = titleSep >= 0 ? title.slice(0, titleSep) : title;
+  useDocumentTitle(
+    'footprints',
+    formatTitle(FP_FRAME_NAME, fpDocument.replace(/^\*/, ''), fpDocument.startsWith('*')),
+  );
   useUnsavedGuard(modified);
 
   // ----- Appearance ------------------------------------------------------------------

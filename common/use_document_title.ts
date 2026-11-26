@@ -24,9 +24,13 @@ import { _ } from '@ziroeda/wx/translation.js';
 /** The app name every title ends with, matching index.html's default. */
 export const APP_NAME = PRODUCT;
 
-/** `*doc, Editor · ZiroEDA`, or `Editor · ZiroEDA` with no doc. */
+/**
+ * `*doc, Editor · ZiroEDA`, or `Editor · ZiroEDA` with no doc - and a frame's bracketed
+ * placeholder for none ("[no footprint loaded]") is no doc.
+ */
 export function formatTitle(editor: string, doc?: string | null, modified = false): string {
-  const name = doc?.trim();
+  const trimmed = doc?.trim() ?? '';
+  const name = /^\[[^\]]*\]$/.test(trimmed) ? '' : trimmed;
   const head = name ? `${modified ? '*' : ''}${name}, ${_(editor)}` : _(editor);
   return `${head} · ${APP_NAME}`;
 }
