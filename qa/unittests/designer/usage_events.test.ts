@@ -147,6 +147,23 @@ describe('phone_gate', () => {
   });
 });
 
+describe('translate_bar', () => {
+  it('counts the offer once per page load and language, and every answer, from common/', () => {
+    const r = recorder();
+    r.events.onCommonEvent('translate_bar', { action: 'shown', lang: 'th' });
+    r.events.onCommonEvent('translate_bar', { action: 'shown', lang: 'th' });
+    r.events.onCommonEvent('translate_bar', { action: 'shown', lang: 'vi' });
+    r.events.onCommonEvent('translate_bar', { action: 'close', lang: 'th' });
+    r.events.onCommonEvent('translate_bar', { action: 'switch', lang: 'th' });
+    expect(r.sent).toEqual([
+      ['translate_bar', { action: 'shown', lang: 'th' }],
+      ['translate_bar', { action: 'shown', lang: 'vi' }],
+      ['translate_bar', { action: 'close', lang: 'th' }],
+      ['translate_bar', { action: 'switch', lang: 'th' }],
+    ]);
+  });
+});
+
 describe('load_timing', () => {
   const nav = (o: Partial<NavTiming>): NavTiming => ({
     responseStart: 212.4,

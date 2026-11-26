@@ -14,7 +14,10 @@
  *  - `phone_gate`: the small-screen card was shown, and which of its two buttons
  *    (copy the link, email it) was used;
  *  - `welcome_card`: the project manager's welcome card was shown, and which way in was
- *    taken (`demo:<id>`, `open`, `zip`, `github`, `new`).
+ *    taken (`demo:<id>`, `open`, `zip`, `github`, `new`);
+ *  - `translate_bar`: the browser was translating the page and the bar offered the
+ *    interface's own catalog (`shown`), and whether it was taken (`switch`) or closed
+ *    (`close`), with the catalog's code (`th`).
  *
  * Kept apart from usage.ts, which reads the build's key and the browser at load, so this
  * logic can be tested with a fake sender and clock.
@@ -27,6 +30,7 @@ export class UsageEvents {
   private edits = 0;
   private gateShown = false;
   private welcomeShown = false;
+  private readonly translateBarShown = new Set<string>();
 
   constructor(
     private readonly send: SendUsage,
@@ -39,6 +43,8 @@ export class UsageEvents {
     if (aEvent === 'edit') this.onEdit(String(aProps.frame ?? 'unknown'));
     else if (aEvent === 'phone_gate') this.onGate(String(aProps.action ?? 'shown'));
     else if (aEvent === 'welcome') this.onWelcome(String(aProps.action ?? 'shown'));
+    else if (aEvent === 'translate_bar')
+      this.onTranslateBar(String(aProps.action ?? 'shown'), String(aProps.lang ?? ''));
   }
 
   onEdit(aFrame: string): void {
@@ -71,6 +77,15 @@ export class UsageEvents {
       this.welcomeShown = true;
     }
     this.send('welcome_card', { action: aAction });
+  }
+
+  /** As onGate, per language: the offer counted once per page load, each answer every time. */
+  onTranslateBar(aAction: string, aLang: string): void {
+    if (aAction === 'shown') {
+      if (this.translateBarShown.has(aLang)) return;
+      this.translateBarShown.add(aLang);
+    }
+    this.send('translate_bar', { action: aAction, lang: aLang });
   }
 }
 

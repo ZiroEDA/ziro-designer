@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (C) 2026 ZiroEDA and contributors. */
+/* The translation offer floats over whichever view is up: its placement only. The strip's
+   own ink, height and inset are .ze-infobar's (common/widgets/shell.css). */
+.ze-translated-page-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--wx-border) * 8);
+  transform: translateX(-50%);
+  z-index: 9000;
+  max-width: calc(100vw - var(--wx-border) * 8);
+  border: var(--aui-pane-border-size) solid var(--chrome-border);
+}

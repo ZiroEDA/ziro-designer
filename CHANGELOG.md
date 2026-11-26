@@ -12,6 +12,10 @@ the engineering detail (3,700+ commits since 29 June 2026).
 ## [Unreleased]
 
 ### Added
+- **ZiroEDA offers its own translation when the browser is translating the page.** If you
+  use Chrome's "Translate this page" and ZiroEDA has that language (it ships all of KiCad's
+  translations, Thai among them), a bar offers to switch to it: KiCad's own wording instead
+  of a machine translation. It is the same setting as Preferences > Set Language.
 - **A welcome card on the home screen**: with no project open, the project manager offers
   three demo boards to try (each opens straight into the PCB editor), opening your own KiCad
   project (a folder, a .zip, from GitHub, or dropped on the window) and starting a new one.

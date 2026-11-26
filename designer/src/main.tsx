@@ -16,6 +16,7 @@ import { ChatWidget } from './support/ChatWidget.js';
 import { DesktopGate } from './mobile/DesktopGate.js';
 import { ErrorBoundary } from './ui/ErrorBoundary.js';
 import { StorageBanner } from './ui/StorageBanner.js';
+import { TranslatedPageBar } from './ui/TranslatedPageBar.js';
 import { TooltipLayer } from '@ziroeda/common/widgets/tooltip.js';
 import { HotkeyListHost } from './ui/hotkey_list_host.js';
 import { SENTRY, SetSentryBackend, SetSentryBuildInfo } from '@ziroeda/common/app_monitor.js';
@@ -174,6 +175,9 @@ if (missing.length > 0) {
                 <ChatWidget />
               </AuthProvider>
               <StorageBanner />
+              {/* Outside the auth tree, as the storage banner: a class reading the sign-in
+                wall through the browser's translator is offered the interface's own. */}
+              <TranslatedPageBar />
               {/* One tooltip layer for the whole document. It draws every tooltip
                 in the app, including the ~460 plain `title` attributes across the
                 editors and dialogs, by borrowing the attribute for the duration
