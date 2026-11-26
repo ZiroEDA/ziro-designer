@@ -22,6 +22,7 @@ import { SENTRY, SetSentryBackend, SetSentryBuildInfo } from '@ziroeda/common/ap
 import { GetBuildVersion, GetMajorMinorVersion } from '@ziroeda/common/build_version.js';
 import { SENTRY_RELEASE, sentryBackend } from './telemetry/sentry_backend.js';
 import { installGlobalErrorHandlers } from './telemetry/global_handlers.js';
+import { installTranslateGuard } from './ui/translate_guard.js';
 import { startUsageStats } from './telemetry/usage.js';
 import { installOverlayScrollbars } from '@ziroeda/common/widgets/overlay_scrollbars.js';
 import { installDialogSizeHints } from '@ziroeda/common/dialog_shim.js';
@@ -52,6 +53,8 @@ SENTRY.Instance().Init();
 // pointer handler, a key handler or an await — none of which reach a boundary,
 // all of which were going to a console nobody reads.
 installGlobalErrorHandlers();
+// Before the first render: the browser's page translation must not break React's DOM updates.
+installTranslateGuard();
 // Anonymous usage counts (screens, active minutes, referrer). Nothing is sent
 // without VITE_POSTHOG_KEY, with privacy.usage_stats off, or under DNT/GPC.
 startUsageStats();
