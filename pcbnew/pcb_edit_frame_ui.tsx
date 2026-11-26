@@ -5400,6 +5400,12 @@ export function PcbEditor({
       // Hidden frames must not act on global hotkeys (editors stay mounted
       // behind display:none; no stamp = standalone build, always active).
       if ((document.body.dataset.activeView ?? 'pcb') !== 'pcb') return;
+      // Nor while the 3D viewer covers it: upstream that is a window of its own
+      // (EDA_3D_VIEWER_FRAME, a KIWAY_PLAYER), so the board editor has no keyboard while
+      // it is in front. The overlay claims the unmodified keys; a modified one reached
+      // this chain, and Ctrl+X cut the board's selection behind the viewer - with no
+      // canvas to refresh when the board view was never shown.
+      if (show3DRef.current) return;
       // The 3D viewer overlay claims every unmodified key while it is up.
       // `defaultPrevented` means someone already acted on this key - EXCEPT
       // when it was our own browser suppressor, which runs in the capture phase
