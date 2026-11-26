@@ -52,7 +52,8 @@ import {
   openGithubProject,
 } from './github_source.js';
 import { SingleChoiceDialog } from '@ziroeda/common/dialogs/dialog_single_choice.js';
-import { DisplayErrorMessage } from '@ziroeda/common/confirm.js';
+import { DisplayErrorMessage, DisplayInfoMessage, IsOK } from '@ziroeda/common/confirm.js';
+import { ShowTextEntryModal } from '@ziroeda/common/dialogs/dialog_text_entry.js';
 import {
   IMPORT_FORMATS,
   acceptFor,
@@ -745,7 +746,7 @@ export function HomePage({
   const removeUnrecoverable = async (failures: SyncFailure[]): Promise<void> => {
     const doomed = failures.filter((f) => f.unrecoverable);
     if (doomed.length === 0) return;
-    const ok = window.confirm(
+    const ok = await IsOK(
       `Remove ${doomed.length} damaged project${doomed.length === 1 ? '' : 's'} from the cloud?\n\n` +
         'Their files are missing from storage and no earlier version is intact, so ' +
         'they cannot be opened on any device. Anything still on this device is left alone.',
@@ -1526,7 +1527,15 @@ export function HomePage({
   // File > Save As: copy the whole project under a new name and persist it.
   const saveAsProject = async (): Promise<void> => {
     if (!picked) return;
-    const name = sanitizeProjectName(window.prompt('Save project as:', `${projName}-copy`) ?? '');
+    // KICAD_MANAGER_CONTROL::SaveProjectAs asks for the new project's place ("Save Project To");
+    // a browser project is named, not placed.
+    const name = sanitizeProjectName(
+      (await ShowTextEntryModal({
+        message: _('Save project as:'),
+        caption: _('Save Project To'),
+        value: `${projName}-copy`,
+      })) ?? '',
+    );
     if (!name) return;
     const anyPath = (proFile?.name ?? picked[0]?.name ?? '').replace(/\\/g, '/');
     const firstSeg = anyPath.includes('/') ? `${anyPath.split('/')[0]}/` : '';
@@ -1609,7 +1618,7 @@ export function HomePage({
       // A corrupt gzip blob, an IndexedDB read that fails, a decode error: all
       // reach here, and all leave the project in place, so retrying or
       // exporting it is still possible. Saying so is the whole fix.
-      window.alert(
+      DisplayErrorMessage(
         `Could not open this project: ${e instanceof Error ? e.message : String(e)}\n\n` +
           (fromAccount
             ? 'It is still in your account — nothing has been deleted. Check the connection and open it again.'
@@ -1630,7 +1639,9 @@ export function HomePage({
    * name is unfindable in the list it lives in.
    */
   const renameStored = async (id: string, current: string): Promise<void> => {
-    const next = window.prompt('Rename project', current)?.trim();
+    const next = (
+      await ShowTextEntryModal({ message: '', caption: _('Rename Project'), value: current })
+    )?.trim();
     if (!next || next === current) return;
     await renameProject(id, next);
     refreshSaved();
@@ -1651,7 +1662,7 @@ export function HomePage({
   const removeStored = async (id: string): Promise<void> => {
     const p = saved.find((x) => x.id === id);
     const where = userId ? 'this browser and your account' : 'this browser';
-    if (!window.confirm(`Delete "${p?.name ?? 'this project'}" from ${where}?`)) return;
+    if (!(await IsOK(`Delete "${p?.name ?? 'this project'}" from ${where}?`))) return;
     await deleteProject(id);
     // Nothing else will ever reference these snapshots again.
     await deleteProjectHistory(id);
@@ -2082,18 +2093,23 @@ export function HomePage({
       })),
     );
   };
-  const renamePath = (path: string): void => {
+  // PROJECT_TREE_PANE::onRenameFile: wxTextEntryDialog( msg, _( "Change filename" ), buffer ).
+  const renamePath = async (path: string): Promise<void> => {
     const current = path.split('/').pop()!;
-    const name = window.prompt(_("Change filename: '%s'").replace('%s', current), current);
+    const name = await ShowTextEntryModal({
+      message: _("Change filename: '%s'").replace('%s', current),
+      caption: _('Change filename'),
+      value: current,
+    });
     if (!name || !picked) return;
     const next = renameTreeEntry(picked, stripPrefix, path, name);
-    if (!next) window.alert('That name is empty or already taken.');
+    if (!next) DisplayErrorMessage('That name is empty or already taken.');
     else void applyTreeOp(next);
   };
-  const deletePaths = (paths: Set<string>): void => {
+  const deletePaths = async (paths: Set<string>): Promise<void> => {
     if (!picked || paths.size === 0) return;
     const what = paths.size === 1 ? `'${[...paths][0]}'` : `${paths.size} items`;
-    if (!window.confirm(`Delete ${what} and their contents?`)) return;
+    if (!(await IsOK(`Delete ${what} and their contents?`))) return;
     void applyTreeOp(deleteTreeEntries(picked, stripPrefix, paths));
   };
 
@@ -2108,9 +2124,9 @@ export function HomePage({
   // Menu bar transcribed from the upstream manager (see home/menubar.ts).
   const clearRecent = async (): Promise<void> => {
     if (
-      !window.confirm(
+      !(await IsOK(
         'Remove all projects saved in this browser? Cloud copies are kept for signed-in accounts.',
-      )
+      ))
     )
       return;
     for (const pr of saved) {
@@ -2726,22 +2742,24 @@ export function HomePage({
               return;
             }
             const { name } = decided;
-            // wxFD_OVERWRITE_PROMPT, then KIDIALOG's "Similar files already
-            // exist in the destination folder." Both come down to the same
-            // question here, because a project of this name already existing
-            // is exactly what `ingest` would overwrite.
-            if (
-              takenProjectNames.has(name.toLowerCase()) &&
-              !window.confirm(
-                `A project named \u201c${name}\u201d already exists.  Do you want to replace it?`,
-              )
-            ) {
-              return;
-            }
-            // settings->m_RecentTemplates, written once the project is made.
             const t = tplChosen;
-            setRecentTemplates((prev) => [t.id, ...prev.filter((id) => id !== t.id)].slice(0, 5));
-            void createFromTpl(t, name);
+            void (async () => {
+              // wxFD_OVERWRITE_PROMPT, then KIDIALOG's "Similar files already
+              // exist in the destination folder." Both come down to the same
+              // question here, because a project of this name already existing
+              // is exactly what `ingest` would overwrite.
+              if (
+                takenProjectNames.has(name.toLowerCase()) &&
+                !(await IsOK(
+                  `A project named \u201c${name}\u201d already exists.  Do you want to replace it?`,
+                ))
+              ) {
+                return;
+              }
+              // settings->m_RecentTemplates, written once the project is made.
+              setRecentTemplates((prev) => [t.id, ...prev.filter((id) => id !== t.id)].slice(0, 5));
+              void createFromTpl(t, name);
+            })();
           }}
         />
       )}
@@ -2970,7 +2988,7 @@ export function HomePage({
               try {
                 const files = await restoreSnapshot(openProjectId, snapshot.id);
                 if (!files) {
-                  window.alert('That version is no longer available.');
+                  await DisplayInfoMessage('That version is no longer available.');
                   return;
                 }
                 // Upstream reopens its editors on the restored files

@@ -16,6 +16,7 @@
  * cannot host yet, so those tabs explain that and list packages read-only.
  */
 
+import { IsOK } from '@ziroeda/common/confirm.js';
 import { Button, Combo } from '@ziroeda/wx/controls.js';
 import { useMemo, useState, type JSX } from 'react';
 import { settings } from '../prefs/settings.js';
@@ -130,8 +131,8 @@ export function PluginManagerDialog({
   const queueInstall = (pkg: RepoPackage): void => {
     pcm.queue('install', pkg, activeRepo.name, activeRepo.url || undefined);
   };
-  const queueUpdate = (pkg: RepoPackage): void => {
-    if (pcm.isPinned(pkg.id) && !confirm(`"${pkg.name}" is pinned. Update it anyway?`)) return;
+  const queueUpdate = async (pkg: RepoPackage): Promise<void> => {
+    if (pcm.isPinned(pkg.id) && !(await IsOK(`"${pkg.name}" is pinned. Update it anyway?`))) return;
     pcm.queue('update', pkg, activeRepo.name, activeRepo.url || undefined);
   };
   const queueUninstall = (pkg: RepoPackage): void => {
@@ -218,7 +219,12 @@ export function PluginManagerDialog({
     return (
       <>
         {state === 'update_available' && (
-          <Button label={_('Update')} isDefault className="sm" onClick={() => queueUpdate(pkg)} />
+          <Button
+            label={_('Update')}
+            isDefault
+            className="sm"
+            onClick={() => void queueUpdate(pkg)}
+          />
         )}
         {pkg.kind === 'colortheme' && !isActiveTheme && (
           <Button label={_('Set active')} className="sm" onClick={() => applyTheme(pkg)} />

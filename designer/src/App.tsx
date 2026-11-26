@@ -25,7 +25,8 @@ import type { PickedFile } from '@ziroeda/eeschema/sch_edit_frame_ui.js';
 import { placeEditorFiles } from './home/editor_files.js';
 import { cloudRetryDelay } from './cloud/push_retry.js';
 import { EMPTY_PCB } from './home/new_project.js';
-import { IsOK } from '@ziroeda/common/confirm.js';
+import { DisplayErrorMessage, IsOK } from '@ziroeda/common/confirm.js';
+import { ShowTextEntryModal } from '@ziroeda/common/dialogs/dialog_text_entry.js';
 import { ProgressDialog } from '@ziroeda/common/widgets/wx_progress_reporters.js';
 import { ProjectSyncProvider } from './sync/ProjectSyncProvider.js';
 import type { EditorKind } from '@ziroeda/eeschema/browser/project_sync_transport.js';
@@ -1690,9 +1691,15 @@ export function App(): JSX.Element {
     const cur = projectFilesRef.current;
     if (!cur || cur.length === 0) return;
     const suggested = projectNameOf(cur);
-    const name = (window.prompt('Save a copy of this demo as:', suggested) ?? '').trim();
-    if (!name) return;
     void (async () => {
+      const name = (
+        (await ShowTextEntryModal({
+          message: _('Save a copy of this demo as:'),
+          caption: _('Save a Copy'),
+          value: suggested,
+        })) ?? ''
+      ).trim();
+      if (!name) return;
       try {
         // Nothing to complete: a demo arrives whole now, so what is open IS
         // the whole demo. This used to fetch the 3D bodies and datasheets that
@@ -1706,7 +1713,7 @@ export function App(): JSX.Element {
         // while they still were not.
         setDemoProject(false);
       } catch (e) {
-        window.alert(`Could not save a copy: ${e instanceof Error ? e.message : String(e)}`);
+        DisplayErrorMessage(`Could not save a copy: ${e instanceof Error ? e.message : String(e)}`);
       }
     })();
   }, []);

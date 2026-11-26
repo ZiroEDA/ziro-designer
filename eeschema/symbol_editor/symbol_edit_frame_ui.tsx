@@ -21,6 +21,7 @@
  *
  * What it reaches into `designer/` for arrives as {@link SYMBOL_EDIT_FRAME_APP}.
  */
+import { ShowTextEntryModal } from '@ziroeda/common/dialogs/dialog_text_entry.js';
 import type { ToolEntry } from '@ziroeda/common/tool/action_toolbar_types.js';
 import {
   type JSX,
@@ -505,7 +506,8 @@ export function SymbolEditor({
       case 'DIALOG_LIB_FIELDS_TABLE': {
         const { scope } = aArg as { scope: SCOPE };
         const dialog = new DIALOG_LIB_FIELDS_TABLE(frame, scope, {
-          textEntry: async (aMessage, _aCaption, aValue) => window.prompt(aMessage, aValue),
+          textEntry: (aMessage, aCaption, aValue) =>
+            ShowTextEntryModal({ message: aMessage, caption: aCaption, value: aValue }),
           handleUnsavedChanges: (aMessage, aSave) =>
             new Promise((resolve) =>
               setUnsaved({

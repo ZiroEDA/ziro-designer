@@ -29,6 +29,8 @@
  * `DISPLAY_FOOTPRINTS_FRAME` owns a one-footprint `BOARD` and `Update3DView`
  * ships that.
  */
+import { ShowTextEntryModal } from '@ziroeda/common/dialogs/dialog_text_entry.js';
+import { IsOK } from '@ziroeda/common/confirm.js';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   useCommonSettings,
@@ -362,18 +364,28 @@ export function Viewer3DFrame({
         return;
       }
       if (value === _('Save preset...')) {
-        const name = window.prompt(_('Layer preset name:'))?.trim();
-        if (!name) return;
-        if (presetNames.includes(name) && !window.confirm(_('Overwrite existing preset?'))) return;
-        settings.updateViewer3d((st) => {
-          const row = {
-            name,
-            layers: [...visible3d],
-            colors: Object.fromEntries([...layerColors].map(([k, c]) => [k, toCssColor(c, ', ')])),
-          };
-          st.layer_presets = [...st.layer_presets.filter((x) => x.name !== name), row];
-          st.current_layer_preset = name;
-        });
+        // APPEARANCE_CONTROLS_3D::onLayerPresetChanged: wxTextEntryDialog, then IsOK.
+        void (async () => {
+          const name = (
+            await ShowTextEntryModal({
+              message: _('Layer preset name:'),
+              caption: _('Save Layer Preset'),
+            })
+          )?.trim();
+          if (!name) return;
+          if (presetNames.includes(name) && !(await IsOK(_('Overwrite existing preset?')))) return;
+          settings.updateViewer3d((st) => {
+            const row = {
+              name,
+              layers: [...visible3d],
+              colors: Object.fromEntries(
+                [...layerColors].map(([k, c]) => [k, toCssColor(c, ', ')]),
+              ),
+            };
+            st.layer_presets = [...st.layer_presets.filter((x) => x.name !== name), row];
+            st.current_layer_preset = name;
+          });
+        })();
         return;
       }
       if (value === _('Delete preset...')) {
@@ -397,12 +409,17 @@ export function Viewer3DFrame({
     (value: string) => {
       if (value === PRESET_SEPARATOR_3D) return;
       if (value === _('Save viewport...')) {
-        const name = window.prompt(_('Viewport name:'))?.trim();
-        if (!name) return;
-        const matrix = api.current?.getViewMatrix();
-        if (!matrix) return;
-        setViewports((p) => [...p.filter((x) => x.name !== name), { name, matrix }]);
-        setViewportSel(name);
+        // APPEARANCE_CONTROLS_3D::onViewportChanged: wxTextEntryDialog( "Save Viewport" ).
+        void (async () => {
+          const name = (
+            await ShowTextEntryModal({ message: _('Viewport name:'), caption: _('Save Viewport') })
+          )?.trim();
+          if (!name) return;
+          const matrix = api.current?.getViewMatrix();
+          if (!matrix) return;
+          setViewports((p) => [...p.filter((x) => x.name !== name), { name, matrix }]);
+          setViewportSel(name);
+        })();
         return;
       }
       if (value === _('Delete viewport...')) {

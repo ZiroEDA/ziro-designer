@@ -26,14 +26,15 @@ const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const LEFT: Record<string, number> = {
   'bitmap2component/bitmap2cmp_frame_ui.tsx': 1,
   'cvpcb/cvpcb_mainframe_ui.tsx': 1,
-  'designer/src/App.tsx': 2,
-  'designer/src/editors/pcb/Viewer3DFrame.tsx': 3,
-  'designer/src/home/HomePage.tsx': 11,
-  'eeschema/symbol_editor/symbol_edit_frame_ui.tsx': 1,
   'pagelayout_editor/pl_editor_frame_ui.tsx': 1,
 };
 
-const NATIVE = /\b(?:window|globalThis)\s*\.\s*(?:alert|confirm|prompt)\s*\(/g;
+/**
+ * `window.confirm(`, `globalThis.prompt(`, and the bare global `confirm(` - the Plugin
+ * Manager's, which the qualified form alone never counted.
+ */
+const NATIVE =
+  /(?:\b(?:window|globalThis)\s*\.\s*|(?<![\w.$'"`]))(?:alert|confirm|prompt)\s*\(/g;
 
 function sources(aDir: string, aOut: string[] = []): string[] {
   for (const name of readdirSync(aDir)) {

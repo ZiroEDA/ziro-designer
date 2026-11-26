@@ -19,6 +19,7 @@
  * 300 px minimum, or 700 with `aExtraWidth`; the std buttons wxALL 5.
  */
 import { useRef, useState, type JSX } from 'react';
+import { createRoot } from 'react-dom/client';
 import { StaticText, TextCtrl } from '@ziroeda/wx/controls.js';
 import { BoxSizer, SizerItem } from '@ziroeda/wx/sizer.js';
 import {
@@ -113,4 +114,40 @@ export function WX_TEXT_ENTRY_DIALOG({
       <StdDialogButtons onCancel={() => onResult(null)} onOk={() => onResult(value)} />
     </DialogShim>
   );
+}
+
+/**
+ * `wxTextEntryDialog dlg( parent, aMessage, aCaption, aValue ); dlg.ShowModal()` for a caller
+ * with no window tree to hold the dialog - the project tree's rename, the 3D viewer's preset and
+ * viewport names: a modal of its own root, as the confirm boxes are (confirm_ui.tsx). Resolves
+ * `GetValue()` on OK and null on Cancel.
+ *
+ * Never the browser's `prompt()`: a native grey box no KiCad build shows, and one some browsers
+ * refuse outright ("prompt() is not supported"), which threw out of Save As.
+ */
+export function ShowTextEntryModal(aArgs: {
+  /** `aMessage`, the label over the entry. */
+  message: string;
+  /** `aCaption`, the title. */
+  caption: string;
+  /** `aValue`. */
+  value?: string;
+}): Promise<string | null> {
+  return new Promise((resolve) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(
+      <WX_TEXT_ENTRY_DIALOG
+        label={aArgs.message}
+        caption={aArgs.caption}
+        defaultValue={aArgs.value ?? ''}
+        onResult={(aValue) => {
+          root.unmount();
+          host.remove();
+          resolve(aValue);
+        }}
+      />,
+    );
+  });
 }

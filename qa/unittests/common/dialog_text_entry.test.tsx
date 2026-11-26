@@ -9,7 +9,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WX_TEXT_ENTRY_DIALOG } from '@ziroeda/common/dialogs/dialog_text_entry.js';
+import {
+  ShowTextEntryModal,
+  WX_TEXT_ENTRY_DIALOG,
+} from '@ziroeda/common/dialogs/dialog_text_entry.js';
 import { FOOTPRINT_NAME_VALIDATOR } from '@ziroeda/common/validators.js';
 
 afterEach(cleanup);
@@ -90,6 +93,36 @@ describe('WX_TEXT_ENTRY_DIALOG', () => {
     );
     fireEvent.change(entry(), { target: { value: 'a/b:c' } });
     expect(entry().value).toBe('abc');
+  });
+});
+
+// wxTextEntryDialog( parent, aMessage, aCaption, aValue ).ShowModal() for the callers that had
+// used the browser's prompt(): Save As, Rename, Change filename, the 3D viewer's preset and
+// viewport names. A browser that refuses prompt() threw "prompt() is not supported" out of
+// Save As (Sentry JAVASCRIPT-REACT-25).
+describe('ShowTextEntryModal', () => {
+  it('shows the message, caption and value, and resolves the entry on OK', async () => {
+    const asked = ShowTextEntryModal({
+      message: 'Layer preset name:',
+      caption: 'Save Layer Preset',
+      value: 'mine',
+    });
+    await waitFor(() => expect(screen.getByText('Save Layer Preset')).toBeTruthy());
+    expect(screen.getByText('Layer preset name:')).toBeTruthy();
+    expect(entry().value).toBe('mine');
+    fireEvent.change(entry(), { target: { value: 'top only' } });
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    expect(await asked).toBe('top only');
+    // Its root goes with it: nothing of the dialog is left in the page.
+    await waitFor(() => expect(screen.queryByText('Save Layer Preset')).toBeNull());
+  });
+
+  it('resolves null on Cancel', async () => {
+    const asked = ShowTextEntryModal({ message: '', caption: 'Rename Project', value: 'a' });
+    await waitFor(() => expect(screen.getByText('Rename Project')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await asked).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Rename Project')).toBeNull());
   });
 });
 
