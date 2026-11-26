@@ -13,6 +13,7 @@
  * cost the edit.
  */
 import type { SCH_EDIT_FRAME } from './sch_edit_frame.js';
+import { findProjectPro } from './project_settings.js';
 import type { Schematic } from './types.js';
 import { serialize } from '@ziroeda/sexpr/serializer.js';
 import { writeSchematic } from './sch_io/sexpr/write-schematic.js';
@@ -31,9 +32,9 @@ import { SCH_NAVIGATE_TOOL } from './tools/sch_navigate_tool.js';
 
 export interface RecordProject {
   /**
-   * The project folder's absolute path, `/<projectName>`: the same one pcbnew loads the
-   * project under (pcbnew/files.ts), so the settings manager both editors share holds one
-   * project, not two that unload each other.
+   * The project folder's absolute path, the folder of the `.kicad_pro` on the project's mount
+   * (`recordProjectLocation`): the same one pcbnew loads the project under (pcbnew/files.ts), so
+   * the settings manager both editors share holds one project, not two that unload each other.
    */
   dir: string;
   /** Each sheet's record by its file name (relative to the project folder). */
@@ -45,6 +46,30 @@ export interface RecordProject {
 }
 
 const base = (aName: string) => aName.replace(/\\/g, '/').replace(/^.*\//, '');
+
+/** The folder of a project file's name, '' for one at the top of the project's files. */
+const folderOf = (aName: string) => aName.replace(/\\/g, '/').replace(/\/?[^/]*$/, '');
+
+/**
+ * Where a window's records open, on the project's files mounted at `/<aMountName>`: KiCad
+ * opens a project from the folder its `.kicad_pro` is in, and `${KIPRJMOD}` names that folder,
+ * so a project whose files sit one folder down (a demo, a zip with a top folder, a repository's
+ * `hardware/`) is that folder, as pcbnew and the symbol editor load it. The `.kicad_pro` and
+ * `.kicad_prl` the load reads are that folder's.
+ */
+export function recordProjectLocation(
+  aMountName: string,
+  aFiles: readonly { name: string; text: string }[],
+  aRootPro?: string,
+): Pick<RecordProject, 'dir' | 'files'> {
+  const pro = findProjectPro(aFiles, aRootPro);
+  const folder = pro ? folderOf(pro.name) : '';
+
+  return {
+    dir: folder ? `/${aMountName}/${folder}` : `/${aMountName}`,
+    files: aFiles.filter((f) => /\.kicad_(pro|prl)$/i.test(f.name) && folderOf(f.name) === folder),
+  };
+}
 
 /**
  * Open \a aProject's records on \a aFrame through `OpenProjectFiles`; returns the live

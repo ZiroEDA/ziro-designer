@@ -438,6 +438,7 @@ import {
   LIVE_SCHEMATIC_MIRROR,
   liveScreensToRecords,
   loadRecordsDetached,
+  recordProjectLocation,
 } from './sch_record_bridge.js';
 import { createSchDrawPanel } from './browser/sch_canvas.js';
 import type { SCH_DRAW_PANEL } from './sch_draw_panel.js';
@@ -586,6 +587,7 @@ const MIN_FOOTPRINT_LIBS = 10;
 async function prepareSymbolLibraries(
   aFrame: SCH_EDIT_FRAME,
   aProjectFiles: readonly { name: string; text: string }[],
+  aMountName: string,
   aLoadIndex: () => Promise<readonly { name: string }[]>,
 ): Promise<void> {
   let hosted: string[] = [];
@@ -602,7 +604,8 @@ async function prepareSymbolLibraries(
   const tableFile = aProjectFiles.find((f) => f.name === tablePath);
   const projectTable = tableFile
     ? LIBRARY_TABLE.FromFile(
-        `${aFrame.Prj().GetProjectPath()}/${tablePath}`,
+        // The table's name is its place among the project's files, mounted at `/<project>`.
+        `/${aMountName}/${tablePath}`,
         tableFile.text,
         LIBRARY_TABLE_SCOPE.PROJECT,
         LIBRARY_TABLE_TYPE.SYMBOL,
@@ -4129,7 +4132,7 @@ export function SchematicEditor({
         const docs = new Map(project.current.docs);
         if (docRef.current) docs.set(currentFileRef.current, docRef.current);
         if (docs.size === 0) return null;
-        const { rawFiles: files, projectName: name } = liveFilesRef.current;
+        const { rawFiles: files, projectName: name, rootPro: pro } = liveFilesRef.current;
         // A window not yet handed a project (the idle warm-up) opens nothing. Upstream's frame
         // starts on an empty SCHEMATIC under the current project (SCH_EDIT_FRAME's ctor); opening
         // the placeholder would load "/untitled.kicad_pro" over the project, and its
@@ -4137,12 +4140,9 @@ export function SchematicEditor({
         if (!name && files.length === 0) return null;
         const root = project.current.root;
         return {
-          dir: `/${name ?? root.replace(/\.[^.]*$/, '')}`,
+          ...recordProjectLocation(name ?? root.replace(/\.[^.]*$/, ''), files, pro),
           docs,
           root,
-          files: files
-            .filter((f) => /\.kicad_(pro|prl)$/i.test(f.name))
-            .map((f) => ({ name: f.name, text: f.text })),
         };
       },
       () => {
@@ -4162,14 +4162,13 @@ export function SchematicEditor({
     const docs = new Map(project.current.docs);
     if (docRef.current) docs.set(currentFileRef.current, docRef.current);
     if (!frame || docs.size === 0 || !syncLiveRef.current()) return [];
-    const { rawFiles: files, projectName: name } = liveFilesRef.current;
+    const { rawFiles: files, projectName: name, rootPro: pro } = liveFilesRef.current;
     const root = project.current.root;
     const sch = loadRecordsDetached(
       {
-        dir: `/${name ?? root.replace(/\.[^.]*$/, '')}`,
+        ...recordProjectLocation(name ?? root.replace(/\.[^.]*$/, ''), files, pro),
         docs,
         root,
-        files: files.filter((f) => /\.kicad_(pro|prl)$/i.test(f.name)),
       },
       frame.Prj(),
     );
@@ -4209,9 +4208,13 @@ export function SchematicEditor({
         // The live schematic brought up to the window's edits first: a rebuild after the run
         // has begun would put back the markers it is about to delete.
         syncLiveRef.current();
-        await prepareSymbolLibraries(frame, liveFilesRef.current.rawFiles, loadIndex);
-        // CvPcb's link test reads the footprint libraries (KIWAY::KiFACE( FACE_CVPCB )).
-        await loadFootprintLibraries();
+        const { rawFiles: files, projectName: name } = liveFilesRef.current;
+        await prepareSymbolLibraries(frame, files, name ?? '', loadIndex);
+        // CvPcb's link test reads the footprint libraries (KIWAY::KiFACE( FACE_CVPCB )): the
+        // global ones and the project's (PROJECT_PCB::FootprintLibAdapter), which upstream loads
+        // as the project opens, so they are there with no board open. The program's files, not
+        // this window's: a footprint the Footprint Editor saved is among them.
+        await loadFootprintLibraries(projectRef.current ?? files);
       },
       show: (aShow) => setErcDialog({ dialog, shown: aShow }),
       raise: () => {},

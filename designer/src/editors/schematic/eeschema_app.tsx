@@ -100,7 +100,8 @@ export function useEeschemaApp(): EESCHEMA_APP {
           fp ? { pads: fp.Pads().map((p) => ({ number: p.GetNumber() })) } : null,
         ),
 
-      loadFootprintLibraries: () => hostedFootprintLibs().then(() => {}),
+      loadFootprintLibraries: (files) =>
+        hostedFootprintLibs().then((store) => store.SetProjectLibraries(files)),
 
       loadIndex,
       loadSymbol,

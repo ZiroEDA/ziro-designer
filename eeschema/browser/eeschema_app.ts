@@ -133,9 +133,11 @@ export interface EESCHEMA_APP {
   loadFootprint(libId: string): Promise<EeschemaFootprintPads | null>;
   /**
    * The footprint libraries loaded into the program's FOOTPRINT_LIBRARY_STORE, after which
-   * `KIWAY::KiFACE( FACE_CVPCB )` answers: `( *adapter )->BlockUntilLoaded()` for ERC.
+   * `KIWAY::KiFACE( FACE_CVPCB )` answers: `( *adapter )->BlockUntilLoaded()` for ERC. The
+   * global ones, and the project's own from \a aProjectFiles' `fp-lib-table` and `.pretty`
+   * folders (`PROJECT_PCB::FootprintLibAdapter( &Prj() )`).
    */
-  loadFootprintLibraries(): Promise<void>;
+  loadFootprintLibraries(aProjectFiles: readonly { name: string; text: string }[]): Promise<void>;
 
   // ----- settings ----------------------------------------------------------
   settings: EESCHEMA_SETTINGS_STORE;

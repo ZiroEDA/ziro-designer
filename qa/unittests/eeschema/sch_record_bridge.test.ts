@@ -17,8 +17,19 @@ import { readSchematic } from '@ziroeda/eeschema/sch_io/sexpr/read-schematic.js'
 import {
   LIVE_SCHEMATIC_MIRROR,
   openRecordsLive,
+  recordProjectLocation,
   type RecordProject,
 } from '@ziroeda/eeschema/sch_record_bridge.js';
+import {
+  LIBRARY_TABLE,
+  LIBRARY_TABLE_SCOPE,
+  LIBRARY_TABLE_TYPE,
+} from '@ziroeda/common/libraries/library_table.js';
+import { Pgm } from '@ziroeda/common/pgm_base.js';
+import { ERC_TESTER } from '@ziroeda/eeschema/erc/erc.js';
+import { SymbolLibAdapter } from '@ziroeda/eeschema/project_sch.js';
+import type { SCH_MARKER } from '@ziroeda/eeschema/sch_marker.js';
+import { MEMORY_FILESYSTEM, wxMountFileSystem } from '@ziroeda/wx/filefn.js';
 import type { Schematic } from '@ziroeda/eeschema/types.js';
 import { getPageSettings, setPageSettingsCommand } from '@ziroeda/eeschema';
 import { parse } from '@ziroeda/sexpr/index.js';
@@ -175,5 +186,107 @@ describe('a rebuild and the Back/Forward history', () => {
     mgr.RunAction(SCH_ACTIONS.navigateForward);
     mgr.RunAction(SCH_ACTIONS.navigateForward);
     expect(at()).toBe(2);
+  });
+});
+
+/**
+ * A project whose files sit one folder down on the project's mount - every demo (`ecc83/…`
+ * mounted at `/ecc83-pp`), a zip with a top folder, a repository's `hardware/`. KiCad opens a
+ * project from its `.kicad_pro`'s folder and `${KIPRJMOD}` names that folder; the window had
+ * opened it one folder up, so every project library read as "not found" in ERC.
+ */
+describe('a project one folder down (recordProjectLocation)', () => {
+  const BODY = (aName: string) => `(symbol "${aName}" (pin_names (offset 0))
+    (exclude_from_sim no) (in_bom yes) (on_board yes)
+    (property "Reference" "R" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "R" (at 0 -2.54 0) (effects (font (size 1.27 1.27))))
+    (symbol "R_1_1" (pin passive line (at 0 3.81 270) (length 1.27) (name "~" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))))`;
+  const LIB = `(kicad_symbol_lib (version 20241209) (generator "kicad_symbol_editor") ${BODY('R')})`;
+  const SCH = `(kicad_sch (version 20250114) (generator "eeschema") (generator_version "10.0")
+  (uuid "11111111-2222-3333-4444-555555555555") (paper "A4")
+  (lib_symbols ${BODY('amp:R')})
+  (symbol (lib_id "amp:R") (at 50.8 50.8 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)
+    (uuid "00000000-0000-0000-0000-000000000010")
+    (property "Reference" "R1" (at 50.8 45 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "R" (at 50.8 55 0) (effects (font (size 1.27 1.27))))
+    (instances (project "amp" (path "/11111111-2222-3333-4444-555555555555" (reference "R1") (unit 1)))))
+  (sheet_instances (path "/" (page "1"))))`;
+  const TABLE = `(sym_lib_table (version 7)
+  (lib (name "amp")(type "KiCad")(uri "\${KIPRJMOD}/amp.kicad_sym")(options "")(descr "")))`;
+  // The page's names for the project's files, the folder the demo's bundle unpacks into first.
+  const FILES = [
+    { name: 'amp/amp.kicad_pro', text: '{}' },
+    { name: 'amp/amp.kicad_prl', text: '{}' },
+    { name: 'amp/amp_v2.kicad_pro', text: '{}' },
+    { name: 'amp/amp.kicad_sch', text: SCH },
+    { name: 'amp/amp.kicad_sym', text: LIB },
+    { name: 'amp/sym-lib-table', text: TABLE },
+    // Another project's in the same mount, not this one's.
+    { name: 'other/amp.kicad_pro', text: '{"x":1}' },
+  ];
+
+  it("is the .kicad_pro's folder on the mount, with that folder's project files", () => {
+    const at = recordProjectLocation('demo', FILES, 'amp');
+    expect(at.dir).toBe('/demo/amp');
+    expect(at.files.map((f) => f.name)).toEqual([
+      'amp/amp.kicad_pro',
+      'amp/amp.kicad_prl',
+      'amp/amp_v2.kicad_pro',
+    ]);
+    // The active project picks the folder; a project at the top of its files is the mount.
+    expect(recordProjectLocation('demo', FILES, 'amp_v2').dir).toBe('/demo/amp');
+    const two = [
+      { name: 'a/x.kicad_pro', text: '{}' },
+      { name: 'b/y.kicad_pro', text: '{}' },
+    ];
+    expect(recordProjectLocation('m', two, 'y').dir).toBe('/m/b');
+    expect(recordProjectLocation('m', two).dir).toBe('/m/a');
+    expect(recordProjectLocation('m', [{ name: 'p.kicad_pro', text: '{}' }]).dir).toBe('/m');
+    expect(recordProjectLocation('m', [{ name: 'a\\b\\p.kicad_pro', text: '{}' }]).dir).toBe(
+      '/m/a/b',
+    );
+    expect(recordProjectLocation('m', []).dir).toBe('/m');
+  });
+
+  it("opens there, so ERC finds the project's own symbol library at ${KIPRJMOD}", () => {
+    const fs = new MEMORY_FILESYSTEM();
+    for (const f of FILES) fs.Write(f.name, new TextEncoder().encode(f.text));
+    const unmount = wxMountFileSystem('/demo', fs);
+
+    try {
+      const frame = new SCH_EDIT_FRAME(hooks);
+      const sch = openRecordsLive(frame, {
+        ...recordProjectLocation('demo', FILES, 'amp'),
+        root: 'amp.kicad_sch',
+        docs: new Map([['amp.kicad_sch', readSchematic(parse(SCH))]]),
+      });
+      expect(sch).not.toBeNull();
+      expect(frame.Prj().GetProjectFullName()).toBe('/demo/amp/amp.kicad_pro');
+
+      // What the window's ERC preparation does: the project's table, the placed libraries loaded.
+      const manager = Pgm().GetLibraryManager();
+      manager.SetTable(
+        LIBRARY_TABLE_TYPE.SYMBOL,
+        LIBRARY_TABLE_SCOPE.PROJECT,
+        LIBRARY_TABLE.FromFile(
+          '/demo/amp/sym-lib-table',
+          TABLE,
+          LIBRARY_TABLE_SCOPE.PROJECT,
+          LIBRARY_TABLE_TYPE.SYMBOL,
+        ),
+      );
+      SymbolLibAdapter(frame.Prj()).LoadOne('amp');
+      expect(manager.GetFullURI(LIBRARY_TABLE_TYPE.SYMBOL, 'amp', true)).toBe(
+        '/demo/amp/amp.kicad_sym',
+      );
+
+      new ERC_TESTER(sch!).TestLibSymbolIssues();
+      const messages = [...sch!.RootScreen()!.Items().OfType(KICAD_T.SCH_MARKER_T)].map((m) =>
+        (m as SCH_MARKER).GetRCItem()!.GetErrorMessage(false),
+      );
+      expect(messages).toEqual([]);
+    } finally {
+      unmount();
+    }
   });
 });
