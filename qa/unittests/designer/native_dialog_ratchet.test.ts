@@ -33,8 +33,7 @@ const LEFT: Record<string, number> = {
  * `window.confirm(`, `globalThis.prompt(`, and the bare global `confirm(` - the Plugin
  * Manager's, which the qualified form alone never counted.
  */
-const NATIVE =
-  /(?:\b(?:window|globalThis)\s*\.\s*|(?<![\w.$'"`]))(?:alert|confirm|prompt)\s*\(/g;
+const NATIVE = /(?:\b(?:window|globalThis)\s*\.\s*|(?<![\w.$'"`]))(?:alert|confirm|prompt)\s*\(/g;
 
 function sources(aDir: string, aOut: string[] = []): string[] {
   for (const name of readdirSync(aDir)) {
