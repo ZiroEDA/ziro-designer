@@ -12,10 +12,12 @@ import {
   APPLY_ON_OPEN_MS,
   applyUpdate,
   buildIsStale,
+  isChunkLoadError,
   reloadOntoNewBuild,
   resetUpdateWatchForTests,
   serviceWorkerContainer,
   shouldApplyUpdateNow,
+  staleCheckSettled,
   subscribeUpdate,
   UPDATE_CHECK_MS,
   updateWaiting,
@@ -310,6 +312,62 @@ describe('watchForStaleBuild', () => {
 
     expect(buildIsStale()).toBe(true);
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('staleCheckSettled', () => {
+  // The error boundary waits on it before calling a failed chunk a crash (Sentry -3, -1E, -10).
+  it('answers true, without the caller polling, when the failed chunk went with a deploy', async () => {
+    const w = makeWindow();
+    const c = makeContainer({ controlled: true });
+    let finish: () => void = () => {};
+    c.registration.update = vi.fn(
+      () =>
+        new Promise<void>((aResolve) => {
+          finish = () => {
+            c.registration.installing = new FakeWorker();
+            aResolve();
+          };
+        }),
+    );
+    watchForStaleBuild(w.target, c.container);
+
+    w.chunkFailed();
+    const answer = staleCheckSettled();
+    await settle();
+    expect(buildIsStale()).toBe(false);
+    finish();
+
+    await expect(answer).resolves.toBe(true);
+  });
+
+  it('answers false when the server still has this build', async () => {
+    const w = makeWindow();
+    const c = makeContainer({ controlled: true });
+    watchForStaleBuild(w.target, c.container);
+
+    w.chunkFailed();
+
+    await expect(staleCheckSettled()).resolves.toBe(false);
+  });
+});
+
+describe('isChunkLoadError', () => {
+  it("knows each browser's words for a lazy chunk that did not load", () => {
+    for (const m of [
+      'Failed to fetch dynamically imported module: https://designer.ziroeda.com/assets/x.js',
+      'Importing a module script failed.',
+      'error loading dynamically imported module: https://designer.ziroeda.com/assets/x.js',
+      "'text/html' is not a valid JavaScript MIME type.",
+    ])
+      expect(isChunkLoadError(new TypeError(m))).toBe(true);
+  });
+
+  it('is nothing else', () => {
+    expect(isChunkLoadError(new TypeError("Cannot read properties of null (reading 'x')"))).toBe(
+      false,
+    );
+    expect(isChunkLoadError(null)).toBe(false);
   });
 });
 

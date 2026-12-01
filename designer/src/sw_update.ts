@@ -24,6 +24,8 @@ const listeners = new Set<() => void>();
 let watching = false;
 let stale = false;
 let watchingStale = false;
+/** The check a failed chunk started (markStale): settled once it is known whether a deploy took it. */
+let staleCheck: Promise<void> = Promise.resolve();
 
 /** The new version's worker, installed and waiting; null while there is none. */
 /**
@@ -53,6 +55,28 @@ export function updateWaiting(): ServiceWorker | null {
  */
 export function buildIsStale(): boolean {
   return stale;
+}
+
+/**
+ * Whether the build is stale, once any check a failed chunk started has settled. A chunk failure
+ * reaches the error boundary as the import rejects, and `vite:preloadError` has already started
+ * the check by then, so the boundary can wait for its answer before calling it a crash.
+ */
+export function staleCheckSettled(): Promise<boolean> {
+  return staleCheck.then(() => stale);
+}
+
+/**
+ * A lazy chunk that did not load, in each browser's words: Chromium's "Failed to fetch
+ * dynamically imported module", Safari's "Importing a module script failed", Firefox's "error
+ * loading dynamically imported module", and the host's index.html served for a deleted chunk.
+ */
+export function isChunkLoadError(aError: unknown): boolean {
+  const msg = aError instanceof Error ? aError.message : String(aError ?? '');
+
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|is not a valid JavaScript MIME type/i.test(
+    msg,
+  );
 }
 
 /** `useSyncExternalStore`'s subscribe: told when a new version is waiting, or the build is stale. */
@@ -124,7 +148,7 @@ export function watchForStaleBuild(
     }
 
     checking = true;
-    aContainer.ready
+    staleCheck = aContainer.ready
       .then((aRegistration) =>
         aRegistration.update().then(() => {
           if (aRegistration.installing || aRegistration.waiting) announce();
@@ -285,6 +309,7 @@ export function resetUpdateWatchForTests(): void {
   waiting = null;
   stale = false;
   watchingStale = false;
+  staleCheck = Promise.resolve();
   interacted = false;
   watchingInteraction = false;
   listeners.clear();

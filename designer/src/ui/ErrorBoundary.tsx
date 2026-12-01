@@ -5,6 +5,7 @@ import { Component, type ErrorInfo, type JSX, type ReactNode } from 'react';
 import { downloadRecoveryZip, getRecoverySnapshot } from '../home/recovery.js';
 import { SENTRY } from '@ziroeda/common/app_monitor.js';
 import { HandleException } from '@ziroeda/common/pgm_base.js';
+import { isChunkLoadError, staleCheckSettled } from '../sw_update.js';
 import './errorBoundary.css';
 import { _ } from '@ziroeda/wx/translation.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
@@ -17,6 +18,8 @@ interface State {
   error: Error | null;
   /** null = not attempted, true/false = the outcome of the last attempt. */
   saved: boolean | null;
+  /** The error was a lazy chunk a deploy took away: this tab is an old version, not broken. */
+  updated: boolean;
 }
 
 /**
@@ -32,7 +35,7 @@ interface State {
  * button says so until they've taken it.
  */
 export class ErrorBoundary extends Component<Props, State> {
-  override state: State = { error: null, saved: null };
+  override state: State = { error: null, saved: null, updated: false };
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return { error };
@@ -44,7 +47,18 @@ export class ErrorBoundary extends Component<Props, State> {
     console.error('[ziro] unhandled error', error, info.componentStack);
     // The component stack is not attached: it can embed props, and so project
     // data. The exception's own stack is what identifies the bug anyway.
-    HandleException(error, true);
+    if (!isChunkLoadError(error)) {
+      HandleException(error, true);
+      return;
+    }
+    // A lazy chunk that failed because a deploy since this tab opened took it off the server is
+    // not a crash: the tab is simply an old version, and the card says so instead of reporting
+    // it (Sentry JAVASCRIPT-REACT-3, -1E, -10: tabs up to two weeks old). A chunk that failed
+    // on the build still being served is reported as before.
+    void staleCheckSettled().then((aStale) => {
+      if (aStale) this.setState({ updated: true });
+      else HandleException(error, true);
+    });
   }
 
   private onSave = (): void => {
@@ -52,7 +66,7 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   override render(): JSX.Element {
-    const { error, saved } = this.state;
+    const { error, saved, updated } = this.state;
     if (!error) return <>{this.props.children}</>;
 
     const snap = getRecoverySnapshot();
@@ -60,7 +74,11 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <div className="ze-crash">
         <div className="ze-crash-card">
-          <h1 className="ze-crash-title">{_('ZiroEDA hit an unexpected error')}</h1>
+          <h1 className="ze-crash-title">
+            {updated
+              ? _('A new version of ZiroEDA is available')
+              : _('ZiroEDA hit an unexpected error')}
+          </h1>
 
           {snap ? (
             <>
@@ -92,9 +110,13 @@ export class ErrorBoundary extends Component<Props, State> {
           ) : (
             <>
               <p className="ze-crash-body">
-                {_(
-                  'No open project was in memory, so nothing was lost. Reloading should get you back.',
-                )}
+                {updated
+                  ? _(
+                      'This tab was opened before the update. Reload to continue in the new version.',
+                    )
+                  : _(
+                      'No open project was in memory, so nothing was lost. Reloading should get you back.',
+                    )}
               </p>
               <div className="ze-crash-actions">
                 <button
@@ -108,7 +130,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </>
           )}
 
-          {SENTRY.Instance().IsOptedIn() && (
+          {!updated && SENTRY.Instance().IsOptedIn() && (
             <p className="ze-crash-note">
               {_(
                 'An anonymous crash report was sent so we can fix this. It contains the error below and no project data. You can turn reports off in Preferences → Common → Privacy.',
