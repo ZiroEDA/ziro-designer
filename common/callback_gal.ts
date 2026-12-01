@@ -85,7 +85,10 @@ export class CALLBACK_GAL extends GAL {
               ERROR_LOC.ERROR_INSIDE,
             );
 
-            this.m_outlineCallback(poly.Outline(0));
+            // poly.Outline( 0 ) upstream, which is past the end when the pen has no width: the
+            // oval is clamped to a zero-height box and nothing is left (stroke-font fallback
+            // glyphs inside outline-font text, whose thickness is 0). Upstream reads garbage there.
+            for (let jj = 0; jj < poly.OutlineCount(); ++jj) this.m_outlineCallback(poly.Outline(jj));
           }
         }
       }
