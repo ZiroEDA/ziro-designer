@@ -675,8 +675,11 @@ export class BOARD_EDITOR_CONTROL extends PCB_TOOL_BASE {
     const pushedEvent = aEvent;
     frame.PushTool(aEvent);
 
+    // `?.` where upstream has none: a lost WebGL context takes the canvas with it until the
+    // panel is rebuilt (pcb_edit_frame_ui's onLost), and a placement in progress outlives it -
+    // a footprint chooser's previews are enough GL contexts to evict the board's (Sentry -23).
     const setCursor = (): void => {
-      frame.GetCanvas()!.SetCurrentCursor(KICURSOR.PENCIL);
+      frame.GetCanvas()?.SetCurrentCursor(KICURSOR.PENCIL);
     };
 
     const cleanup = (): void => {
@@ -818,7 +821,7 @@ export class BOARD_EDITOR_CONTROL extends PCB_TOOL_BASE {
 
     controls.SetAutoPan(false);
     controls.CaptureCursor(false);
-    frame.GetCanvas()!.SetCurrentCursor(KICURSOR.ARROW);
+    frame.GetCanvas()?.SetCurrentCursor(KICURSOR.ARROW);
 
     return 0;
   }

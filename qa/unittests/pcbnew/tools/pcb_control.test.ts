@@ -364,6 +364,23 @@ describe('BOARD_EDITOR_CONTROL::PlaceFootprint (board_editor_control.cpp:1359-15
     expect(h.frame.IsCurrentTool(PCB_ACTIONS.placeFootprint)).toBe(true);
   });
 
+  it('a placement in progress outlives the canvas a lost WebGL context takes (Sentry -23)', async () => {
+    chosenFootprint = libFootprint;
+    start(PCB_ACTIONS.placeFootprint);
+    await flush();
+    const canvas = h.frame.GetCanvas();
+    // pcb_edit_frame_ui's onLost: the panel goes, the canvas with it, until it is rebuilt.
+    h.frame.SetCanvas(null);
+    try {
+      expect(() => mouse(h, TA_MOUSE_MOTION, mm(40, 30))).not.toThrow();
+      h.mgr.RunAction(ACTIONS.cancelInteractive);
+      expect(() => h.mgr.RunAction(ACTIONS.cancelInteractive)).not.toThrow();
+      expect(h.frame.IsCurrentTool(PCB_ACTIONS.placeFootprint)).toBe(false);
+    } finally {
+      h.frame.SetCanvas(canvas);
+    }
+  });
+
   it('Esc drops a riding footprint and keeps the tool; a second Esc leaves (:1424-1435)', async () => {
     chosenFootprint = libFootprint;
     start(PCB_ACTIONS.placeFootprint);
