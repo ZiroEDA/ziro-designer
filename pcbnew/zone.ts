@@ -1750,6 +1750,17 @@ export class ZONE extends BOARD_CONNECTED_ITEM {
       if (l.islands.length > 0) this.m_insulatedIslands.set(l.layer, new Set(l.islands));
     }
 
+    // SetLayerSet's invariant: every layer the zone is on has a fill, empty until poured, and
+    // GetFilledPolysList's .at() relies on it (formatZone and GetBoundingHull walk the layer set).
+    // The state comes from the zone on the worker's copy of the board, which can be on fewer
+    // layers than this one (inner layers added since that copy was made); a layer it did not
+    // pour has no fill yet.
+    this.m_layerSet.RunOnLayers((layer: PCB_LAYER_ID) => {
+      if (!this.m_FilledPolysList.has(layer)) this.m_FilledPolysList.set(layer, new SHAPE_POLY_SET());
+      if (!this.m_filledPolysHash.has(layer)) this.m_filledPolysHash.set(layer, '');
+      if (!this.m_insulatedIslands.has(layer)) this.m_insulatedIslands.set(layer, new Set());
+    });
+
     this.m_fillFlags = new LSET(aState.fillFlags);
     this.m_isFilled = aState.isFilled;
     this.m_needRefill = aState.needRefill;
