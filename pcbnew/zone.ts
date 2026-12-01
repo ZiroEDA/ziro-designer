@@ -1756,7 +1756,8 @@ export class ZONE extends BOARD_CONNECTED_ITEM {
     // layers than this one (inner layers added since that copy was made); a layer it did not
     // pour has no fill yet.
     this.m_layerSet.RunOnLayers((layer: PCB_LAYER_ID) => {
-      if (!this.m_FilledPolysList.has(layer)) this.m_FilledPolysList.set(layer, new SHAPE_POLY_SET());
+      if (!this.m_FilledPolysList.has(layer))
+        this.m_FilledPolysList.set(layer, new SHAPE_POLY_SET());
       if (!this.m_filledPolysHash.has(layer)) this.m_filledPolysHash.set(layer, '');
       if (!this.m_insulatedIslands.has(layer)) this.m_insulatedIslands.set(layer, new Set());
     });
