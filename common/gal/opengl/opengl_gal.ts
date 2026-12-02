@@ -564,12 +564,17 @@ export class OPENGL_GAL extends GAL {
   /// @copydoc GAL::IsInitialized()
   override IsInitialized(): boolean {
     // is*Initialized flags, but it is enough for OpenGL to show up
-    return this.m_canvas.IsShownOnScreen();
+    return this.m_canvas.IsShownOnScreen() && !this.gl.isContextLost();
   }
 
   ///< @copydoc GAL::IsVisible()
   override IsVisible(): boolean {
-    return this.m_canvas.IsShownOnScreen();
+    // [ours] A wxGLCanvas keeps its context for life; a browser can take a WebGL context away (a
+    // GPU reset, or more live contexts than it allows). A lost context answers every query with
+    // null, so nothing can initialise or draw on it until it is restored: VIEW::UpdateItems and
+    // DoRePaint skip it, as they skip a hidden canvas, instead of init() throwing out of whatever
+    // updated the view (Sentry JAVASCRIPT-REACT-2B, a selection in the schematic).
+    return this.m_canvas.IsShownOnScreen() && !this.gl.isContextLost();
   }
 
   override SetMinLineWidth(aLineWidth: number): void {

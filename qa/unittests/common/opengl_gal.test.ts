@@ -27,6 +27,9 @@ import {
   VERTEX_SIZE,
 } from '@ziroeda/common/gal/opengl/vertex_common.js';
 import { MATRIX3x3D } from '@ziroeda/kimath/src/math/matrix3x3.js';
+import { BOX2I } from '@ziroeda/kimath/src/math/box2.js';
+import { VIEW } from '@ziroeda/common/view/view.js';
+import { VIEW_ITEM } from '@ziroeda/common/view/view_item.js';
 
 /** The WebGL2 constants the GAL reaches for. */
 const GL = {
@@ -111,15 +114,21 @@ class MockGL {
   draws: DRAW[] = [];
   private attribs = ['a_position', 'a_color', 'a_shaderParams', 'a_texCoord'];
   private nextId = 1;
+  /** The browser has taken the context away: every query answers null, as WebGL's do. */
+  lost = false;
 
   constructor() {
     Object.assign(this, GL);
   }
 
+  isContextLost(): boolean {
+    return this.lost;
+  }
   getError(): number {
     return 0;
   }
   getParameter(p: number): unknown {
+    if (this.lost) return null;
     switch (p) {
       case GL.MAX_RENDERBUFFER_SIZE:
       case GL.MAX_TEXTURE_SIZE:
@@ -545,5 +554,55 @@ describe('GL_BITMAP_CACHE', () => {
     }
 
     expect(transparent).toBeGreaterThan(0);
+  });
+});
+
+/** A view item on one non-cached layer: an update reaches the GAL without a painter drawing it. */
+class BOX_ITEM extends VIEW_ITEM {
+  GetClass(): string {
+    return 'BOX_ITEM';
+  }
+  ViewBBox(): BOX2I {
+    return new BOX2I({ x: 0, y: 0 }, { x: 1000, y: 1000 });
+  }
+  ViewGetLayers(): number[] {
+    return [0];
+  }
+}
+
+/**
+ * A browser can take a WebGL context away (a GPU reset, too many live contexts); a lost context
+ * answers glGetString-like queries with null. Sentry JAVASCRIPT-REACT-2B: a selection in the
+ * schematic ran SCH_FIND_REPLACE_TOOL::UpdateFind -> VIEW::UpdateItems on a GAL that had never
+ * drawn, and init() threw "No GL context is current" out of the click.
+ */
+describe('OPENGL_GAL on a lost WebGL context', () => {
+  it('is neither visible nor initialised while the context is lost', () => {
+    const { gal, gl } = makeGal();
+    expect([gal.IsVisible(), gal.IsInitialized()]).toEqual([true, true]);
+
+    gl.lost = true;
+
+    expect(gal.IsVisible()).toBe(false);
+    expect(gal.IsInitialized()).toBe(false);
+  });
+
+  it('a view update skips it, and keeps the update for when the context is back', () => {
+    const { gal, gl } = makeGal();
+    const view = new VIEW();
+    view.SetGAL(gal);
+    for (let layer = 0; layer < VIEW.VIEW_MAX_LAYERS; ++layer)
+      view.SetLayerTarget(layer, RENDER_TARGET.TARGET_NONCACHED);
+    view.Add(new BOX_ITEM());
+
+    gl.lost = true;
+
+    expect(() => view.UpdateItems()).not.toThrow();
+    expect(view.HasPendingItemUpdates()).toBe(true);
+
+    gl.lost = false;
+    view.UpdateItems();
+
+    expect(view.HasPendingItemUpdates()).toBe(false);
   });
 });

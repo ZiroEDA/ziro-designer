@@ -1409,6 +1409,25 @@ export class EDA_DRAW_PANEL_GAL
     });
     on('blur', () => this.ProcessEvent(new wxFocusEvent(wxEVT_KILL_FOCUS)));
 
+    // [ours] A browser can take the WebGL context away (a GPU reset, or more live contexts than it
+    // allows); a wxGLCanvas never loses its own. While it is gone the GAL draws nothing
+    // (OPENGL_GAL::IsVisible). preventDefault asks for it back, and a restored context holds none of
+    // the buffers, textures or shaders the GAL made on the old one, so the GAL is made again - the
+    // full reinit DoRePaint's recovery does after a GPU reset - and the view recached on it.
+    const glContext = (aType: string, aHandler: (e: Event) => void): void => {
+      canvas.addEventListener(aType, aHandler);
+      this.m_domListeners.push(() => canvas.removeEventListener(aType, aHandler));
+    };
+    glContext('webglcontextlost', (e) => e.preventDefault());
+    glContext('webglcontextrestored', () => {
+      if (this.m_backend !== GAL_TYPE.GAL_TYPE_OPENGL) return;
+
+      this.m_glRecoveryAttempted = false;
+      this.m_backend = GAL_TYPE.GAL_TYPE_NONE;
+
+      if (this.SwitchBackend(GAL_TYPE.GAL_TYPE_OPENGL)) this.StartDrawing();
+    });
+
     if (typeof ResizeObserver !== 'undefined') {
       this.m_resizeObserver = new ResizeObserver(() => {
         this.ProcessEvent(new wxSizeEvent(this.GetClientSize()));
