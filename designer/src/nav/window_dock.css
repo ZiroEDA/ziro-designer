@@ -151,6 +151,17 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   transform-origin: 50% 90%;
   transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.25);
 }
+/* Its icons a size smaller than a frame standing alone, so the pill, border and all, is no
+   taller than one of them: the group reads as one item in the row. [ours] */
+.ze-windock-group .ze-windock-btn {
+  width: 30px;
+  height: 32px;
+}
+.ze-windock-group .ze-windock-btn > img,
+.ze-windock-group .ze-windock-btn > svg:not(.ze-windock-glyph) {
+  width: 24px;
+  height: 24px;
+}
 .ze-windock-group.shown {
   border-color: color-mix(in srgb, var(--chrome-fg) 32%, transparent);
 }
