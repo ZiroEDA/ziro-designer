@@ -311,6 +311,9 @@ export function WindowDock({
     !isTiled(layout, view) &&
     layout.tiles.length < MAX_TILES[layout.mode];
 
+  const grouped = layout.mode === 'single' ? [] : layout.tiles.filter((k) => open.includes(k));
+  const loose = grouped.length >= 2 ? open.filter((k) => !grouped.includes(k)) : open;
+
   const button = (k: WindowKind | 'home'): JSX.Element => {
     const isHome = k === 'home';
     const front = view === k;
@@ -384,7 +387,19 @@ export function WindowDock({
       <div className="ze-windock-shelf">
         {button('home')}
         <span className="ze-windock-sep" />
-        {open.map((k) => button(k))}
+        {/* The frames tiled together are one group: one pill holding their icons in tile order,
+            which grows as one under the pointer; a click on any of them brings the tiling
+            forward with that frame in front. The others stand alone beside it. */}
+        {grouped.length >= 2 && (
+          <div
+            className={`ze-windock-group${isTiled(layout, view) ? ' shown' : ''}`}
+            role="group"
+            aria-label={_('Tiled windows')}
+          >
+            {grouped.map((k) => button(k))}
+          </div>
+        )}
+        {loose.map((k) => button(k))}
         <span className="ze-windock-sep" />
         <div className="ze-windock-item" ref={menuRef}>
           <button

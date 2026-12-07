@@ -22,6 +22,7 @@ import {
   type HTMLAttributes,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import type { SYMBOL_EDITOR_REQUEST } from '@ziroeda/eeschema/symbol_editor/symbol_edit_frame_ui.js';
 import { HomePage } from './home/HomePage.js';
 import type { PickedFile } from '@ziroeda/eeschema/sch_edit_frame_ui.js';
@@ -1886,16 +1887,55 @@ export function App(): JSX.Element {
   }, [flushSaves]);
 
   // ---- The window dock (nav/WindowDock.tsx) ----
+  /**
+   * A dock click. Going to another screen - the project manager, the tiling, or a frame shown
+   * alone - slides it in from the side its icon is on, as a desktop slides between workspaces,
+   * rather than swapping in place. The browser's view transition snapshots the screen being left,
+   * so the frames need not be kept alive to move. Within the tiling on screen it only changes
+   * which frame is in front, and moves nothing.
+   */
   const showWindow = useCallback(
     (aKind: WindowKind | 'home') => {
-      if (aKind === 'home') {
-        goHome();
+      const go = (): void => {
+        if (aKind === 'home') {
+          goHome();
+          return;
+        }
+        mountFor(aKind);
+        setView(aKind);
+      };
+      const grouped =
+        windowLayout.mode === 'single'
+          ? []
+          : windowLayout.tiles.filter((k) => openWindows.includes(k));
+      const screenOf = (v: WindowKind | 'home'): string =>
+        v === 'home' ? 'home' : grouped.length >= 2 && isTiled(windowLayout, v) ? 'tiles' : v;
+      // The screens in the dock's order: the manager, the tiling, the frames standing alone.
+      const screens = [
+        'home',
+        ...(grouped.length >= 2 ? ['tiles'] : []),
+        ...openWindows.filter((k) => !(grouped.length >= 2 && grouped.includes(k))),
+      ];
+      const from = screens.indexOf(screenOf(view));
+      const to = screens.indexOf(screenOf(aKind));
+      const still =
+        from === to ||
+        from < 0 ||
+        to < 0 ||
+        typeof document.startViewTransition !== 'function' ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (still) {
+        go();
         return;
       }
-      mountFor(aKind);
-      setView(aKind);
+      const root = document.documentElement;
+      root.dataset.slide = to > from ? 'left' : 'right';
+      const t = document.startViewTransition(() => flushSync(go));
+      void t.finished.finally(() => {
+        delete root.dataset.slide;
+      });
     },
-    [goHome, mountFor],
+    [goHome, mountFor, windowLayout, openWindows, view],
   );
   /**
    * The dock's x: the frame leaves the dock and the screen, the frames tiled beside it share the

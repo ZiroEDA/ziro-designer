@@ -137,6 +137,41 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
     transition: none;
   }
 }
+/* The frames tiled together: one pill holding their icons, which grows as one under the pointer
+   (the icons inside do not grow one by one) and dips as one when pressed; its edge brightens
+   while the tiling is on screen. */
+.ze-windock-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 3px;
+  border: 1px solid color-mix(in srgb, var(--chrome-fg) 14%, transparent);
+  border-radius: var(--ctl-radius);
+  background: color-mix(in srgb, var(--chrome-fg) 7%, transparent);
+  transform-origin: 50% 90%;
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+.ze-windock-group.shown {
+  border-color: color-mix(in srgb, var(--chrome-fg) 32%, transparent);
+}
+.ze-windock-group:hover {
+  transform: scale(1.14);
+}
+.ze-windock-group:hover:active {
+  transform: scale(1.06);
+  transition-duration: 0.06s;
+}
+.ze-windock .ze-windock-group .ze-windock-item:not(.picked) .ze-windock-btn > * {
+  transform: none;
+}
+.ze-windock .ze-windock-group .ze-windock-item:hover .ze-windock-close {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ze-windock-group {
+    transition: none;
+  }
+}
 /* The dot a desktop dock puts under a running app: under each frame on screen, and drawn out
    longer under the one in front. */
 .ze-windock-dot {
@@ -354,4 +389,55 @@ html.ze-3d-behind .ze-frame-3d {
 /* The 3D viewer's tile: an empty box it is drawn over, which presses pass through to it. */
 .ze-tile-slot {
   pointer-events: none;
+}
+
+/* ---- Sliding between screens ----
+   A dock click to another screen runs in a view transition (App's showWindow): the screen being
+   left slides out and the new one slides in, toward the side the new one's icon is on. The dock
+   (and the AI pane) keep their own snapshot, so they stay where they are while the screens move.
+   [ours] the duration and the curve. */
+.ze-app.ze-windock {
+  view-transition-name: ze-windock;
+}
+.ze-app.ze-ai-dock {
+  view-transition-name: ze-ai-dock;
+}
+@keyframes ze-slide-out-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes ze-slide-in-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes ze-slide-out-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes ze-slide-in-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+html[data-slide]::view-transition-old(root),
+html[data-slide]::view-transition-new(root) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+html[data-slide="left"]::view-transition-old(root) {
+  animation-name: ze-slide-out-left;
+}
+html[data-slide="left"]::view-transition-new(root) {
+  animation-name: ze-slide-in-from-right;
+}
+html[data-slide="right"]::view-transition-old(root) {
+  animation-name: ze-slide-out-right;
+}
+html[data-slide="right"]::view-transition-new(root) {
+  animation-name: ze-slide-in-from-left;
 }
