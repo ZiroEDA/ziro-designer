@@ -16,6 +16,7 @@ import { _ } from '@ziroeda/wx/translation.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
 import { type CSSProperties, type JSX, useCallback, useRef, useState } from 'react';
 import { TILES } from '../home/launcher_tiles.js';
+import { ZiroLogo } from '../ui/ZiroLogo.js';
 import {
   dividers,
   type LayoutMode,
@@ -26,9 +27,12 @@ import {
 } from './window_layout.js';
 import './window_dock.css';
 
-/** Each frame's window icon: the BITMAPS its constructor hands SetIcon. */
-const ICON: Record<WindowKind | 'home', string> = {
-  home: 'icon_kicad',
+/**
+ * Each frame's window icon: the BITMAPS its constructor hands SetIcon. The project manager is
+ * ZiroEDA's own mark rather than KiCad's (icon_kicad): it is the app's window, and the mark is
+ * what the title bar's home link shows.
+ */
+const ICON: Record<WindowKind, string> = {
   schematic: 'icon_eeschema',
   pcb: 'icon_pcbnew',
   symbols: 'icon_libedit',
@@ -150,7 +154,11 @@ export function WindowDock({
             else onShow(k);
           }}
         >
-          <img src={svgUrl('toolbar', ICON[k])} alt="" draggable={false} />
+          {isHome ? (
+            <ZiroLogo size={30} />
+          ) : (
+            <img src={svgUrl('toolbar', ICON[k])} alt="" draggable={false} />
+          )}
         </button>
         {!isHome && (
           <button

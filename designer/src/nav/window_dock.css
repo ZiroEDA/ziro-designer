@@ -1,59 +1,60 @@
 /* [ours] The window dock and the tiled frames (WindowDock.tsx, window_layout.ts). KiCad leaves
    both to the desktop: its taskbar lists the open KiCad windows and its window manager tiles
-   them. Every colour and metric is a shell token; the literals are the dock's own size, which no
-   KiCad frame has, and they say so. */
+   them. The tiles take every value from shell tokens. The dock is the desktop's, not a KiCad
+   frame's: a pane of frosted glass floating over the frames, as a desktop dock floats over its
+   windows, so its glass and sizes are ours and are marked so. */
 :root {
-  --windock-height: 46px; /* [ours] a 32px window icon, its dot and a little air */
+  --windock-height: 50px; /* [ours] a 30px window icon, its dot and a little air */
+  --windock-gap: 8px; /* [ours] how far it floats above the foot of the tab */
+  /* [ours] the glass: a dark tint the frames show through, frosted, and a hairline of light. */
+  --windock-glass: rgb(78 78 86 / 38%);
+  --windock-glass-menu: rgb(36 36 40 / 78%);
+  --windock-glass-edge: rgb(255 255 255 / 16%);
+  --windock-glass-hover: rgb(255 255 255 / 13%);
+  --windock-glass-front: rgb(255 255 255 / 20%);
+  --windock-glass-ring: rgb(255 255 255 / 70%);
+  --windock-blur: blur(18px) saturate(160%);
+  --windock-shadow: 0 10px 30px rgb(0 0 0 / 45%), inset 0 1px 0 rgb(255 255 255 / 10%);
 }
-html.ze-windock-open #root {
-  height: calc(100% - var(--windock-height));
-}
-/* Everything pinned to the foot of the tab (the status bar's shield, the toasts, the chat) rises
-   above the dock. `translate` composes with whatever `transform` each one already centres with,
-   so their own offsets stay theirs. */
-html.ze-windock-open
-:is(
-  .ze-encrypted-icon,
-  .ze-sync-pill,
-  .ze-chat-frame,
-  .ze-chat-handle,
-  .ze-storage-banner,
-  .ze-save-indicator,
-  .ze-translated-page-bar
-) {
-  translate: 0 calc(-1 * var(--windock-height));
-}
-/* The AI pane stops at the dock as it stops at the frame's status bar. */
-html.ze-windock-open .ze-app.ze-ai-dock {
-  bottom: calc(var(--ai-dock-bottom, 0px) + var(--windock-height));
+/* What sits at the foot of the tab in the middle (the storage and translation banners) rises
+   above the dock. `translate` composes with the `transform` they centre with. */
+html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
+  translate: 0 calc(-1 * (var(--windock-height) + var(--windock-gap)));
 }
 /* (0,2,0): the dock is a .ze-app root (for the shared control rules) and must not take that
    rule's column flow or full height. */
 .ze-app.ze-windock {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 50%;
+  bottom: var(--windock-gap);
+  transform: translateX(-50%);
+  /* [ours] about a quarter of the tab, growing with the frames it lists. */
+  min-width: 25vw;
+  max-width: calc(100vw - 32px);
   height: var(--windock-height);
+  padding: 0 14px;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  background: var(--titlebar-bg);
-  border-top: 1px solid var(--titlebar-rule);
+  background: var(--windock-glass);
+  backdrop-filter: var(--windock-blur);
+  border: 1px solid var(--windock-glass-edge);
+  border-radius: 18px; /* [ours] */
+  box-shadow: var(--windock-shadow);
   z-index: 12;
 }
 .ze-windock-shelf {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   height: 100%;
 }
 .ze-windock-sep {
   width: 1px;
-  height: 60%;
+  height: 56%;
   margin: 0 6px;
-  background: var(--chrome-border);
+  background: var(--windock-glass-edge);
 }
 .ze-windock-item {
   position: relative;
@@ -65,30 +66,33 @@ html.ze-windock-open .ze-app.ze-ai-dock {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--ctl-radius);
+  border-radius: 11px; /* [ours] */
   background: transparent;
   color: var(--chrome-fg);
+  transition: background 0.12s ease;
 }
-.ze-windock-btn img {
+.ze-windock-btn img,
+.ze-windock-btn > svg:not(.ze-windock-glyph) {
   width: 30px;
   height: 30px;
   pointer-events: none;
 }
 .ze-windock-btn:hover,
 .ze-windock-btn.open {
-  background: var(--chrome-hover);
+  background: var(--windock-glass-hover);
 }
+.ze-windock-btn:active,
 .ze-windock-item.front .ze-windock-btn {
-  background: var(--chrome-hover);
-  border-color: var(--chrome-border);
+  background: var(--windock-glass-front);
+  border-color: var(--windock-glass-edge);
 }
 .ze-windock-item.picked .ze-windock-btn {
-  border-color: var(--selection-bg);
-  box-shadow: inset 0 0 0 1px var(--selection-bg);
+  border-color: var(--windock-glass-ring);
+  box-shadow: inset 0 0 0 1px var(--windock-glass-ring);
 }
 /* The dot a desktop dock puts under a running app: here, under each frame on screen. */
 .ze-windock-dot {
@@ -99,25 +103,28 @@ html.ze-windock-open .ze-app.ze-ai-dock {
   background: transparent;
 }
 .ze-windock-dot.on {
-  background: var(--chrome-fg-muted);
+  background: var(--windock-glass-ring);
+  opacity: 0.55;
 }
 .ze-windock-item.front .ze-windock-dot {
-  background: var(--selection-bg);
+  background: var(--chrome-fg);
+  opacity: 1;
 }
 /* The close badge, on the icon's top right corner while the pointer is over it. */
 .ze-windock-close {
   position: absolute;
-  top: -3px;
-  right: -5px;
-  width: 16px;
-  height: 16px;
+  top: -6px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   display: none;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--ctl-border);
+  border: 1px solid var(--windock-glass-edge);
   border-radius: 50%;
-  background: var(--ctl-face);
+  background: var(--windock-glass-menu);
+  backdrop-filter: var(--windock-blur);
   color: var(--chrome-fg);
 }
 .ze-windock-item:hover .ze-windock-close,
@@ -125,15 +132,14 @@ html.ze-windock-open .ze-app.ze-ai-dock {
   display: flex;
 }
 .ze-windock-close:hover {
-  background: var(--selection-bg);
-  border-color: var(--selection-bg);
-  color: var(--selection-fg);
+  background: var(--chrome-fg);
+  color: var(--chrome-bg);
 }
 .ze-windock-close svg {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 1.8;
   stroke-linecap: round;
 }
 .ze-windock-glyph {
@@ -143,57 +149,52 @@ html.ze-windock-open .ze-app.ze-ai-dock {
   stroke: currentColor;
   stroke-width: 1.5;
 }
-/* The arrange menu opens upward from the dock, a popup in the menu's own colours. */
+/* The arrange menu opens upward from the dock, in the same glass. */
 .ze-windock-menu {
   position: absolute;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 12px);
   left: 50%;
   transform: translateX(-50%);
-  min-width: 220px;
-  padding: 4px 0;
+  min-width: 230px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
-  background: var(--chrome-bg);
-  border: 1px solid var(--ctl-border);
-  border-radius: var(--ctl-radius);
-  box-shadow: var(--popup-shadow);
+  background: var(--windock-glass-menu);
+  backdrop-filter: var(--windock-blur);
+  border: 1px solid var(--windock-glass-edge);
+  border-radius: 12px; /* [ours] */
+  box-shadow: var(--windock-shadow);
 }
 .ze-windock-choice {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 5px 12px;
+  padding: 6px 10px;
   border: 0;
+  border-radius: 7px; /* [ours] */
   background: transparent;
   color: var(--chrome-fg);
   font: inherit;
   text-align: left;
 }
 .ze-windock-choice:hover:not(:disabled) {
-  background: var(--selection-bg);
-  color: var(--selection-fg);
+  background: var(--windock-glass-hover);
+}
+.ze-windock-choice.on {
+  background: var(--windock-glass-front);
 }
 .ze-windock-choice:disabled {
   color: var(--ctl-fg-disabled);
-}
-.ze-windock-choice.on .ze-windock-glyph {
-  stroke: var(--selection-bg);
-}
-.ze-windock-choice.on:hover .ze-windock-glyph {
-  stroke: currentColor;
 }
 .ze-windock-max {
   margin-left: auto;
   font-size: var(--ui-font-size-small);
   color: var(--chrome-fg-muted);
 }
-.ze-windock-choice:hover:not(:disabled) .ze-windock-max {
-  color: inherit;
-}
 .ze-windock-note {
-  padding: 6px 12px 4px;
+  padding: 8px 10px 4px;
   margin-top: 4px;
-  border-top: 1px solid var(--chrome-border);
+  border-top: 1px solid var(--windock-glass-edge);
   font-size: var(--ui-font-size-small);
   color: var(--chrome-fg-muted);
 }
