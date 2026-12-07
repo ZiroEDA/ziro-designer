@@ -12,6 +12,16 @@ the engineering detail (3,700+ commits since 29 June 2026).
 ## [Unreleased]
 
 ### Added
+- **Editors side by side, and a dock of your open windows.** In KiCad every editor is its own
+  window; in one browser tab the schematic, the board and the rest now share the screen the
+  same way. A dock at the bottom lists the open windows (the project manager first); click
+  one to bring it forward, with a slide, or close it with its x. The arrange button puts
+  windows side by side, one above the other, or in a grid, with dividers you can drag, and
+  windows tiled together sit in the dock as one group. Each window keeps its own menus,
+  toolbars and status bar, the keyboard follows the window you click in, and its dialogs
+  open over it. The 3D Viewer is a window of its own: it opens full screen and can be added
+  to the layout. The address carries the arrangement, so a link opens it as you left it. The
+  dock can be moved by its grip, and a double-click on the grip puts it back.
 - **ZiroEDA offers its own translation when the browser is translating the page.** If you
   use Chrome's "Translate this page" and ZiroEDA has that language (it ships all of KiCad's
   translations, Thai among them), a bar offers to switch to it: KiCad's own wording instead
@@ -132,6 +142,9 @@ the engineering detail (3,700+ commits since 29 June 2026).
   with the in-app privacy setting, and they never include which project.
 
 ### Fixed
+- **A toolbar too narrow for its tools keeps every tool that fits.** Below about 1150 px
+  wide, the schematic editor's top toolbar showed only 6 of its 33 tools and put the rest
+  behind its overflow arrow; now only the tools that do not fit go there.
 - **DRC now checks footprints against their libraries, as KiCad does.** The Design Rules
   Checker skipped this check entirely, so a footprint whose library is missing, or one that
   no longer matches its library copy, showed a warning in KiCad and nothing here. On a
