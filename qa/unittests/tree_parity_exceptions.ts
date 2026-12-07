@@ -463,6 +463,8 @@ export const TREE_EXCEPTIONS: Record<string, string> = {
     "browser-only: the app's half of the editor, no KiCad counterpart by design (browser/ subfolders, agreed 10-10)",
   'pcbnew/browser/drc_job.ts':
     "browser-only: the app's half of the editor, no KiCad counterpart by design (browser/ subfolders, agreed 10-10)",
+  'pcbnew/browser/drc_job_libraries.ts':
+    "browser-only: the DRC worker has no library store, so the window's answers cross with the job; upstream's provider asks PROJECT_PCB in-process",
   'pcbnew/browser/drc_runner.ts':
     "browser-only: the app's half of the editor, no KiCad counterpart by design (browser/ subfolders, agreed 10-10)",
   'pcbnew/browser/drc_test_providers.ts':
