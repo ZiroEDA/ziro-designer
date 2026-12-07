@@ -132,6 +132,11 @@ the engineering detail (3,700+ commits since 29 June 2026).
   with the in-app privacy setting, and they never include which project.
 
 ### Fixed
+- **DRC now checks footprints against their libraries, as KiCad does.** The Design Rules
+  Checker skipped this check entirely, so a footprint whose library is missing, or one that
+  no longer matches its library copy, showed a warning in KiCad and nothing here. On a
+  4-layer board KiCad listed 14 such warnings that ZiroEDA did not; both now list the same
+  81 violations.
 - **ERC no longer reports a project's own libraries as missing.** In every demo, and in any
   project whose `.kicad_pro` sits in a folder (a .zip with a top folder, a repository's
   `hardware/`), the Electrical Rules Checker warned that the project's symbol libraries were
