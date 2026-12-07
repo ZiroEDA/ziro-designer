@@ -8,15 +8,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   arrange,
-  bringToFront,
   dividers,
   isOnScreen,
+  isTiled,
   MIN_FRACTION,
   moveDivider,
   SINGLE,
   tileRects,
   type WindowLayout,
   withoutWindow,
+  withWindow,
 } from '@ziroeda/designer/src/nav/window_layout.js';
 
 const columns2: WindowLayout = { mode: 'columns', tiles: ['schematic', 'pcb'], split: [0.5] };
@@ -163,14 +164,20 @@ describe('closing and bringing frames forward', () => {
     expect(withoutWindow(columns2, 'gerber')).toBe(columns2);
   });
 
-  it('a frame brought forward takes the tile of the frame that was in front', () => {
-    expect(bringToFront(columns2, 'pcb', 'symbols').tiles).toEqual(['schematic', 'symbols']);
-    expect(bringToFront(columns2, 'schematic', 'symbols').tiles).toEqual(['symbols', 'pcb']);
-  });
-
-  it('a frame already tiled, or any frame with nothing tiled, stays where it is', () => {
-    expect(bringToFront(columns2, 'schematic', 'pcb')).toBe(columns2);
-    expect(bringToFront(SINGLE, 'schematic', 'pcb')).toBe(SINGLE);
+  it('a frame added to the layout takes a tile of its own while there is room', () => {
+    expect(withWindow(columns2, '3d')).toEqual({
+      mode: 'columns',
+      tiles: ['schematic', 'pcb', '3d'],
+      split: [1 / 3, 2 / 3],
+    });
+    const full: WindowLayout = {
+      mode: 'columns',
+      tiles: ['schematic', 'pcb', 'symbols'],
+      split: [0.3, 0.6],
+    };
+    expect(withWindow(full, '3d')).toBe(full);
+    expect(withWindow(columns2, 'pcb')).toBe(columns2);
+    expect(withWindow(SINGLE, 'pcb')).toBe(SINGLE);
   });
 
   it('is on screen: the frame in front alone when single, every tile when tiled, none at home', () => {
@@ -179,6 +186,17 @@ describe('closing and bringing frames forward', () => {
     expect(isOnScreen(columns2, 'pcb', 'schematic')).toBe(true);
     expect(isOnScreen(columns2, 'pcb', 'symbols')).toBe(false);
     expect(isOnScreen(columns2, 'home', 'pcb')).toBe(false);
+  });
+
+  it('a frame in front that is not tiled is shown alone, over a tiling that is kept', () => {
+    // The 3D viewer opened from the board: the whole tab, the schematic and board out of sight.
+    expect(isTiled(columns2, '3d')).toBe(false);
+    expect(isOnScreen(columns2, '3d', '3d')).toBe(true);
+    expect(isOnScreen(columns2, '3d', 'pcb')).toBe(false);
+    expect(isOnScreen(columns2, '3d', 'schematic')).toBe(false);
+    // Back to one of its frames, the tiling is on screen again.
+    expect(isTiled(columns2, 'schematic')).toBe(true);
+    expect(isOnScreen(columns2, 'schematic', 'pcb')).toBe(true);
   });
 });
 
@@ -196,6 +214,8 @@ describe('tileSpecOf: what an address says of a layout', () => {
     const { tileSpecOf } = await import('@ziroeda/designer/src/nav/route.js');
     expect(tileSpecOf(SINGLE, 'pcb')).toBeUndefined();
     expect(tileSpecOf(columns2, 'home')).toBeUndefined();
+    // A frame shown alone in front of the tiling: a link shows that frame, alone.
+    expect(tileSpecOf(columns2, '3d')).toBeUndefined();
   });
 
   it('leaves out a library browser, and what is left shares the tab evenly', async () => {

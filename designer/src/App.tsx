@@ -10,6 +10,7 @@ import { FACE_T, KIWAY } from '@ziroeda/common/kiway.js';
 import { cvpcbKiface } from './editors/pcb/cvpcb_kiface.js';
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import {
   Suspense,
   type CSSProperties,
   type HTMLAttributes,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { SYMBOL_EDITOR_REQUEST } from '@ziroeda/eeschema/symbol_editor/symbol_edit_frame_ui.js';
 import { HomePage } from './home/HomePage.js';
@@ -53,8 +55,8 @@ import { stampActiveView } from './nav/active_view.js';
 import { TileDividers, tileBox, WindowDock } from './nav/WindowDock.js';
 import {
   arrange,
-  bringToFront,
   isOnScreen,
+  isTiled,
   type LayoutMode,
   moveDivider,
   SINGLE,
@@ -62,6 +64,7 @@ import {
   type WindowKind,
   type WindowLayout,
   withoutWindow,
+  withWindow,
 } from './nav/window_layout.js';
 import { useRoute } from './nav/useRoute.js';
 import {
@@ -294,6 +297,12 @@ const HIDDEN_FRAME: CSSProperties = {
 };
 const frameStyle = (shown: boolean): CSSProperties =>
   shown ? { display: 'contents' } : HIDDEN_FRAME;
+/**
+ * [ours] A frame that is not on screen itself but holds one that is: the board editor while only
+ * its 3D viewer is. Laid out (a `content-visibility: hidden` subtree would hide the child too)
+ * but invisible; the child frame sets `visibility: visible` and shows through it.
+ */
+const HOLDS_CHILD_FRAME: CSSProperties = { position: 'fixed', inset: 0, visibility: 'hidden' };
 
 /**
  * A hidden frame is not re-rendered either.
@@ -541,6 +550,7 @@ export function App(): JSX.Element {
     | 'gerber'
     | 'fpviewer'
     | 'symviewer'
+    | '3d'
   >('home');
   /**
    * The address bar, and the open project's identity -- the two halves of
@@ -834,13 +844,12 @@ export function App(): JSX.Element {
     stampActiveView(view);
   }, [view]);
   // Whatever brought a frame to the front - a launcher, the dock, a cross-probe, KIWAY - opened
-  // it: it joins the dock, and in a tiled layout it takes the tile of the frame that was in front.
+  // it: it joins the dock. One that is not in the tiling is shown alone, over it, and the tiling
+  // comes back with any of its frames (window_layout's isTiled).
   useEffect(() => {
     if (view === 'home') return;
-    const prev = frontRef.current;
     frontRef.current = view;
     setOpenWindows((o) => (o.includes(view) ? o : [...o, view]));
-    setWindowLayout((l) => bringToFront(l, prev, view));
   }, [view]);
 
   // `EDA_BASE_FRAME::CommonSettingsChanged`'s appearance half, for the settings
@@ -860,6 +869,11 @@ export function App(): JSX.Element {
     else if (v === 'gerber') setGbMounted(true);
     else if (v === 'fpviewer') setFpvMounted(true);
     else if (v === 'symviewer') setSymvMounted(true);
+    // The 3D viewer is the board editor's child: building it is opening it over that frame.
+    else if (v === '3d') {
+      setPcbMounted(true);
+      setPcb3dOpen(true);
+    }
   }, []);
   // The two big frames, built while the manager is up. See `warmFrames`.
   useEffect(() => (view === 'home' ? warmFrames(mountFor) : undefined), [view, mountFor]);
@@ -888,10 +902,11 @@ export function App(): JSX.Element {
       tile?: TileSpec,
     ) => {
       const target = v ?? 'home';
+      const front3d = v === 'pcb' && child === '3d';
       mountFor(target);
       applyTileRoute(tile);
-      setView(target);
-      setPcb3dOpen(v === 'pcb' && child === '3d');
+      setView(front3d ? '3d' : target);
+      setPcb3dOpen(front3d || !!tile?.tiles.includes('3d'));
     },
     [mountFor, applyTileRoute],
   );
@@ -935,7 +950,9 @@ export function App(): JSX.Element {
     const pv: ProjectView =
       view === 'schematic' || view === 'pcb' || view === 'symbols' || view === 'footprints'
         ? view
-        : 'manager';
+        : view === '3d'
+          ? 'pcb'
+          : 'manager';
     if (!openUid) {
       // A demo is not a project of the account: it is never written to the
       // store, so it has no uid for `/p/<uid>` to name. `/demo/<id>` is its
@@ -947,7 +964,7 @@ export function App(): JSX.Element {
         kind: 'demo',
         id: demoRoute,
         ...(pv !== 'manager' ? { view: pv } : {}),
-        ...(pv === 'pcb' && pcb3dOpen ? { child: '3d' as const } : {}),
+        ...(view === '3d' ? { child: '3d' as const } : {}),
         ...(tile ? { tile } : {}),
       };
     }
@@ -964,11 +981,11 @@ export function App(): JSX.Element {
       uid: openUid,
       view: pv,
       ...(file ? { file } : {}),
-      // the 3D viewer over the board editor: `/pcb/3d`
-      ...(pv === 'pcb' && pcb3dOpen ? { child: '3d' as const } : {}),
+      // the 3D viewer over the board editor, in front: `/pcb/3d`
+      ...(view === '3d' ? { child: '3d' as const } : {}),
       ...(tile ? { tile } : {}),
     };
-  }, [view, openUid, startFile, symFile, fpFile, demoRoute, pcb3dOpen, windowLayout]);
+  }, [view, openUid, startFile, symFile, fpFile, demoRoute, windowLayout]);
 
   // Restore the last view on reload. The ADDRESS is asked first, and only when
   // it names nothing does this fall back to the old behaviour -- the saved view
@@ -1059,14 +1076,16 @@ export function App(): JSX.Element {
             else if (route.view === 'footprints') setFpFile(route.file);
             else setStartFile(route.file);
           }
+          // `/pcb/3d` is the 3D viewer in front of the board; a tiling may hold it beside other
+          // frames. Any other address closes it, the way a child frame closes when you leave
+          // its parent.
+          const front3d = route.view === 'pcb' && route.child === '3d';
           mountFor(v);
           applyTileRoute(route.tile);
-          setView(v);
+          setView(front3d ? '3d' : v);
           if (route.file && (route.view === 'symbols' || route.view === 'footprints'))
             expressLibEdit(route.view, route.file);
-          // `/pcb/3d` raises the 3D viewer over the board; any other address
-          // closes it, the way a child frame closes when you leave its parent.
-          setPcb3dOpen(route.view === 'pcb' && route.child === '3d');
+          setPcb3dOpen(front3d || !!route.tile?.tiles.includes('3d'));
           return;
         }
 
@@ -1205,7 +1224,8 @@ export function App(): JSX.Element {
         : view === 'symviewer'
           ? symvOpenerRef.current
           : view;
-    const restorable = opener === 'fpviewer' || opener === 'symviewer' ? 'home' : opener;
+    const restorable =
+      opener === 'fpviewer' || opener === 'symviewer' ? 'home' : opener === '3d' ? 'pcb' : opener;
     saveSession({ view: restorable, startFile });
   }, [view, startFile, restoring]);
 
@@ -1698,7 +1718,7 @@ export function App(): JSX.Element {
    * nobody can collaborate on. See designer/src/sync/ProjectSyncProvider.tsx.
    */
   const syncView: EditorKind = useMemo(() => {
-    if (view === 'pcb') return 'pcb';
+    if (view === 'pcb' || view === '3d') return 'pcb';
     if (view === 'symbols') return 'symbol';
     if (view === 'footprints') return 'footprint';
     return 'schematic';
@@ -1893,6 +1913,7 @@ export function App(): JSX.Element {
       setPickedWindows((p) => p.filter((k) => k !== aKind));
       if (aKind === 'fpviewer') setFpvMounted(false);
       if (aKind === 'symviewer') setSymvMounted(false);
+      if (aKind === '3d') setPcb3dOpen(false);
       if (view !== aKind) return;
       const next =
         layout.tiles[0] ?? windowLayout.tiles.find((k) => k !== aKind) ?? rest[rest.length - 1];
@@ -1901,6 +1922,30 @@ export function App(): JSX.Element {
     },
     [flushSaves, openWindows, windowLayout, view],
   );
+  /**
+   * The board editor opening or closing its 3D viewer (View > 3D Viewer, its own Escape and back
+   * link). Opened, it is a window of its own: it joins the dock and comes to the front, the whole
+   * tab, as a new window opens; the arrange menu adds it to a tiling when the user wants it there.
+   */
+  const onViewer3DOpenChange = useCallback((aOpen: boolean) => {
+    setPcb3dOpen(aOpen);
+    if (!aOpen) return;
+    setOpenWindows((o) => (o.includes('3d') ? o : [...o, '3d']));
+    setView('3d');
+  }, []);
+  // However it closed - its own Escape, the dock's x, Back to an address without it - the 3D
+  // viewer leaves the dock and the tiles, and the board is in front again if it was.
+  useEffect(() => {
+    if (pcb3dOpen) return;
+    setOpenWindows((o) => (o.includes('3d') ? o.filter((k) => k !== '3d') : o));
+    setWindowLayout((l) => withoutWindow(l, '3d'));
+    setPickedWindows((p) => (p.includes('3d') ? p.filter((k) => k !== '3d') : p));
+    setView((v) => (v === '3d' ? 'pcb' : v));
+  }, [pcb3dOpen]);
+  /** The arrange menu's "Add to the layout", for the frame in front when it is shown alone. */
+  const addToLayout = useCallback(() => {
+    if (view !== 'home') setWindowLayout((l) => withWindow(l, view));
+  }, [view]);
   const pickWindow = useCallback((aKind: WindowKind) => {
     setPickedWindows((p) => (p.includes(aKind) ? p.filter((k) => k !== aKind) : [...p, aKind]));
   }, []);
@@ -1919,7 +1964,10 @@ export function App(): JSX.Element {
   );
   /** Whether \a aKind is on screen: the frame in front, or one of the tiles beside it. */
   const onScreen = (aKind: WindowKind): boolean => isOnScreen(windowLayout, view, aKind);
-  const tiled = windowLayout.mode !== 'single' && view !== 'home';
+  const tiled = isTiled(windowLayout, view);
+  // The board editor is live while it or its 3D viewer is on screen: the viewer is its child,
+  // drawn from its subtree, and a frozen board editor (Frozen) would never be told to show it.
+  const pcbLive = onScreen('pcb') || onScreen('3d');
   const dockOpen = openWindows.length > 0;
   const rects = tiled ? tileRects(windowLayout) : [];
   /**
@@ -1927,17 +1975,29 @@ export function App(): JSX.Element {
    * A press anywhere in a tile brings that frame to the front, as a click raises a window, so the
    * keyboard (the activeView stamp) follows the frame being worked in.
    */
-  const frameSlot = (aKind: WindowKind): HTMLAttributes<HTMLDivElement> => {
+  const frameSlot = (
+    aKind: WindowKind,
+  ): HTMLAttributes<HTMLDivElement> & { 'data-window'?: string } => {
+    // A press brings forward the frame it lands in: the 3D viewer, though it is drawn inside the
+    // board editor's subtree, is a window of its own.
+    const raise = (e: ReactPointerEvent): void => {
+      const k = aKind === 'pcb' && (e.target as Element).closest('.ze-frame-3d') ? '3d' : aKind;
+      if (view !== k) setView(k);
+    };
+    // The board editor holds its 3D viewer: on screen when only the viewer is, it is kept laid
+    // out but invisible, and the viewer (visibility: visible) shows through it.
+    if (aKind === 'pcb' && !onScreen('pcb') && onScreen('3d'))
+      return { style: HOLDS_CHILD_FRAME, onPointerDownCapture: tiled ? raise : undefined };
     if (!onScreen(aKind)) return { style: frameStyle(false) };
     if (!tiled) return { style: frameStyle(true) };
     const i = windowLayout.tiles.indexOf(aKind);
     return {
       // `first`: the top left tile, the one whose title bar keeps the ZiroEDA home link.
+      // `data-window`: the box a dialog of this frame centres on (wx/dialog.tsx).
+      'data-window': '',
       className: `ze-tile${view === aKind ? ' front' : ''}${i === 0 ? ' first' : ''}`,
       style: tileBox(rects[i]!),
-      onPointerDownCapture: () => {
-        if (view !== aKind) setView(aKind);
-      },
+      onPointerDownCapture: raise,
     };
   };
   // The dock takes the bottom of the tab and tiling makes #root the tiles' frame of reference
@@ -1948,6 +2008,38 @@ export function App(): JSX.Element {
     root.classList.toggle('ze-windock-split', tiled);
     window.dispatchEvent(new Event('resize'));
   }, [dockOpen, tiled]);
+  // The 3D viewer is drawn inside the board editor's subtree, as its child frame; as a window of
+  // its own it is placed over its tile (an empty box in the tiling, measured), and while the
+  // board is in front instead it is kept out of sight (nav/window_dock.css).
+  const threeDTiled = tiled && windowLayout.tiles.includes('3d');
+  const threeDBehind = pcb3dOpen && !onScreen('3d');
+  const slot3dRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('ze-3d-tiled', threeDTiled);
+    root.classList.toggle('ze-3d-behind', threeDBehind);
+  }, [threeDTiled, threeDBehind]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new layout is the trigger to measure the slot again; the slot is read through its ref
+  useLayoutEffect(() => {
+    const el = slot3dRef.current;
+    if (!threeDTiled || !el) return;
+    const place = (): void => {
+      const r = el.getBoundingClientRect();
+      const st = document.documentElement.style;
+      st.setProperty('--frame3d-left', `${r.left}px`);
+      st.setProperty('--frame3d-top', `${r.top}px`);
+      st.setProperty('--frame3d-width', `${r.width}px`);
+      st.setProperty('--frame3d-height', `${r.height}px`);
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    window.addEventListener('resize', place);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, [threeDTiled, windowLayout]);
   /**
    * The program's KIWAY (`common/kiway.ts`), which frames call through
    * COMMON_CONTROL: an editor is a view here, and home is the project manager.
@@ -2320,6 +2412,14 @@ export function App(): JSX.Element {
           onClose={closeWindow}
           onPick={pickWindow}
           onArrange={arrangeWindows}
+          onAddToLayout={addToLayout}
+        />
+      )}
+      {threeDTiled && (
+        <div
+          ref={slot3dRef}
+          className={`ze-tile ze-tile-slot${view === '3d' ? ' front' : ''}`}
+          style={tileBox(rects[windowLayout.tiles.indexOf('3d')]!)}
         />
       )}
       {tiled && (
@@ -2392,21 +2492,22 @@ export function App(): JSX.Element {
       )}
       {pcbMounted && (
         <div {...frameSlot('pcb')}>
-          <Frozen shown={onScreen('pcb')}>
+          <Frozen shown={pcbLive}>
             <Suspense fallback={frameLoading(_('PCB Editor'))}>
               <PcbEditorMount
                 fileName={pcbBasename(boardFile.name)}
                 text={boardFile.text}
                 onExit={goHome}
                 viewer3DOpen={pcb3dOpen}
-                onViewer3DOpenChange={setPcb3dOpen}
+                onViewer3DOpenChange={onViewer3DOpenChange}
+                viewer3DActive={view === '3d'}
                 onShowSchematic={hasSchematic ? showSchematic : undefined}
                 onShowFootprintEditor={showFootprintEditor}
                 onBoardChange={(text: string) => onProjectChange([{ name: boardFile.name, text }])}
                 registerAutosaveFlush={registerPcbFlush}
                 openNonce={openNonce}
                 importFileRequest={importFileRequest}
-                shown={onScreen('pcb')}
+                shown={pcbLive}
                 onSaveBoard={(text: string) => {
                   const name = boardFile.name;
                   setProjectFiles((prev) =>

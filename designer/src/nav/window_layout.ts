@@ -23,7 +23,12 @@ export type WindowKind =
   | 'image'
   | 'gerber'
   | 'fpviewer'
-  | 'symviewer';
+  | 'symviewer'
+  /**
+   * EDA_3D_VIEWER_FRAME: a KIWAY_PLAYER of its own upstream (parented to the board editor), so a
+   * window of its own here, though the board editor still owns it and shows it.
+   */
+  | '3d';
 
 /**
  * How the frames on screen share the tab: one at a time; side by side (columns); one above the
@@ -177,19 +182,24 @@ export function withoutWindow(layout: WindowLayout, kind: WindowKind): WindowLay
 }
 
 /**
- * \a layout with \a kind brought on screen: a frame already in a tile stays where it is; any other
- * takes the tile of the frame in front (\a active), as a window dropped onto a tiled one does.
+ * \a layout with \a kind added as a tile of its own while there is room for one more: the arrange
+ * menu's "Add to the layout" for a frame shown alone. Single, full, or already tiled: unchanged.
  */
-export function bringToFront(
-  layout: WindowLayout,
-  active: WindowKind | null,
-  kind: WindowKind,
-): WindowLayout {
+export function withWindow(layout: WindowLayout, kind: WindowKind): WindowLayout {
   if (layout.mode === 'single' || layout.tiles.includes(kind)) return layout;
-  const i = active ? layout.tiles.indexOf(active) : -1;
-  const tiles = [...layout.tiles];
-  tiles[i >= 0 ? i : tiles.length - 1] = kind;
-  return { ...layout, tiles };
+  if (layout.tiles.length >= MAX_TILES[layout.mode]) return layout;
+  const tiles = [...layout.tiles, kind];
+  return { mode: layout.mode, tiles, split: defaultSplit(layout.mode, tiles.length) };
+}
+
+/**
+ * Whether the tiles are what is on screen: a tiled layout with one of its frames in front. Any
+ * other frame brought forward - opened from a frame, picked in the dock - is shown alone, the
+ * whole tab, as a program opens over a tiled desktop; the tiling is kept, and comes back with
+ * any of its frames.
+ */
+export function isTiled(layout: WindowLayout, view: WindowKind | 'home'): boolean {
+  return layout.mode !== 'single' && view !== 'home' && layout.tiles.includes(view);
 }
 
 /** Whether \a kind is on screen when \a view is in front. */
@@ -199,5 +209,5 @@ export function isOnScreen(
   kind: WindowKind,
 ): boolean {
   if (view === 'home') return false;
-  return layout.mode === 'single' ? view === kind : layout.tiles.includes(kind);
+  return isTiled(layout, view) ? layout.tiles.includes(kind) : view === kind;
 }

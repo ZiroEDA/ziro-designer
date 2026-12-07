@@ -294,9 +294,16 @@ export function Dialog({
 
     minSize.current = fitted;
 
-    // Centre( wxBOTH ), unless the subclass places it.
-    let x = Math.round((view.w - r.width) / 2);
-    let y = Math.round((view.h - r.height) / 2);
+    // Centre( wxBOTH ), unless the subclass places it. wxWindow::Centre centres a dialog on its
+    // parent: the frame it belongs to. In one tab that is the whole window, unless the app's
+    // window manager has given its frame a box of its own (a tile, the 3D viewer beside a board),
+    // which marks itself `data-window`: then it is that box, kept on the screen.
+    const owner = frame.closest<HTMLElement>('[data-window]')?.getBoundingClientRect();
+    const area = owner ?? { left: 0, top: 0, width: view.w, height: view.h };
+    let x = Math.round(area.left + (area.width - r.width) / 2);
+    let y = Math.round(area.top + (area.height - r.height) / 2);
+    x = Math.max(0, Math.min(x, Math.round(view.w - r.width)));
+    y = Math.max(0, Math.min(y, Math.round(view.h - r.height)));
     const placed = placement?.(fitted, view) ?? null;
 
     if (placed) {

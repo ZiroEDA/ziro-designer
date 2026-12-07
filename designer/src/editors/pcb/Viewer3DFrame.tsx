@@ -147,6 +147,12 @@ export interface Viewer3DFrameProps {
    * The footprint browser has none, and its FOLLOW_PCB is the plain flags.
    */
   pcbVisibility?: PcbEditorVisibility;
+  /**
+   * [ours] Whether this is the window being worked in. Its hotkeys swallow every unmodified key
+   * (see below); beside the board editor in a tile, they must leave the board's keys alone while
+   * the board is the frame in front. Default true: a frame that is never one of several.
+   */
+  active?: boolean;
 }
 
 export function Viewer3DFrame({
@@ -160,7 +166,10 @@ export function Viewer3DFrame({
   onSelect,
   pcbVisibility,
   onOpenPreferences,
+  active = true,
 }: Viewer3DFrameProps): JSX.Element {
+  const activeRef = useRef(active);
+  activeRef.current = active;
   /*
    * `RecreateToolbars` reads the TOOLBAR_SETTINGS, never `DefaultToolbarConfig`
    * (`common/eda_base_frame.cpp:1728-1843`). This frame read the module
@@ -816,7 +825,7 @@ export function Viewer3DFrame({
    */
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!activeRef.current || e.ctrlKey || e.metaKey || e.altKey) return;
       const v = api.current;
       const views: Record<string, View3DDir> = { z: 'top', x: 'right', y: 'front' };
       const shifted: Record<string, View3DDir> = { z: 'bottom', x: 'left', y: 'back' };
@@ -876,7 +885,8 @@ export function Viewer3DFrame({
   }, [onClose]);
 
   return (
-    <div className="ze-frame ze-frame-3d" role="dialog" aria-label={_('3D Viewer')}>
+    // `data-window`: the box this frame's dialogs centre on (wx/dialog.tsx), tiled or not.
+    <div className="ze-frame ze-frame-3d" role="dialog" aria-label={_('3D Viewer')} data-window="">
       <MenuBar
         menus={menus}
         leftSlot={

@@ -32,6 +32,8 @@ import { TILES } from '../home/launcher_tiles.js';
 import { ZiroLogo } from '../ui/ZiroLogo.js';
 import {
   dividers,
+  isOnScreen,
+  isTiled,
   type LayoutMode,
   MAX_TILES,
   type TileRect,
@@ -56,6 +58,7 @@ const ICON: Record<WindowKind, string> = {
   drawingsheet: 'icon_pagelayout_editor',
   fpviewer: 'icon_footprint_browser',
   symviewer: 'library_browser',
+  '3d': 'icon_3d',
 };
 
 /** The frame's name: the launcher's for the eight it launches, the frame title for the browsers. */
@@ -63,6 +66,7 @@ export function windowName(aKind: WindowKind | 'home'): string {
   if (aKind === 'home') return _('Project Manager');
   if (aKind === 'fpviewer') return _('Footprint Library Browser');
   if (aKind === 'symviewer') return _('Symbol Library Browser');
+  if (aKind === '3d') return _('3D Viewer');
   const tile = TILES.find((t) => t.id === aKind);
   return tile ? _(tile.name) : aKind;
 }
@@ -181,6 +185,8 @@ export interface WindowDockProps {
   onClose(aKind: WindowKind): void;
   onPick(aKind: WindowKind): void;
   onArrange(aMode: LayoutMode): void;
+  /** Add the frame in front, shown alone, to the tiling. */
+  onAddToLayout(): void;
 }
 
 export function WindowDock({
@@ -192,6 +198,7 @@ export function WindowDock({
   onClose,
   onPick,
   onArrange,
+  onAddToLayout,
 }: WindowDockProps): JSX.Element {
   const [menu, setMenu] = useState(false);
   const [menuDown, setMenuDown] = useState(false);
@@ -295,8 +302,14 @@ export function WindowDock({
     savePos(null);
   };
 
-  const onScreen = (k: WindowKind): boolean =>
-    view !== 'home' && (layout.mode === 'single' ? view === k : layout.tiles.includes(k));
+  const onScreen = (k: WindowKind): boolean => isOnScreen(layout, view, k);
+  // What is on screen: the tiling, or one frame (a frame in front of the tiling is shown alone).
+  const shownMode: LayoutMode = isTiled(layout, view) ? layout.mode : 'single';
+  // A frame in front of the tiling, shown alone, that the tiling has room for.
+  const canAdd =
+    layout.mode !== 'single' &&
+    !isTiled(layout, view) &&
+    layout.tiles.length < MAX_TILES[layout.mode];
 
   const button = (k: WindowKind | 'home'): JSX.Element => {
     const isHome = k === 'home';
@@ -391,7 +404,7 @@ export function WindowDock({
               setMenu((m) => !m);
             }}
           >
-            <Glyph>{LAYOUTS.find((l) => l.mode === layout.mode)!.glyph}</Glyph>
+            <Glyph>{LAYOUTS.find((l) => l.mode === shownMode)!.glyph}</Glyph>
           </button>
           {menu && (
             <div className={`ze-windock-menu${menuDown ? ' down' : ''}${menuAlign}`} role="menu">
@@ -402,8 +415,8 @@ export function WindowDock({
                     type="button"
                     key={l.mode}
                     role="menuitemradio"
-                    aria-checked={layout.mode === l.mode}
-                    className={`ze-windock-choice${layout.mode === l.mode ? ' on' : ''}`}
+                    aria-checked={shownMode === l.mode}
+                    className={`ze-windock-choice${shownMode === l.mode ? ' on' : ''}`}
                     disabled={disabled}
                     onClick={() => {
                       setMenu(false);
@@ -420,6 +433,25 @@ export function WindowDock({
                   </button>
                 );
               })}
+              {canAdd && view !== 'home' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ze-windock-choice ze-windock-add"
+                  onClick={() => {
+                    setMenu(false);
+                    onAddToLayout();
+                  }}
+                >
+                  <Glyph>
+                    <>
+                      <rect x="1.5" y="1.5" width="21" height="15" rx="1.5" />
+                      <path d="M12 5.5v7M8.5 9h7" />
+                    </>
+                  </Glyph>
+                  <span>{wxFormat(_('Add %s to the layout'), windowName(view))}</span>
+                </button>
+              )}
               <div className="ze-windock-note">
                 {arrangeable
                   ? picked.length >= 2

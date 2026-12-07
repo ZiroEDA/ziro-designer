@@ -175,8 +175,9 @@ const DEMO_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const OWNED_PARAMS = ['p', 'f', 'join', 'tile'];
 
 /**
- * The words a `?tile=` uses: the mode, and the frames a link can name. The two library browsers
- * are left out: they are short-lived windows over another frame, and a link opens neither.
+ * The words a `?tile=` uses: the mode, and the frames a link can name (`3d` is the board's 3D
+ * viewer). The two library browsers are left out: they are short-lived windows over another
+ * frame, and a link opens neither.
  * Every character is one URLSearchParams writes as itself, so the address stays readable.
  */
 const TILE_MODE_WORDS: Record<string, TileSpec['mode']> = {
@@ -198,6 +199,7 @@ const TILE_FRAMES: readonly WindowKind[] = [
   'calculator',
   'image',
   'drawingsheet',
+  '3d',
 ];
 
 /**
@@ -234,11 +236,13 @@ export function parseTile(aValue: string | null): TileSpec | undefined {
 }
 
 /**
- * What an address can say of \a aLayout with \a aFront in front: the tiles a link can name,
- * or undefined when nothing is tiled (or too little of it is nameable to be a tiling).
+ * What an address can say of \a aLayout with \a aFront in front: the tiles a link can name, or
+ * undefined when the tiles are not on screen (nothing tiled, or a frame shown alone in front of
+ * them) or too little of it is nameable to be a tiling.
  */
 export function tileSpecOf(aLayout: WindowLayout, aFront: string): TileSpec | undefined {
-  if (aLayout.mode === 'single' || aFront === 'home') return undefined;
+  // Only while the tiles are on screen: a frame shown alone over them is all a link shows.
+  if (aLayout.mode === 'single' || !aLayout.tiles.includes(aFront as WindowKind)) return undefined;
   const tiles = aLayout.tiles.filter((t) => TILE_FRAMES.includes(t));
   if (tiles.length < 2) return undefined;
   const mode = aLayout.mode === 'grid' && tiles.length < 3 ? 'columns' : aLayout.mode;

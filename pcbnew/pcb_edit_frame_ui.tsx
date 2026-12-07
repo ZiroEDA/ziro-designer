@@ -1070,6 +1070,7 @@ export function PcbEditor({
   kiway,
   viewer3DOpen,
   onViewer3DOpenChange,
+  viewer3DActive,
   readOnlyNotice,
   readOnly,
 }: {
@@ -1162,6 +1163,8 @@ export function PcbEditor({
    */
   viewer3DOpen?: boolean;
   onViewer3DOpenChange?: (open: boolean) => void;
+  /** [ours] The 3D viewer is the window being worked in (App's dock); default when absent. */
+  viewer3DActive?: boolean;
   /** A strip to show above the canvas, e.g. "this demo is not being saved". */
   readOnlyNotice?: JSX.Element | null;
   /**
@@ -7691,6 +7694,7 @@ export function PcbEditor({
           // held by the editor, so it is handed down. The Color column on the
           // Physical Stackup page is what these paint.
           backLabel="← PCB Editor"
+          active={viewer3DActive}
           imageBaseName={projectName || fileName.replace(/\.kicad_pcb$/i, '') || 'board'}
           onClose={() => setShow3D(false)}
           selectedFootprints={selectedFootprints}

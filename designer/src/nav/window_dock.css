@@ -34,7 +34,9 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   box-shadow:
     var(--popup-shadow),
     inset 0 1px 0 color-mix(in srgb, var(--chrome-fg) 12%, transparent);
-  z-index: 12;
+  /* Above every frame, the 3D viewer's (50) and the menu bars' (50) included; below what pops up
+     over them: modeless dialogs (60), drop-downs (100), modal backdrops (200). */
+  z-index: 55;
   touch-action: none;
 }
 .ze-app.ze-windock.moved {
@@ -281,8 +283,9 @@ html.ze-windock-split #root .ze-statusbar {
   margin-right: 0;
 }
 /* One ZiroEDA mark in the tab, not one per frame: only the top left tile's title bar keeps the
-   home link (the dock has the way home for the rest). */
-.ze-tile:not(.first) .ze-home-link {
+   home link (the dock has the way home for the rest). The 3D viewer's own back link, drawn in
+   the board editor's subtree, is not that mark and stays. */
+.ze-tile:not(.first) .ze-home-link:not(.ze-frame-3d .ze-home-link) {
   display: none;
 }
 /* ...and there it is the mark alone, without the word, so a narrow tile's title has room. */
@@ -297,15 +300,18 @@ html.ze-windock-split #root .ze-statusbar {
   overflow: hidden;
   white-space: nowrap;
 }
-/* The frame being worked in has a faint glow around its edge and nothing more: the frames beside
+/* The frame being worked in has a faint glow inside its edge and nothing more: the frames beside
    it are worked from side by side, so none of them is dimmed. No line and never a scale (a
-   transformed canvas blurs and its pointer maths goes wrong). [ours] the glow. */
-.ze-tile {
-  transition: box-shadow 0.2s ease;
-}
-.ze-tile.front {
-  z-index: 1;
-  box-shadow: 0 0 14px 1px color-mix(in srgb, var(--chrome-fg) 16%, transparent);
+   transformed canvas blurs and its pointer maths goes wrong). Drawn by an overlay that takes no
+   presses, so the tile itself has no z-index: one would trap its frame's dialogs (z 200) under
+   the sashes between tiles. [ours] the glow. */
+.ze-tile.front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  box-shadow: inset 0 0 14px 2px color-mix(in srgb, var(--chrome-fg) 16%, transparent);
 }
 .ze-tile-divider {
   position: absolute;
@@ -324,4 +330,28 @@ html.ze-windock-split #root .ze-statusbar {
 .ze-tile-divider:hover,
 .ze-tile-divider.dragging {
   background: var(--chrome-hover);
+}
+
+/* ---- The 3D viewer as a window of its own ----
+   pcbnew's child frame is drawn inside the board editor's subtree (`.ze-frame-3d`, fixed over the
+   tab, shell.css). It shows through a board editor kept invisible for it (HOLDS_CHILD_FRAME),
+   sits over its own tile when tiled (the slot App measures), and is out of sight while the board
+   is in front instead. */
+.ze-frame-3d {
+  visibility: visible;
+}
+html.ze-3d-tiled .ze-frame-3d {
+  inset: auto;
+  left: var(--frame3d-left);
+  top: var(--frame3d-top);
+  width: var(--frame3d-width);
+  height: var(--frame3d-height);
+}
+html.ze-3d-behind .ze-frame-3d {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* The 3D viewer's tile: an empty box it is drawn over, which presses pass through to it. */
+.ze-tile-slot {
+  pointer-events: none;
 }
