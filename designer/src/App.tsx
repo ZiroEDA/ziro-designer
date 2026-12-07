@@ -847,11 +847,16 @@ export function App(): JSX.Element {
   // Whatever brought a frame to the front - a launcher, the dock, a cross-probe, KIWAY - opened
   // it: it joins the dock. One that is not in the tiling is shown alone, over it, and the tiling
   // comes back with any of its frames (window_layout's isTiled).
+  // The tiled frame last in front: the one a click on the dock's group brings back in front.
+  const tileFrontRef = useRef<WindowKind | null>(null);
   useEffect(() => {
     if (view === 'home') return;
     frontRef.current = view;
     setOpenWindows((o) => (o.includes(view) ? o : [...o, view]));
   }, [view]);
+  useEffect(() => {
+    if (isTiled(windowLayout, view)) tileFrontRef.current = view as WindowKind;
+  }, [view, windowLayout]);
 
   // `EDA_BASE_FRAME::CommonSettingsChanged`'s appearance half, for the settings
   // whose reader is the stylesheet rather than a module. Installed once, for
@@ -1982,6 +1987,12 @@ export function App(): JSX.Element {
     setPickedWindows((p) => (p.includes('3d') ? p.filter((k) => k !== '3d') : p));
     setView((v) => (v === '3d' ? 'pcb' : v));
   }, [pcb3dOpen]);
+  /** A click on the dock's group: the tiling forward, with its frame last in front in front. */
+  const showGroup = useCallback(() => {
+    const last = tileFrontRef.current;
+    const k = last && windowLayout.tiles.includes(last) ? last : windowLayout.tiles[0];
+    if (k) showWindow(k);
+  }, [windowLayout, showWindow]);
   /** The arrange menu's "Add to the layout", for the frame in front when it is shown alone. */
   const addToLayout = useCallback(() => {
     if (view !== 'home') setWindowLayout((l) => withWindow(l, view));
@@ -2453,6 +2464,7 @@ export function App(): JSX.Element {
           onPick={pickWindow}
           onArrange={arrangeWindows}
           onAddToLayout={addToLayout}
+          onShowGroup={showGroup}
         />
       )}
       {threeDTiled && (

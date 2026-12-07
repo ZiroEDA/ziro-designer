@@ -187,6 +187,8 @@ export interface WindowDockProps {
   onArrange(aMode: LayoutMode): void;
   /** Add the frame in front, shown alone, to the tiling. */
   onAddToLayout(): void;
+  /** Bring the tiling forward, with the frame last in front in it: a click on the group itself. */
+  onShowGroup(): void;
 }
 
 export function WindowDock({
@@ -199,6 +201,7 @@ export function WindowDock({
   onPick,
   onArrange,
   onAddToLayout,
+  onShowGroup,
 }: WindowDockProps): JSX.Element {
   const [menu, setMenu] = useState(false);
   const [menuDown, setMenuDown] = useState(false);
@@ -262,7 +265,12 @@ export function WindowDock({
   const endDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => endDrag.current?.(), []);
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
-    if (e.button !== 0 || (e.target as Element).closest('button, .ze-windock-menu')) return;
+    // A press on a button, the menu or the group is a click on it, not a hold on the dock.
+    if (
+      e.button !== 0 ||
+      (e.target as Element).closest('button, .ze-windock-menu, .ze-windock-group')
+    )
+      return;
     const r = e.currentTarget.getBoundingClientRect();
     const g = {
       x0: e.clientX,
@@ -395,6 +403,12 @@ export function WindowDock({
             className={`ze-windock-group${isTiled(layout, view) ? ' shown' : ''}`}
             role="group"
             aria-label={_('Tiled windows')}
+            data-tip={_('Tiled windows')}
+            // A click on the pill itself, between and around its icons, is a click on the group;
+            // one on an icon is that icon's.
+            onClick={(e) => {
+              if (!(e.target as Element).closest('button')) onShowGroup();
+            }}
           >
             {grouped.map((k) => button(k))}
           </div>
