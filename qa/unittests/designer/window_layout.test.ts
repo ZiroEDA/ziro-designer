@@ -181,3 +181,37 @@ describe('closing and bringing frames forward', () => {
     expect(isOnScreen(columns2, 'home', 'pcb')).toBe(false);
   });
 });
+
+describe('tileSpecOf: what an address says of a layout', () => {
+  it('names the tiles of a tiled layout with the frame in front', async () => {
+    const { tileSpecOf } = await import('@ziroeda/designer/src/nav/route.js');
+    expect(tileSpecOf(columns2, 'pcb')).toEqual({
+      mode: 'columns',
+      tiles: ['schematic', 'pcb'],
+      split: [0.5],
+    });
+  });
+
+  it('says nothing for one frame, or at the project manager', async () => {
+    const { tileSpecOf } = await import('@ziroeda/designer/src/nav/route.js');
+    expect(tileSpecOf(SINGLE, 'pcb')).toBeUndefined();
+    expect(tileSpecOf(columns2, 'home')).toBeUndefined();
+  });
+
+  it('leaves out a library browser, and what is left shares the tab evenly', async () => {
+    const { tileSpecOf } = await import('@ziroeda/designer/src/nav/route.js');
+    const l: WindowLayout = {
+      mode: 'grid',
+      tiles: ['schematic', 'fpviewer', 'pcb'],
+      split: [0.7, 0.3],
+    };
+    expect(tileSpecOf(l, 'pcb')).toEqual({
+      mode: 'columns',
+      tiles: ['schematic', 'pcb'],
+      split: [0.5],
+    });
+    expect(
+      tileSpecOf({ mode: 'columns', tiles: ['schematic', 'symviewer'], split: [0.5] }, 'schematic'),
+    ).toBeUndefined();
+  });
+});

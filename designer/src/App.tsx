@@ -64,7 +64,13 @@ import {
   withoutWindow,
 } from './nav/window_layout.js';
 import { useRoute } from './nav/useRoute.js';
-import { fileForFrame, type ProjectView, type Route } from './nav/route.js';
+import {
+  fileForFrame,
+  type ProjectView,
+  type Route,
+  type TileSpec,
+  tileSpecOf,
+} from './nav/route.js';
 import { installSettingsSync } from './cloud/settingsSync.js';
 import type { DemoMeta } from './home/demos.js';
 import { useAuth } from './auth/AuthProvider.js';
@@ -722,6 +728,7 @@ export function App(): JSX.Element {
     id: string;
     view?: 'schematic' | 'pcb' | 'symbols' | 'footprints';
     child?: '3d';
+    tile?: TileSpec;
   } | null>(null);
   // Fetch the editors in the background while the launcher is on screen, so
   // opening one is not the first time its code is asked for.
@@ -857,14 +864,36 @@ export function App(): JSX.Element {
   // The two big frames, built while the manager is up. See `warmFrames`.
   useEffect(() => (view === 'home' ? warmFrames(mountFor) : undefined), [view, mountFor]);
   /** Raise the frame a demo address names over the demo now open. */
+  /**
+   * The arrangement an address names (`?tile=`), applied: its frames built, opened in the dock
+   * and tiled. An address without one shows its frame alone - it means what it says, as Back to
+   * an address from before the tiling must.
+   */
+  const applyTileRoute = useCallback(
+    (aSpec: TileSpec | undefined) => {
+      if (!aSpec) {
+        setWindowLayout(SINGLE);
+        return;
+      }
+      for (const k of aSpec.tiles) mountFor(k);
+      setOpenWindows((o) => [...o, ...aSpec.tiles.filter((k) => !o.includes(k))]);
+      setWindowLayout({ mode: aSpec.mode, tiles: aSpec.tiles, split: aSpec.split });
+    },
+    [mountFor],
+  );
   const applyDemoFrame = useCallback(
-    (v: 'schematic' | 'pcb' | 'symbols' | 'footprints' | undefined, child: '3d' | undefined) => {
+    (
+      v: 'schematic' | 'pcb' | 'symbols' | 'footprints' | undefined,
+      child: '3d' | undefined,
+      tile?: TileSpec,
+    ) => {
       const target = v ?? 'home';
       mountFor(target);
+      applyTileRoute(tile);
       setView(target);
       setPcb3dOpen(v === 'pcb' && child === '3d');
     },
-    [mountFor],
+    [mountFor, applyTileRoute],
   );
   /** The home frame telling us what it opened; see `onDemoStateChange` there. */
   const onDemoStateChange = useCallback(
@@ -883,7 +912,7 @@ export function App(): JSX.Element {
       const pending = pendingDemoFrame.current;
       if (demo && pending && isThis(pending.id)) {
         pendingDemoFrame.current = null;
-        applyDemoFrame(pending.view, pending.child);
+        applyDemoFrame(pending.view, pending.child, pending.tile);
       }
     },
     [applyDemoFrame],
@@ -897,6 +926,8 @@ export function App(): JSX.Element {
    * project route that names nothing.
    */
   const routeForState = useCallback((): Route => {
+    // The frames tiled with the one in front (`?tile=`), so a link opens the arrangement.
+    const tile = tileSpecOf(windowLayout, view);
     if (view === 'calculator') return { kind: 'tool', tool: 'calculator' };
     if (view === 'drawingsheet') return { kind: 'tool', tool: 'drawing-sheet' };
     if (view === 'image') return { kind: 'tool', tool: 'image-converter' };
@@ -917,6 +948,7 @@ export function App(): JSX.Element {
         id: demoRoute,
         ...(pv !== 'manager' ? { view: pv } : {}),
         ...(pv === 'pcb' && pcb3dOpen ? { child: '3d' as const } : {}),
+        ...(tile ? { tile } : {}),
       };
     }
     // Per frame. One shared `startFile` went into the address whatever was on
@@ -934,8 +966,9 @@ export function App(): JSX.Element {
       ...(file ? { file } : {}),
       // the 3D viewer over the board editor: `/pcb/3d`
       ...(pv === 'pcb' && pcb3dOpen ? { child: '3d' as const } : {}),
+      ...(tile ? { tile } : {}),
     };
-  }, [view, openUid, startFile, symFile, fpFile, demoRoute, pcb3dOpen]);
+  }, [view, openUid, startFile, symFile, fpFile, demoRoute, pcb3dOpen, windowLayout]);
 
   // Restore the last view on reload. The ADDRESS is asked first, and only when
   // it names nothing does this fall back to the old behaviour -- the saved view
@@ -1027,6 +1060,7 @@ export function App(): JSX.Element {
             else setStartFile(route.file);
           }
           mountFor(v);
+          applyTileRoute(route.tile);
           setView(v);
           if (route.file && (route.view === 'symbols' || route.view === 'footprints'))
             expressLibEdit(route.view, route.file);
@@ -1049,7 +1083,7 @@ export function App(): JSX.Element {
           // address just applied.
           setOpenUid(null);
           setStartFile(null);
-          const frame = { view: route.view, child: route.child };
+          const frame = { view: route.view, child: route.child, tile: route.tile };
           if (demoSource?.id !== route.id) {
             // The frame the address names waits for the files; the manager
             // reports them through onDemoStateChange, which applies it.
@@ -1068,7 +1102,7 @@ export function App(): JSX.Element {
               ...(route.view ? { view: route.view } : {}),
             }));
           } else {
-            applyDemoFrame(frame.view, frame.child);
+            applyDemoFrame(frame.view, frame.child, frame.tile);
           }
           return;
         }
@@ -1081,6 +1115,7 @@ export function App(): JSX.Element {
                 ? 'image'
                 : route.tool;
           mountFor(v);
+          applyTileRoute(undefined);
           setView(v);
           return;
         }
@@ -1122,6 +1157,7 @@ export function App(): JSX.Element {
     openProjectFiles,
     demoSource?.id,
     applyDemoFrame,
+    applyTileRoute,
     expressLibEdit,
   ]);
 
@@ -1143,16 +1179,19 @@ export function App(): JSX.Element {
     const next = routeForState();
     // Replace when only which file is open changed -- switching sheets should
     // not fill Back with one entry per sheet -- and push for a change of place,
-    // so Back returns to the project manager rather than leaving the app.
+    // so Back returns to the project manager rather than leaving the app. The
+    // tiles are not a place either: arranging them, dragging a divider, or a
+    // click that brings another tile forward replaces the entry.
     const before = appliedRoute.current ? (JSON.parse(appliedRoute.current) as Route) : null;
-    const onlyFile =
+    const tileOf = (r: Route): string =>
+      (r.kind === 'project' || r.kind === 'demo') && r.tile ? r.tile.tiles.join('.') : '';
+    const samePlace =
       !!before &&
-      before.kind === 'project' &&
-      next.kind === 'project' &&
-      before.uid === next.uid &&
-      before.view === next.view;
+      ((before.kind === 'project' && next.kind === 'project' && before.uid === next.uid) ||
+        (before.kind === 'demo' && next.kind === 'demo' && before.id === next.id)) &&
+      ((before.view ?? '') === (next.view ?? '') || (tileOf(before) !== '' && tileOf(next) !== ''));
     appliedRoute.current = JSON.stringify(next);
-    navigate(next, { replace: onlyFile });
+    navigate(next, { replace: samePlace });
   }, [routeForState, restoring, navigate]);
 
   // Remember the current view (+ open sheet) so a reload can restore it.

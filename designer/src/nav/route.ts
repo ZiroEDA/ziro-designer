@@ -2,6 +2,7 @@
 // Copyright (C) 2026 ZiroEDA and contributors.
 // Portions derived from KiCad, copyright The KiCad Developers. See NOTICE.md.
 import { githubSpecFromId, isGithubId } from '../home/github_id.js';
+import { type LayoutMode, MAX_TILES, type WindowKind, type WindowLayout } from './window_layout.js';
 
 /**
  * What the address bar says, as data.
@@ -40,6 +41,18 @@ export type ProjectView = 'manager' | 'schematic' | 'pcb' | 'symbols' | 'footpri
 /** The child frames a view can hold open; only the 3D viewer, so far. */
 export type ChildFrame = '3d';
 
+/**
+ * [ours] How the frames on screen share the tab (nav/window_layout.ts), as an address carries
+ * it: `?tile=side-pcb.schematic-42`. The path still names the frame in front; this names the
+ * tiles beside it, so a link opens the arrangement and not only the one frame.
+ */
+export interface TileSpec {
+  mode: Exclude<LayoutMode, 'single'>;
+  tiles: WindowKind[];
+  /** The dividers, as fractions of the tab (window_layout's `split`). */
+  split: number[];
+}
+
 /** The standalone tools, which need no project. */
 export type ToolName = 'calculator' | 'image-converter' | 'gerber' | 'drawing-sheet';
 
@@ -66,6 +79,8 @@ export type Route =
        * it had no address: a reload from the 3D view landed on the board.
        */
       child?: ChildFrame;
+      /** The frames tiled with the one in front, when they share the tab. */
+      tile?: TileSpec;
     }
   | {
       kind: 'demo';
@@ -78,6 +93,7 @@ export type Route =
        */
       view?: Exclude<ProjectView, 'manager'>;
       child?: ChildFrame;
+      tile?: TileSpec;
     }
   | { kind: 'tool'; tool: ToolName }
   /**
@@ -156,7 +172,87 @@ const DEMO_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
  * strips from the address on purpose -- carrying it forward would put a secret
  * back into every URL the app writes.
  */
-const OWNED_PARAMS = ['p', 'f', 'join'];
+const OWNED_PARAMS = ['p', 'f', 'join', 'tile'];
+
+/**
+ * The words a `?tile=` uses: the mode, and the frames a link can name. The two library browsers
+ * are left out: they are short-lived windows over another frame, and a link opens neither.
+ * Every character is one URLSearchParams writes as itself, so the address stays readable.
+ */
+const TILE_MODE_WORDS: Record<string, TileSpec['mode']> = {
+  side: 'columns',
+  stack: 'rows',
+  grid: 'grid',
+};
+const TILE_WORD_FOR_MODE: Record<TileSpec['mode'], string> = {
+  columns: 'side',
+  rows: 'stack',
+  grid: 'grid',
+};
+const TILE_FRAMES: readonly WindowKind[] = [
+  'schematic',
+  'pcb',
+  'symbols',
+  'footprints',
+  'gerber',
+  'calculator',
+  'image',
+  'drawingsheet',
+];
+
+/**
+ * `<mode>-<frame>.<frame>[...][-<percent>[.<percent>]]`, or undefined for anything else: a
+ * link with a mangled `?tile=` still opens its frame, alone.
+ */
+export function parseTile(aValue: string | null): TileSpec | undefined {
+  if (!aValue) return undefined;
+  const [modeWord, frames, splits, extra] = aValue.split('-');
+  const mode = modeWord ? TILE_MODE_WORDS[modeWord] : undefined;
+  if (!mode || !frames || extra !== undefined) return undefined;
+  const tiles = frames.split('.') as WindowKind[];
+  const min = mode === 'grid' ? 3 : 2;
+  if (
+    tiles.length < min ||
+    tiles.length > MAX_TILES[mode] ||
+    new Set(tiles).size !== tiles.length ||
+    !tiles.every((t) => TILE_FRAMES.includes(t))
+  )
+    return undefined;
+  const want = mode === 'grid' ? 2 : tiles.length - 1;
+  let split: number[];
+  if (splits === undefined) {
+    split =
+      mode === 'grid' ? [0.5, 0.5] : Array.from({ length: want }, (_, i) => (i + 1) / tiles.length);
+  } else {
+    const pct = splits.split('.').map((x) => (/^\d{1,2}$/.test(x) ? Number(x) : Number.NaN));
+    if (pct.length !== want || pct.some((x) => !(x >= 1 && x <= 99))) return undefined;
+    // Columns and rows: each divider after the last.
+    if (mode !== 'grid' && pct.some((x, i) => i > 0 && x <= pct[i - 1]!)) return undefined;
+    split = pct.map((x) => x / 100);
+  }
+  return { mode, tiles, split };
+}
+
+/**
+ * What an address can say of \a aLayout with \a aFront in front: the tiles a link can name,
+ * or undefined when nothing is tiled (or too little of it is nameable to be a tiling).
+ */
+export function tileSpecOf(aLayout: WindowLayout, aFront: string): TileSpec | undefined {
+  if (aLayout.mode === 'single' || aFront === 'home') return undefined;
+  const tiles = aLayout.tiles.filter((t) => TILE_FRAMES.includes(t));
+  if (tiles.length < 2) return undefined;
+  const mode = aLayout.mode === 'grid' && tiles.length < 3 ? 'columns' : aLayout.mode;
+  if (tiles.length === aLayout.tiles.length && mode === aLayout.mode)
+    return { mode, tiles, split: aLayout.split };
+  const split = mode === 'grid' ? [0.5, 0.5] : tiles.slice(1).map((_, i) => (i + 1) / tiles.length);
+  return { mode, tiles, split };
+}
+
+/** The `?tile=` value for \a aSpec: the dividers as whole percents. */
+export function formatTile(aSpec: TileSpec): string {
+  const pct = aSpec.split.map((f) => Math.min(99, Math.max(1, Math.round(f * 100))));
+  return `${TILE_WORD_FOR_MODE[aSpec.mode]}-${aSpec.tiles.join('.')}-${pct.join('.')}`;
+}
 
 export const HOME: Route = { kind: 'home' };
 
@@ -201,12 +297,14 @@ export function parseRoute(href: string, base = '/'): Route {
     // `/pcb/3d`: the 3D viewer is the board editor's child; any other fourth
     // segment names nothing.
     if (fourth !== undefined && !(fourth === '3d' && view === 'pcb')) return HOME;
+    const tile = parseTile(url.searchParams.get('tile'));
     return {
       kind: 'project',
       uid: second,
       view,
       ...(file ? { file } : {}),
       ...(fourth === '3d' ? { child: '3d' as const } : {}),
+      ...(tile ? { tile } : {}),
     };
   }
 
@@ -216,11 +314,13 @@ export function parseRoute(href: string, base = '/'): Route {
     const view = VIEW_SEGMENTS[third];
     if (!view || view === 'manager') return HOME;
     if (fourth !== undefined && !(fourth === '3d' && view === 'pcb')) return HOME;
+    const tile = parseTile(url.searchParams.get('tile'));
     return {
       kind: 'demo',
       id: second,
       view,
       ...(fourth === '3d' ? { child: '3d' as const } : {}),
+      ...(tile ? { tile } : {}),
     };
   }
 
@@ -237,11 +337,13 @@ export function parseRoute(href: string, base = '/'): Route {
     const view = frame === undefined ? undefined : VIEW_SEGMENTS[frame];
     if (!view || view === 'manager' || extra !== undefined) return HOME;
     if (child !== undefined && !(child === '3d' && view === 'pcb')) return HOME;
+    const tile = parseTile(url.searchParams.get('tile'));
     return {
       kind: 'demo',
       id,
       view,
       ...(child === '3d' ? { child: '3d' as const } : {}),
+      ...(tile ? { tile } : {}),
     };
   }
 
@@ -271,15 +373,18 @@ export function routeHref(route: Route, base = '/', carry = ''): string {
     path = seg ? `p/${route.uid}/${seg}` : `p/${route.uid}`;
     if (route.child) path += `/${route.child}`;
     if (route.file) params.set('f', route.file);
+    if (route.tile) params.set('tile', formatTile(route.tile));
   } else if (route.kind === 'demo' && isGithubId(route.id)) {
     // A GitHub project's address is its own path; the frame behind `/-/`.
     path = route.id;
     if (route.view) path += `/-/${SEGMENT_FOR_VIEW[route.view]}`;
     if (route.child) path += `/${route.child}`;
+    if (route.tile) params.set('tile', formatTile(route.tile));
   } else if (route.kind === 'demo') {
     path = `demo/${route.id}`;
     if (route.view) path += `/${SEGMENT_FOR_VIEW[route.view]}`;
     if (route.child) path += `/${route.child}`;
+    if (route.tile) params.set('tile', formatTile(route.tile));
   } else if (route.kind === 'tool') {
     path = route.tool;
   } else if (route.kind === 'auth') {
@@ -299,17 +404,22 @@ export function routeHref(route: Route, base = '/', carry = ''): string {
  */
 export function sameRoute(a: Route, b: Route): boolean {
   if (a.kind !== b.kind) return false;
+  const tileOf = (r: { tile?: TileSpec }): string => (r.tile ? formatTile(r.tile) : '');
   if (a.kind === 'project' && b.kind === 'project') {
     return (
       a.uid === b.uid &&
       a.view === b.view &&
       (a.file ?? '') === (b.file ?? '') &&
-      (a.child ?? '') === (b.child ?? '')
+      (a.child ?? '') === (b.child ?? '') &&
+      tileOf(a) === tileOf(b)
     );
   }
   if (a.kind === 'demo' && b.kind === 'demo')
     return (
-      a.id === b.id && (a.view ?? '') === (b.view ?? '') && (a.child ?? '') === (b.child ?? '')
+      a.id === b.id &&
+      (a.view ?? '') === (b.view ?? '') &&
+      (a.child ?? '') === (b.child ?? '') &&
+      tileOf(a) === tileOf(b)
     );
   if (a.kind === 'tool' && b.kind === 'tool') return a.tool === b.tool;
   if (a.kind === 'auth' && b.kind === 'auth') return a.step === b.step;

@@ -301,3 +301,83 @@ describe('the sign-in wall is a place', () => {
     expect(parseRoute(`${AT}/sign`)).toEqual(HOME);
   });
 });
+
+/**
+ * [ours] The tiling an address carries (`?tile=`): a link to frames side by side opens them side
+ * by side, not only the one that was in front.
+ */
+describe('the tiles an address carries', () => {
+  it('reads the mode, the frames in tile order and the dividers', () => {
+    expect(parseRoute(`${AT}/p/${UID}/pcb?tile=side-pcb.schematic-42`, '/')).toEqual({
+      kind: 'project',
+      uid: UID,
+      view: 'pcb',
+      tile: { mode: 'columns', tiles: ['pcb', 'schematic'], split: [0.42] },
+    });
+    expect(parseRoute(`${AT}/demo/stickhub/schematic?tile=stack-schematic.pcb`, '/')).toEqual({
+      kind: 'demo',
+      id: 'stickhub',
+      view: 'schematic',
+      tile: { mode: 'rows', tiles: ['schematic', 'pcb'], split: [0.5] },
+    });
+  });
+
+  it('reads a grid with its two dividers', () => {
+    const r = parseRoute(`${AT}/p/${UID}/symbols?tile=grid-symbols.schematic.pcb-60.35`, '/');
+    expect(r.kind === 'project' && r.tile).toEqual({
+      mode: 'grid',
+      tiles: ['symbols', 'schematic', 'pcb'],
+      split: [0.6, 0.35],
+    });
+  });
+
+  it('writes what it reads, the dividers as whole percents, with no escaped characters', () => {
+    const route: Route = {
+      kind: 'project',
+      uid: UID,
+      view: 'schematic',
+      tile: { mode: 'columns', tiles: ['schematic', 'pcb', 'symbols'], split: [0.333, 0.6667] },
+    };
+    const href = routeHref(route, '/');
+    expect(href).toBe(`/p/${UID}/schematic?tile=side-schematic.pcb.symbols-33.67`);
+    expect(parseRoute(`${AT}${href}`, '/')).toEqual({
+      ...route,
+      tile: { mode: 'columns', tiles: ['schematic', 'pcb', 'symbols'], split: [0.33, 0.67] },
+    });
+  });
+
+  it('a mangled tiling is dropped and the frame still opens, alone', () => {
+    for (const bad of [
+      'side-pcb', // one frame is no tiling
+      'grid-pcb.schematic', // a grid needs three
+      'side-pcb.pcb', // the same frame twice
+      'side-pcb.fpviewer', // not a frame a link opens
+      'wide-pcb.schematic', // no such mode
+      'side-pcb.schematic-70.30', // two dividers for two frames
+      'side-pcb.schematic.symbols-60.40', // dividers out of order
+      'side-pcb.schematic-0', // a divider at the edge
+      'side-pcb.schematic-42-x', // trailing junk
+    ])
+      expect(parseRoute(`${AT}/p/${UID}/pcb?tile=${bad}`, '/'), bad).toEqual({
+        kind: 'project',
+        uid: UID,
+        view: 'pcb',
+      });
+  });
+
+  it('two routes that differ only in their tiling are different places', () => {
+    const a: Route = { kind: 'demo', id: 'stickhub', view: 'pcb' };
+    const b: Route = {
+      ...a,
+      tile: { mode: 'columns', tiles: ['pcb', 'schematic'], split: [0.5] },
+    };
+    expect(sameRoute(a, b)).toBe(false);
+    expect(sameRoute(b, { ...b })).toBe(true);
+  });
+
+  it('the router owns ?tile=: it is not carried over from the address before', () => {
+    expect(
+      routeHref({ kind: 'project', uid: UID, view: 'pcb' }, '/', '?tile=side-pcb.schematic'),
+    ).toBe(`/p/${UID}/pcb`);
+  });
+});
