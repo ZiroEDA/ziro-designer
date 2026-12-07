@@ -12,6 +12,7 @@ import { registerAiBridge } from '@ziroeda/ai';
 import { pcbBridge } from '@ziroeda/ai/pcb_bridge.js';
 import type { PcbScriptApi } from '@ziroeda/pcbnew/browser/pcb_script_api.js';
 import { type ComponentProps, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import type { PCBNEW_APP } from '@ziroeda/pcbnew/browser/pcbnew_app.js';
 import { PcbEditor } from '@ziroeda/pcbnew/pcb_edit_frame_ui.js';
 import { PreferencesDialog } from '../../dialogs/PreferencesDialog.js';
@@ -71,7 +72,19 @@ export function usePcbnewApp(): PCBNEW_APP {
       // not import 3d-viewer's types), so PcbEditor.tsx's own call site is
       // what actually shapes the props; this cast just re-attaches that
       // real shape for the designer-side component.
-      Viewer3DFrame: (props) => <Viewer3DFrame {...(props as unknown as Viewer3DFrameProps)} />,
+      //
+      // [ours] Drawn on the page itself, out of the board editor's box: the window dock tiles it
+      // and slides it as a window of its own, and the box it would sit in moves with a transform
+      // - the containing block of any fixed frame inside it. React events still bubble to the
+      // board editor through the portal. `ze-app-detached`: a `.ze-app` root with no box, for
+      // the shell's element rules.
+      Viewer3DFrame: (props) =>
+        createPortal(
+          <div className="ze-app ze-app-detached">
+            <Viewer3DFrame {...(props as unknown as Viewer3DFrameProps)} />
+          </div>,
+          document.body,
+        ),
 
       pcbnewSettings: pcbCfg,
       commonSettings: commonCfg,

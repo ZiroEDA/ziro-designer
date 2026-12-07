@@ -299,13 +299,6 @@ const HIDDEN_FRAME: CSSProperties = {
 const frameStyle = (shown: boolean): CSSProperties =>
   shown ? { display: 'contents' } : HIDDEN_FRAME;
 /**
- * [ours] A frame that is not on screen itself but holds one that is: the board editor while only
- * its 3D viewer is. Laid out (a `content-visibility: hidden` subtree would hide the child too)
- * but invisible; the child frame sets `visibility: visible` and shows through it.
- */
-const HOLDS_CHILD_FRAME: CSSProperties = { position: 'fixed', inset: 0, visibility: 'hidden' };
-
-/**
  * A hidden frame is not re-rendered either.
  *
  * `content-visibility` stops the browser laying a hidden frame out; it does
@@ -2035,10 +2028,10 @@ export function App(): JSX.Element {
       const k = aKind === 'pcb' && (e.target as Element).closest('.ze-frame-3d') ? '3d' : aKind;
       if (view !== k) setView(k);
     };
-    // The board editor holds its 3D viewer: on screen when only the viewer is, it is kept laid
-    // out but invisible, and the viewer (visibility: visible) shows through it.
+    // The board editor while only its 3D viewer is on screen: hidden, but still the React parent
+    // the viewer's presses bubble to (it is portaled to the page, out of this box).
     if (aKind === 'pcb' && !onScreen('pcb') && onScreen('3d'))
-      return { style: HOLDS_CHILD_FRAME, onPointerDownCapture: tiled ? raise : undefined };
+      return { style: frameStyle(false), onPointerDownCapture: tiled ? raise : undefined };
     if (!onScreen(aKind)) return { style: frameStyle(false) };
     if (!tiled) return { style: frameStyle(true) };
     const i = windowLayout.tiles.indexOf(aKind);
@@ -2059,9 +2052,9 @@ export function App(): JSX.Element {
     root.classList.toggle('ze-windock-split', tiled);
     window.dispatchEvent(new Event('resize'));
   }, [dockOpen, tiled]);
-  // The 3D viewer is drawn inside the board editor's subtree, as its child frame; as a window of
-  // its own it is placed over its tile (an empty box in the tiling, measured), and while the
-  // board is in front instead it is kept out of sight (nav/window_dock.css).
+  // The 3D viewer, portaled to the page (pcbnew_app.tsx), is a window of its own: placed over its
+  // tile (an empty box in the tiling, measured) and kept out of sight while the board is in front
+  // instead (nav/window_dock.css).
   const threeDTiled = tiled && windowLayout.tiles.includes('3d');
   const threeDBehind = pcb3dOpen && !onScreen('3d');
   const slot3dRef = useRef<HTMLDivElement>(null);

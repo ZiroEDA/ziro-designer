@@ -380,13 +380,9 @@ html.ze-windock-split #root .ze-statusbar {
 }
 
 /* ---- The 3D viewer as a window of its own ----
-   pcbnew's child frame is drawn inside the board editor's subtree (`.ze-frame-3d`, fixed over the
-   tab, shell.css). It shows through a board editor kept invisible for it (HOLDS_CHILD_FRAME),
-   sits over its own tile when tiled (the slot App measures), and is out of sight while the board
-   is in front instead. */
-.ze-frame-3d {
-  visibility: visible;
-}
+   pcbnew's child frame is portaled to the page (`.ze-frame-3d`, fixed over the tab, shell.css;
+   pcbnew_app.tsx). It sits over its own tile when tiled (the slot App measures), and is out of
+   sight while the board is in front instead. */
 html.ze-3d-tiled .ze-frame-3d {
   inset: auto;
   left: var(--frame3d-left);
