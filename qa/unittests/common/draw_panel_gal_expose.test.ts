@@ -18,7 +18,13 @@ import { describe, expect, it } from 'vitest';
 import { EDA_DRAW_PANEL_GAL } from '@ziroeda/common/draw_panel_gal.js';
 import { GAL_DISPLAY_OPTIONS } from '@ziroeda/common/gal/gal_display_options.js';
 import { GAL } from '@ziroeda/common/gal/graphics_abstraction_layer.js';
-import { wxEVT_CHAR, wxEVT_PAINT, type wxEvent, wxSizeEvent } from '@ziroeda/wx/wx_event.js';
+import {
+  wxEVT_CHAR,
+  wxEVT_PAINT,
+  type wxEvent,
+  wxShowEvent,
+  wxSizeEvent,
+} from '@ziroeda/wx/wx_event.js';
 
 /** A GAL whose ResizeScreen records the size, as OPENGL_GAL's does. */
 class SIZED_GAL extends GAL {
@@ -185,5 +191,81 @@ describe('EDA_DRAW_PANEL_GAL keydown', () => {
     panelWithCanvas(() => false).keydown!(event);
 
     expect(calls).toEqual({ prevented: 0, stopped: 0 });
+  });
+});
+
+/**
+ * [ours] A canvas resized while it is not on screen. A frame shown in a tile is resized as it is
+ * revealed, and the browser reports the resize before it reports the canvas visible: the expose
+ * onSize raises draws nothing, the buffer stays erased, and the frame showed a black canvas until
+ * something else painted it. The expose is owed until the canvas is shown.
+ */
+describe('EDA_DRAW_PANEL_GAL expose owed while hidden', () => {
+  class SHOWN_GAL extends SIZED_GAL {
+    visible = true;
+    override IsVisible(): boolean {
+      return this.visible;
+    }
+    override IsInitialized(): boolean {
+      return this.visible;
+    }
+  }
+
+  function hiddenPanel() {
+    const { panel, paints } = panelOn({ x: 800, y: 600 }, { x: 1000, y: 600 });
+    const gal = new SHOWN_GAL(new GAL_DISPLAY_OPTIONS());
+    gal.ResizeScreen(1000, 600);
+    (panel as unknown as { m_gal: GAL }).m_gal = gal;
+    const show = (aShown: boolean): void => {
+      gal.visible = aShown;
+      (panel as unknown as { onShowEvent(e: wxShowEvent): void }).onShowEvent(
+        new wxShowEvent(aShown),
+      );
+    };
+    return { panel, paints, gal, show };
+  }
+
+  it('paints when a canvas erased while hidden is shown', () => {
+    const { panel, paints, gal, show } = hiddenPanel();
+    gal.visible = false;
+
+    panel.onSize(new wxSizeEvent({ x: 800, y: 600 }));
+    const afterResize = paints();
+    show(true);
+
+    expect(paints()).toBe(afterResize + 1);
+  });
+
+  it('owes it once: a second showing paints nothing more', () => {
+    const { panel, paints, gal, show } = hiddenPanel();
+    gal.visible = false;
+    panel.onSize(new wxSizeEvent({ x: 800, y: 600 }));
+    show(true);
+    const afterFirst = paints();
+
+    show(false);
+    show(true);
+
+    expect(paints()).toBe(afterFirst);
+  });
+
+  it('a reveal with nothing erased paints nothing (the canvas shows as it was)', () => {
+    const { paints, show } = hiddenPanel();
+
+    show(false);
+    show(true);
+
+    expect(paints()).toBe(0);
+  });
+
+  it('a resize on screen owes nothing to the next showing', () => {
+    const { panel, paints, show } = hiddenPanel();
+
+    panel.onSize(new wxSizeEvent({ x: 800, y: 600 }));
+    const afterResize = paints();
+    show(false);
+    show(true);
+
+    expect(paints()).toBe(afterResize);
   });
 });

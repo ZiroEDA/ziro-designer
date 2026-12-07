@@ -291,19 +291,15 @@ html.ze-windock-split #root .ze-statusbar {
   overflow: hidden;
   white-space: nowrap;
 }
-/* The frame being worked in is outlined, as a desktop marks its focused window; the others'
-   titles dim, as an unfocused window's does. */
-.ze-tile.front::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: 2px solid color-mix(in srgb, var(--chrome-fg) 55%, transparent);
-  pointer-events: none;
-  z-index: 20;
+/* The frame being worked in has a faint glow around its edge and nothing more: the frames beside
+   it are worked from side by side, so none of them is dimmed. No line and never a scale (a
+   transformed canvas blurs and its pointer maths goes wrong). [ours] the glow. */
+.ze-tile {
+  transition: box-shadow 0.2s ease;
 }
-.ze-tile:not(.front) .ze-titlebar-title,
-.ze-tile:not(.front) .ze-titlebar-title b {
-  color: var(--chrome-fg-muted);
+.ze-tile.front {
+  z-index: 1;
+  box-shadow: 0 0 14px 1px color-mix(in srgb, var(--chrome-fg) 16%, transparent);
 }
 .ze-tile-divider {
   position: absolute;

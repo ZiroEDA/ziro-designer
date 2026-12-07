@@ -259,6 +259,12 @@ export class EDA_DRAW_PANEL_GAL
   /// Whether the element is shown (`IsShownOnScreen`), tracked by an intersection observer.
   private m_shown = true;
 
+  /**
+   * [ours] The backing store was erased while the canvas was not on screen, so the expose onSize
+   * raised drew nothing: it is owed when the canvas is shown (onShowEvent).
+   */
+  private m_exposePending = false;
+
   /// `wxScrolledCanvas` scrollbar state, for UpdateScrollbars.
   private m_scrollRange: VECTOR2I = { x: 0, y: 0 };
   private m_scrollThumb: VECTOR2I = { x: 0, y: 0 };
@@ -1203,8 +1209,13 @@ export class EDA_DRAW_PANEL_GAL
     // GTK exposes a resized wxGLCanvas: the native wxEVT_PAINT that follows
     // every resize upstream. The browser erased the buffer and sends nothing,
     // so the expose is ours to raise - in this task, before the empty buffer
-    // can be composited.
-    if (erased) this.ProcessEvent(new wxEvent(wxEVT_PAINT));
+    // can be composited. Erased while the canvas is not on screen (a frame
+    // resized as it is shown in a tile: the resize arrives before the canvas
+    // is reported visible), that paint draws nothing, and the expose is owed.
+    if (erased) {
+      if (!this.m_gal!.IsVisible()) this.m_exposePending = true;
+      this.ProcessEvent(new wxEvent(wxEVT_PAINT));
+    }
   }
 
   protected onEnter(aEvent: wxEvent): void {
@@ -1247,6 +1258,14 @@ export class EDA_DRAW_PANEL_GAL
   protected onShowEvent(_aEvent: wxShowEvent): void {
     if (this.m_gal && this.m_gal.IsInitialized() && this.m_gal.IsVisible()) {
       this.OnShow();
+
+      // GTK exposes a window that is mapped again; the browser shows the canvas as it last was.
+      // That is right unless it was erased while hidden (m_exposePending), and then it is
+      // black: the expose is raised now, and only then, so a plain reveal stays a free one.
+      if (this.m_exposePending) {
+        this.m_exposePending = false;
+        this.ProcessEvent(new wxEvent(wxEVT_PAINT));
+      }
     }
   }
 
