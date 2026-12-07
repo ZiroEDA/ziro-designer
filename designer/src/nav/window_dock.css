@@ -285,9 +285,15 @@ html.ze-windock-split #root .ze-statusbar {
 .ze-tile:not(.first) .ze-home-link {
   display: none;
 }
-/* A narrow tile's title stays on its one line, clipped, as a window manager's does. */
+/* ...and there it is the mark alone, without the word, so a narrow tile's title has room. */
+.ze-tile .ze-home-link > span {
+  display: none;
+}
+/* A narrow tile's title stays on its one line, clipped, as a window manager's does, and clear
+   of the mark at its left (the 16px mark and the bar's 8px padding, on both sides to stay
+   centred). [ours] */
 .ze-tile .ze-titlebar-title {
-  max-width: calc(100% - 16px);
+  max-width: calc(100% - 64px);
   overflow: hidden;
   white-space: nowrap;
 }
