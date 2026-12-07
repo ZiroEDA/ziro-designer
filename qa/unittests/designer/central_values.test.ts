@@ -502,6 +502,11 @@ const BASELINE: Record<string, { colours: number; metrics: number }> = {
   // its `#7fb4e6` link colour (--link-fg is HOTLIGHT) and the four inline
   // sizes of a hand-drawn stub. DIALOG_ABOUT lives in common/dialog_about.
   home: { colours: 6, metrics: 4 },
+  // 12-07: the window dock and the tiling (nav/window_dock.css), at zero as a new area starts:
+  // its face, border, radius and shadow are the shell's popup tokens, its menu the shell's own
+  // wx popup, and its own geometry (a desktop dock's, which no theme or KiCad frame states) is
+  // declared once as --windock-* and consumed.
+  nav: { colours: 0, metrics: 0 },
   mobile: { colours: 13, metrics: 21 },
   // 33 colours, down from 193: 160 were `defaultRepo.ts`' invented colour
   // themes, gone with the real ones (see `prefs/color_settings_list.ts`). What is

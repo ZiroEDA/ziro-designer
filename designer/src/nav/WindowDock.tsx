@@ -15,19 +15,21 @@
  * double-click on the grip puts it back.
  */
 import { svgUrl } from '@ziroeda/bitmaps_png';
-import { useDismissOnOutside } from '@ziroeda/common/widgets/use_dismiss_on_outside.js';
+import { WxBitmapButton } from '@ziroeda/wx/controls.js';
+import type { MenuItem } from '@ziroeda/wx/menu.js';
+import { ContextMenu } from '@ziroeda/wx/menu_ui.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
 import {
   type CSSProperties,
   type JSX,
   type PointerEvent,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { TILES } from '../home/launcher_tiles.js';
 import { ZiroLogo } from '../ui/ZiroLogo.js';
 import {
@@ -127,10 +129,8 @@ const POS_KEY = 'ziroeda.windock.pos';
 const DRAG_SLOP = 3;
 /** A status bar ending within this many px of the bottom of the tab is at its foot. */
 const FOOT_SLOP = 4;
-/** A dock this near the top opens its menu downward. [ours] the menu's height and a margin. */
-const MENU_ROOM = 300;
-/** Half the menu's width and a margin: closer than this to a side, it is held in by that side. */
-const MENU_HALF = 130;
+/** The arrange menu opens upward from the dock, or downward where there is no room above it. */
+const MENU_MARGIN = 6;
 
 function loadPos(): DockPos | null {
   try {
@@ -203,13 +203,8 @@ export function WindowDock({
   onAddToLayout,
   onShowGroup,
 }: WindowDockProps): JSX.Element {
-  const [menu, setMenu] = useState(false);
-  const [menuDown, setMenuDown] = useState(false);
-  /** Where the menu sits along the dock: centred on its button, or held in by an edge of the tab. */
-  const [menuAlign, setMenuAlign] = useState<'' | ' left' | ' right'>('');
-  const menuRef = useRef<HTMLDivElement>(null);
-  const closeMenu = useCallback(() => setMenu(false), []);
-  useDismissOnOutside(menuRef, closeMenu, menu);
+  /** The arrange menu, open at this point (ContextMenu's top left), or closed. */
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
 
   const dockRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<DockPos | null>(loadPos);
@@ -266,10 +261,7 @@ export function WindowDock({
   useEffect(() => () => endDrag.current?.(), []);
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
     // A press on a button, the menu or the group is a click on it, not a hold on the dock.
-    if (
-      e.button !== 0 ||
-      (e.target as Element).closest('button, .ze-windock-menu, .ze-windock-group')
-    )
+    if (e.button !== 0 || (e.target as Element).closest('button, .ze-dropdown, .ze-windock-group'))
       return;
     const r = e.currentTarget.getBoundingClientRect();
     const g = {
@@ -285,7 +277,7 @@ export function WindowDock({
         if (Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) < DRAG_SLOP) return;
         g.moved = true;
         setDragging(true);
-        setMenu(false);
+        setMenuAt(null);
       }
       const { left, top } = clampTo(ev.clientX - g.dx, ev.clientY - g.dy);
       g.last = { x: left / window.innerWidth, y: top / window.innerHeight };
@@ -333,11 +325,10 @@ export function WindowDock({
         key={k}
         className={`ze-windock-item${front ? ' front' : ''}${isPicked ? ' picked' : ''}`}
       >
-        <button
-          type="button"
+        <WxBitmapButton
           className="ze-windock-btn"
+          label={name}
           data-tip={isHome ? name : `${name}\n${_('Ctrl+click to pick for arranging')}`}
-          aria-label={name}
           aria-pressed={front}
           onClick={(e) => {
             if (!isHome && (e.ctrlKey || e.metaKey)) onPick(k);
@@ -349,19 +340,18 @@ export function WindowDock({
           ) : (
             <img src={svgUrl('toolbar', ICON[k])} alt="" draggable={false} />
           )}
-        </button>
+        </WxBitmapButton>
         {!isHome && (
-          <button
-            type="button"
+          <WxBitmapButton
             className="ze-windock-close"
+            label={`${_('Close')} ${name}`}
             data-tip={_('Close')}
-            aria-label={`${_('Close')} ${name}`}
             onClick={() => onClose(k)}
           >
             <svg viewBox="0 0 10 10" aria-hidden="true">
               <path d="M2.5 2.5l5 5M7.5 2.5l-5 5" />
             </svg>
-          </button>
+          </WxBitmapButton>
         )}
         <span className={`ze-windock-dot${shown ? ' on' : ''}`} />
       </div>
@@ -369,6 +359,41 @@ export function WindowDock({
   };
 
   const arrangeable = open.length >= 2;
+  /**
+   * The arrange menu, a wx popup menu (the shell's own rows): the layouts, the one on screen
+   * checked; "Add <frame> to the layout" for a frame shown alone in front of a tiling with room;
+   * and how to choose the frames, as a greyed line.
+   */
+  const menuItems: MenuItem[] = [
+    ...LAYOUTS.map(
+      (l): MenuItem => ({
+        label: l.label,
+        checked: shownMode === l.mode,
+        disabled: l.mode !== 'single' && !arrangeable,
+        action: () => onArrange(l.mode),
+      }),
+    ),
+    ...(canAdd && view !== 'home'
+      ? [
+          { sep: true },
+          {
+            label: wxFormat(_('Add %s to the layout'), windowName(view)),
+            noTranslate: true,
+            action: onAddToLayout,
+          },
+        ]
+      : []),
+    { sep: true },
+    {
+      label: arrangeable
+        ? picked.length >= 2
+          ? wxFormat(_('%d windows picked'), picked.length)
+          : _('Ctrl+click windows in the dock to choose which ones')
+        : _('Open another editor to arrange windows'),
+      noTranslate: true,
+      disabled: true,
+    },
+  ];
   return (
     <div
       ref={dockRef}
@@ -415,81 +440,49 @@ export function WindowDock({
         )}
         {loose.map((k) => button(k))}
         <span className="ze-windock-sep" />
-        <div className="ze-windock-item" ref={menuRef}>
-          <button
-            type="button"
-            className={`ze-windock-btn ze-windock-layout${menu ? ' open' : ''}`}
+        <div className="ze-windock-item">
+          <WxBitmapButton
+            className={`ze-windock-btn ze-windock-layout${menuAt ? ' open' : ''}`}
+            label={_('Arrange windows')}
             data-tip={_('Arrange windows')}
-            aria-label={_('Arrange windows')}
             aria-haspopup="menu"
-            aria-expanded={menu}
+            aria-expanded={!!menuAt}
             onClick={(e) => {
+              if (menuAt) {
+                setMenuAt(null);
+                return;
+              }
+              // ContextMenu opens down from its point and keeps itself in the window; above the
+              // dock it is placed by its height: its rows, at the shell's menu row.
               const b = e.currentTarget.getBoundingClientRect();
-              const mid = b.left + b.width / 2;
-              setMenuDown((dockRef.current?.getBoundingClientRect().top ?? Infinity) < MENU_ROOM);
-              setMenuAlign(
-                mid + MENU_HALF > window.innerWidth ? ' right' : mid < MENU_HALF ? ' left' : '',
-              );
-              setMenu((m) => !m);
+              const row =
+                Number.parseFloat(
+                  getComputedStyle(document.documentElement).getPropertyValue('--menu-row'),
+                ) || 26;
+              // A separator is a third of a row; the menu's own padding is about one more third.
+              const seps = menuItems.filter((m) => m.sep).length;
+              const height = (menuItems.length - seps) * row + ((seps + 1) * row) / 3;
+              const above = b.top - MENU_MARGIN - height;
+              setMenuAt({ x: b.left, y: above >= 0 ? above : b.bottom + MENU_MARGIN });
             }}
           >
             <Glyph>{LAYOUTS.find((l) => l.mode === shownMode)!.glyph}</Glyph>
-          </button>
-          {menu && (
-            <div className={`ze-windock-menu${menuDown ? ' down' : ''}${menuAlign}`} role="menu">
-              {LAYOUTS.map((l) => {
-                const disabled = l.mode !== 'single' && !arrangeable;
-                return (
-                  <button
-                    type="button"
-                    key={l.mode}
-                    role="menuitemradio"
-                    aria-checked={shownMode === l.mode}
-                    className={`ze-windock-choice${shownMode === l.mode ? ' on' : ''}`}
-                    disabled={disabled}
-                    onClick={() => {
-                      setMenu(false);
-                      onArrange(l.mode);
-                    }}
-                  >
-                    <Glyph>{l.glyph}</Glyph>
-                    <span>{_(l.label)}</span>
-                    {l.mode !== 'single' && (
-                      <span className="ze-windock-max">
-                        {wxFormat(_('up to %d'), MAX_TILES[l.mode])}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-              {canAdd && view !== 'home' && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ze-windock-choice ze-windock-add"
-                  onClick={() => {
-                    setMenu(false);
-                    onAddToLayout();
-                  }}
-                >
-                  <Glyph>
-                    <>
-                      <rect x="1.5" y="1.5" width="21" height="15" rx="1.5" />
-                      <path d="M12 5.5v7M8.5 9h7" />
-                    </>
-                  </Glyph>
-                  <span>{wxFormat(_('Add %s to the layout'), windowName(view))}</span>
-                </button>
-              )}
-              <div className="ze-windock-note">
-                {arrangeable
-                  ? picked.length >= 2
-                    ? wxFormat(_('%d windows picked'), picked.length)
-                    : _('Ctrl+click windows in the dock to choose which ones')
-                  : _('Open another editor to arrange windows')}
-              </div>
-            </div>
-          )}
+          </WxBitmapButton>
+          {/* On the page, not in the dock: the dock is centred with a transform, which makes it
+              the containing block of a fixed popup and put the menu off the screen. React still
+              bubbles its presses to the dock, whose drag skips `.ze-dropdown`. */}
+          {menuAt &&
+            createPortal(
+              <div className="ze-app ze-app-detached">
+                <ContextMenu
+                  items={menuItems}
+                  x={menuAt.x}
+                  y={menuAt.y}
+                  onClose={() => setMenuAt(null)}
+                />
+              </div>,
+              document.body,
+            )}
         </div>
       </div>
     </div>

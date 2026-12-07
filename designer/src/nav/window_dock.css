@@ -1,11 +1,21 @@
 /* [ours] The window dock and the tiled frames (WindowDock.tsx, window_layout.ts). KiCad leaves
    both to the desktop: its taskbar lists the open KiCad windows and its window manager tiles
-   them. The dock floats over the frames like a desktop dock, but it is drawn as the app's own
-   popups are (the shell's menu and tooltip tokens), so it reads as part of the same program.
-   The literals are its own sizes, which no KiCad frame has, and are marked so. */
+   them. The dock floats over the frames like a desktop dock, drawn from the shell's tokens (its
+   face, border, radius and shadow are the popups'), and its arrange menu is the shell's own wx
+   popup menu. Its geometry is its own - no GTK theme value or KiCad frame has a dock - so it is
+   stated once, here, and every rule below consumes it. */
 :root {
   --windock-height: 46px; /* [ours] a 28px window icon, its dot and a little air */
   --windock-gap: 8px; /* [ours] how far it floats above what it must not cover */
+  --windock-space: 4px; /* [ours] its inner edge, and the room between its parts */
+  --windock-button: 36px; /* [ours] a window's button: the icon and the room it grows into */
+  --windock-icon: 28px; /* [ours] a window's icon, standing alone */
+  --windock-group-button: 30px; /* [ours] a window's button inside a group */
+  --windock-group-icon: 20px; /* [ours] its icon there, a clear step smaller */
+  --windock-dot: 4px; /* [ours] the dot under a window on screen */
+  --windock-badge: 20px; /* [ours] the close badge */
+  --windock-badge-glyph: 12px; /* [ours] the x in it */
+  --windock-glyph: 18px; /* [ours] the arrange glyph's and the grip's height */
 }
 /* What sits at the foot of the tab in the middle (the storage and translation banners) rises
    above the dock. `translate` composes with the `transform` they centre with. */
@@ -22,7 +32,7 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   bottom: calc(var(--windock-lift, 0px) + var(--windock-gap));
   transform: translateX(-50%);
   height: var(--windock-height);
-  padding: 0 8px 0 4px;
+  padding: 0 calc(2 * var(--windock-space)) 0 var(--windock-space);
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -49,8 +59,8 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
 /* The grip: where the dock is taken to move it. Double-click puts it back. */
 .ze-windock-grip {
   align-self: stretch;
-  width: 12px;
-  margin-right: 4px;
+  width: calc(3 * var(--windock-space));
+  margin-right: var(--windock-space);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -58,8 +68,8 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   cursor: grab;
 }
 .ze-windock-grip svg {
-  width: 6px;
-  height: 18px;
+  width: calc(var(--windock-glyph) / 3);
+  height: var(--windock-glyph);
   fill: currentColor;
 }
 .ze-windock-grip:hover {
@@ -68,13 +78,13 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
 .ze-windock-shelf {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--windock-space);
   height: 100%;
 }
 .ze-windock-sep {
   width: 1px;
   height: 56%;
-  margin: 0 4px;
+  margin: 0 var(--windock-space);
   background: color-mix(in srgb, var(--chrome-fg) 22%, transparent);
 }
 .ze-windock-item {
@@ -83,12 +93,13 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   flex-direction: column;
   align-items: center;
 }
+/* A window's button (wx's WxBitmapButton): the bare icon, no face. */
 .ze-windock-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--windock-button);
+  height: var(--windock-button);
   padding: 0;
   border: 0;
   background: transparent;
@@ -106,8 +117,8 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
 }
 .ze-windock-btn > img,
 .ze-windock-btn > svg:not(.ze-windock-glyph) {
-  width: 28px;
-  height: 28px;
+  width: var(--windock-icon);
+  height: var(--windock-icon);
   pointer-events: none;
 }
 .ze-windock-item:hover + .ze-windock-item .ze-windock-btn > *,
@@ -122,11 +133,11 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   transform: scale(1.12);
   transition-duration: 0.06s;
 }
-/* Picked for arranging: the icon stands up out of the row. (0,4,0), to outrank a neighbour's
-   magnification above it. */
+/* Picked for arranging: the icon stands up out of the row, its shadow the chrome's own dark.
+   (0,4,0), to outrank a neighbour's magnification above it. */
 .ze-windock .ze-windock-item.picked .ze-windock-btn > * {
   transform: translateY(-5px);
-  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 50%)); /* [ours] */
+  filter: drop-shadow(0 3px 3px color-mix(in srgb, var(--chrome-border) 85%, transparent));
 }
 .ze-windock .ze-windock-item.picked:hover .ze-windock-btn > * {
   transform: translateY(-5px) scale(1.25);
@@ -143,25 +154,25 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
 .ze-windock-group {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 1px 3px;
+  gap: calc(var(--windock-space) / 2);
+  padding: 1px calc(var(--windock-space) - 1px);
   border: 1px solid color-mix(in srgb, var(--chrome-fg) 14%, transparent);
   border-radius: var(--ctl-radius);
   background: color-mix(in srgb, var(--chrome-fg) 7%, transparent);
   transform-origin: 50% 90%;
   transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.25);
 }
-/* Its icons clearly smaller than a frame standing alone (20px against 28px: a step the eye
-   sees even beside the tall, narrow 3D icon), so the pill, border and all, is no taller than one
-   of them: the group reads as one item in the row. [ours] */
+/* Its icons clearly smaller than a frame standing alone (a step the eye sees even beside the
+   tall, narrow 3D icon), so the pill, border and all, is no taller than one of them: the group
+   reads as one item in the row. */
 .ze-windock-group .ze-windock-btn {
-  width: 26px;
-  height: 30px;
+  width: calc(var(--windock-group-button) - var(--windock-space));
+  height: var(--windock-group-button);
 }
 .ze-windock-group .ze-windock-btn > img,
 .ze-windock-group .ze-windock-btn > svg:not(.ze-windock-glyph) {
-  width: 20px;
-  height: 20px;
+  width: var(--windock-group-icon);
+  height: var(--windock-group-icon);
 }
 .ze-windock-group.shown {
   border-color: color-mix(in srgb, var(--chrome-fg) 32%, transparent);
@@ -187,10 +198,10 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
 /* The dot a desktop dock puts under a running app: under each frame on screen, and drawn out
    longer under the one in front. */
 .ze-windock-dot {
-  width: 4px;
-  height: 4px;
+  width: var(--windock-dot);
+  height: var(--windock-dot);
   margin-top: 1px;
-  border-radius: 2px;
+  border-radius: calc(var(--windock-dot) / 2);
   background: transparent;
   transition: width 0.18s ease;
 }
@@ -198,7 +209,7 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   background: var(--chrome-fg-muted);
 }
 .ze-windock-item.front .ze-windock-dot {
-  width: 12px;
+  width: calc(3 * var(--windock-dot));
   background: var(--chrome-fg);
 }
 /* The close badge, on the icon's top right corner while the pointer is over it. */
@@ -206,8 +217,8 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   position: absolute;
   top: -7px;
   right: -8px;
-  width: 20px;
-  height: 20px;
+  width: var(--windock-badge);
+  height: var(--windock-badge);
   padding: 0;
   display: none;
   align-items: center;
@@ -235,82 +246,18 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   color: var(--chrome-bg);
 }
 .ze-windock-close svg {
-  width: 12px;
-  height: 12px;
+  width: var(--windock-badge-glyph);
+  height: var(--windock-badge-glyph);
   stroke: currentColor;
   stroke-width: 1.8;
   stroke-linecap: round;
 }
 .ze-windock-glyph {
-  width: 24px;
-  height: 18px;
+  width: calc(var(--windock-glyph) * 4 / 3);
+  height: var(--windock-glyph);
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
-}
-/* The arrange menu: a popup in the shell's own colours, opening up from the dock (down when the
-   dock has been moved near the top). */
-.ze-windock-menu {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-  min-width: 230px;
-  padding: 4px 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--chrome-bg);
-  border: 1px solid var(--ctl-border);
-  border-radius: var(--ctl-radius);
-  box-shadow: var(--popup-shadow);
-}
-.ze-windock-menu.down {
-  bottom: auto;
-  top: calc(100% + 10px);
-}
-.ze-windock-menu.right {
-  left: auto;
-  right: 0;
-  transform: none;
-}
-.ze-windock-menu.left {
-  left: 0;
-  transform: none;
-}
-.ze-windock-choice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--chrome-fg);
-  font: inherit;
-  text-align: left;
-}
-.ze-windock-choice:hover:not(:disabled) {
-  background: var(--chrome-hover);
-}
-.ze-windock-choice.on .ze-windock-glyph {
-  stroke: var(--chrome-fg);
-}
-.ze-windock-choice:not(.on) .ze-windock-glyph {
-  stroke: var(--chrome-fg-muted);
-}
-.ze-windock-choice:disabled {
-  color: var(--ctl-fg-disabled);
-}
-.ze-windock-max {
-  margin-left: auto;
-  font-size: var(--ui-font-size-small);
-  color: var(--chrome-fg-muted);
-}
-.ze-windock-note {
-  padding: 6px 12px 4px;
-  margin-top: 4px;
-  border-top: 1px solid var(--chrome-border);
-  font-size: var(--ui-font-size-small);
-  color: var(--chrome-fg-muted);
 }
 
 /* ---- Tiled frames ---- */
@@ -330,9 +277,8 @@ html.ze-windock-split #root .ze-statusbar {
   margin-right: 0;
 }
 /* One ZiroEDA mark in the tab, not one per frame: only the top left tile's title bar keeps the
-   home link (the dock has the way home for the rest). The 3D viewer's own back link, drawn in
-   the board editor's subtree, is not that mark and stays. */
-.ze-tile:not(.first) .ze-home-link:not(.ze-frame-3d .ze-home-link) {
+   home link (the dock has the way home for the rest). */
+.ze-tile:not(.first) .ze-home-link {
   display: none;
 }
 /* ...and there it is the mark alone, without the word, so a narrow tile's title has room. */

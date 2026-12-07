@@ -7,7 +7,14 @@
  * wxComboBox re-exported from `combobox.tsx`. ONE file for wx's core controls, by decision
  * (10-10): wx is outside KiCad's tree, so splitting it per wx header buys no KiCad match.
  */
-import { type JSX, type MouseEvent, type ReactNode, type Ref, useState } from 'react';
+import {
+  type ButtonHTMLAttributes,
+  type JSX,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+  useState,
+} from 'react';
 
 /** wxChoice and wxComboBox, part of the wx layer like the controls below. */
 import { Combo } from './combobox.js';
@@ -27,6 +34,36 @@ import { useTranslations } from './translation_ui.js';
  */
 
 export { Combo, TextCombo } from './combobox.js';
+
+/**
+ * wxBitmapButton: a button that shows a bitmap and no label. The bitmap is the caller's (an
+ * `<img>` of a KiCad BITMAP, or a drawn mark), and so is its look, through `className`: wx draws
+ * a bitmap button as the platform does, and there is no one platform look to copy for the places
+ * that need one here - the window dock's buttons draw like a desktop dock's. The accessible name
+ * is required, as an icon has no text to give one.
+ */
+export function WxBitmapButton({
+  label,
+  className,
+  children,
+  ...rest
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'aria-label'> & {
+  /** The accessible name, as it is to be read: a caller's names are translated already. */
+  label: string;
+  className?: string;
+  children: ReactNode;
+} & Record<`data-${string}`, string | number | undefined>): JSX.Element {
+  return (
+    <button
+      type="button"
+      className={`ze-bmpbtn${className ? ` ${className}` : ''}`}
+      aria-label={label}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
 
 export function Button({
   label,

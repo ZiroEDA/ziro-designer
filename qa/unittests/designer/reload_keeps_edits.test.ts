@@ -154,9 +154,14 @@ describe('opening a project is an action, not a binding (OpenProjectFiles)', () 
     expect(deps).toContain('shown');
     expect(code).toMatch(/if \(!shown\) return;/);
     expect(code).toMatch(/if \(parsedOpen\.current === open\) return;/);
-    // App says which frame is on screen, to both.
-    expect(element(APP, 'SchematicEditor')).toContain("shown={view === 'schematic'}");
-    expect(element(APP, 'PcbEditorMount')).toContain("shown={view === 'pcb'}");
+    // App says which frame is on screen, to both: the frame in front, or a tile beside it (the
+    // window dock's tiling, nav/window_layout.ts), and the board editor while its 3D viewer is.
+    expect(element(APP, 'SchematicEditor')).toContain("shown={onScreen('schematic')}");
+    expect(element(APP, 'PcbEditorMount')).toContain('shown={pcbLive}');
+    expect(APP).toMatch(/const pcbLive = onScreen\('pcb'\) \|\| onScreen\('3d'\);/);
+    expect(APP).toMatch(
+      /const onScreen = \(aKind: WindowKind\): boolean => isOnScreen\(windowLayout, view, aKind\);/,
+    );
   });
 
   it('pcbnew parses the board only on an open, and reads the live text by ref', () => {
@@ -272,8 +277,16 @@ describe('the manager raises an open project; it does not re-open it', () => {
     expect(APP).toMatch(/const HIDDEN_FRAME: CSSProperties = \{\s*contentVisibility: 'hidden'/);
     expect(APP).not.toMatch(/display: view === '[a-z]+' \? 'contents' : 'none'/);
     // Ten frames: a427bf56 added FOOTPRINT_VIEWER_FRAME ('fpviewer'), and SYMBOL_VIEWER_FRAME
-    // ('symviewer') became a KIWAY player in its own right.
-    expect(APP.match(/style=\{frameStyle\(view === '[a-z]+'\)\}/g)?.length).toBe(10);
+    // ('symviewer') became a KIWAY player in its own right. Each frame's wrapper comes from
+    // frameSlot (the window dock: hidden, the whole tab, or its tile), which hides a frame that
+    // is not on screen with frameStyle(false) - the content-visibility box above.
+    expect(APP.match(/<div \{\.\.\.frameSlot\('[a-z]+'\)\}>/g)?.length).toBe(10);
+    const slot = APP.slice(
+      APP.indexOf('const frameSlot = ('),
+      APP.indexOf('const frameSlot = (') + 3000,
+    );
+    expect(slot).toMatch(/if \(!onScreen\(aKind\)\) return \{ style: frameStyle\(false\) \};/);
+    expect(slot).toMatch(/if \(!tiled\) return \{ style: frameStyle\(true\) \};/);
   });
 
   it('the two editors a project opens into are built while the manager is up', () => {
@@ -325,7 +338,12 @@ describe('the manager raises an open project; it does not re-open it', () => {
     expect(APP).toMatch(
       /function Frozen\(\{ shown, children \}[\s\S]*?if \(shown\) last\.current = children;\s*return last\.current;/,
     );
-    expect(APP.match(/<Frozen shown=\{view === '[a-z]+'\}>/g)?.length).toBe(10);
+    // Every frame is frozen while it is not on screen (onScreen: in front, or tiled beside the
+    // frame in front); the board editor while neither it nor its 3D viewer is (pcbLive).
+    expect(
+      (APP.match(/<Frozen shown=\{onScreen\('[a-z]+'\)\}>/g)?.length ?? 0) +
+        (APP.match(/<Frozen shown=\{pcbLive\}>/g)?.length ?? 0),
+    ).toBe(10);
   });
 
   it('the library editors re-sync the project on the frame that exists, keyed on identity', () => {
