@@ -23,8 +23,9 @@ const columns2: WindowLayout = { mode: 'columns', tiles: ['schematic', 'pcb'], s
 
 describe('arrange', () => {
   it('tiles the picked frames, in the order they were picked', () => {
-    const l = arrange('columns', ['pcb', 'schematic'], 'symbols', ['schematic', 'pcb', 'symbols']);
-    expect(l).toEqual({ mode: 'columns', tiles: ['pcb', 'schematic'], split: [0.5] });
+    // Not alphabetical, so a sorted (or any other reordered) pick would show.
+    const l = arrange('columns', ['symbols', 'pcb'], 'schematic', ['schematic', 'pcb', 'symbols']);
+    expect(l).toEqual({ mode: 'columns', tiles: ['symbols', 'pcb'], split: [0.5] });
   });
 
   it('with fewer than two picked, tiles the frame in front and then the latest opened', () => {
