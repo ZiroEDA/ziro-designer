@@ -293,6 +293,9 @@ async function runDrc(api: PcbScriptApi): Promise<string> {
       rulesText: frame.GetDesignRulesText(),
       rulesPath: frame.GetDesignRulesPath(),
       netlistText: frame.GetSchematicNetlistText(),
+      // The model is told about what it drew; whether a placed footprint still matches its
+      // library copy is the DRC dialog's question, not one it can act on.
+      footprintLibraries: null,
       units: frame.GetUserUnits(),
       reportAllTrackErrors: false,
       testFootprints: true,

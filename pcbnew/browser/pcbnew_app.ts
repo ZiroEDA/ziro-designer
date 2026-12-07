@@ -26,6 +26,7 @@ import type { ToolEntry } from '@ziroeda/common/tool/action_toolbar_types.js';
 import type { FootprintIndexLibrary } from '../footprint_info_impl.js';
 import type { FOOTPRINT, FP_3DMODEL } from '../footprint.js';
 import type { BOARD } from '../board.js';
+import type { DRC_JOB_LIBRARY_SOURCE } from './drc_job_libraries.js';
 import type { NetClassAssignmentLike } from '@ziroeda/common/netclass_resolve.js';
 
 /** `SaveAsDialog`'s props, the slice `PcbEditor` actually passes. */
@@ -148,6 +149,11 @@ export interface PCBNEW_APP {
    * `loadFootprint` answer from.
    */
   setProjectFootprintLibraries?(aFiles: readonly { name: string; text: string }[]): void;
+  /**
+   * `PROJECT_PCB::FootprintLibAdapter( &Prj() )` itself: the store `loadFootprint` answers from,
+   * its hosted index loaded, for the questions DRC's library parity tests ask.
+   */
+  footprintLibAdapter?(): Promise<DRC_JOB_LIBRARY_SOURCE>;
   preloadBoardLibraries(aBoard: BOARD): void;
   cleanup3dCache(clearCacheInterval: number): Promise<number>;
 

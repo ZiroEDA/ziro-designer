@@ -32,6 +32,7 @@ import {
 } from '../../prefs/useSettings.js';
 import {
   footprintChooserIndex,
+  hostedFootprintLibs,
   loadLibraryFootprint,
   setProjectFootprintLibraries,
 } from './footprint_lib_adapter_app.js';
@@ -90,6 +91,7 @@ export function usePcbnewApp(): PCBNEW_APP {
       loadFootprintIndex: footprintChooserIndex,
       loadFootprint: loadLibraryFootprint,
       setProjectFootprintLibraries,
+      footprintLibAdapter: hostedFootprintLibs,
       preloadBoardLibraries,
       cleanup3dCache,
 

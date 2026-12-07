@@ -30,6 +30,7 @@ import {
   type DRC_JOB_VIOLATION,
   drcJobPathShapes,
 } from '../browser/drc_job.js';
+import type { DRC_JOB_FOOTPRINT_LIBRARY } from '../browser/drc_job_libraries.js';
 import { DRC_ITEM, PCB_DRC_CODE } from '../drc/drc_item.js';
 import {
   CTL_ENUMERATE_LAYERS,
@@ -80,6 +81,11 @@ export interface DRC_TOOL_FRAME extends PCB_BASE_EDIT_FRAME {
   GetDesignRulesPath(): string;
   /** The netlist `FetchNetlistFromSchematic` last built, in KiCad's netlist format. */
   GetSchematicNetlistText(): string | null;
+  /**
+   * `PROJECT_PCB::FootprintLibAdapter( &Prj() )`'s answers for this board's footprints, which the
+   * worker's library parity tests read (`pcbnew/browser/drc_job_libraries.ts`).
+   */
+  GetFootprintLibrariesForDrc(): Promise<DRC_JOB_FOOTPRINT_LIBRARY[] | null>;
   /**
    * Run a DRC job and stream what it finds back.
    *
@@ -318,6 +324,12 @@ export class DRC_TOOL extends PCB_TOOL_BASE {
 
     if (boardText === null) return; // cancelled while the text was being built
 
+    // DRC_TEST_PROVIDER_LIBRARY_PARITY's questions, answered by the window's library store: the
+    // worker has none. Mostly resident already - a project's footprints preload when it opens.
+    const footprintLibraries = await frame.GetFootprintLibrariesForDrc();
+
+    if (aProgressReporter.IsCancelled()) return;
+
     const request: DRC_JOB_REQUEST = {
       boardText,
       boardPath: board.GetFileName(),
@@ -326,6 +338,7 @@ export class DRC_TOOL extends PCB_TOOL_BASE {
       rulesText: frame.GetDesignRulesText(),
       rulesPath: frame.GetDesignRulesPath(),
       netlistText: aTestFootprints ? frame.GetSchematicNetlistText() : null,
+      footprintLibraries,
       units: frame.GetUserUnits(),
       reportAllTrackErrors: aReportAllTrackErrors,
       testFootprints: aTestFootprints,

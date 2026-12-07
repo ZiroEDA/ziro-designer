@@ -44,6 +44,7 @@ import { PCB_SHAPE } from '../pcb_shape.js';
 import { ParseBoard } from '../pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.js';
 import { DRC_ENGINE } from '../drc/drc_engine.js';
 import type { DRC_ITEM } from '../drc/drc_item.js';
+import { DRC_JOB_LIBRARY_ADAPTER, type DRC_JOB_FOOTPRINT_LIBRARY } from './drc_job_libraries.js';
 // The providers register themselves at import, as linking pcbnew does in C++.
 import './drc_test_providers.js';
 
@@ -102,6 +103,12 @@ export interface DRC_JOB_REQUEST {
   rulesPath: string;
   /** `FetchNetlistFromSchematic`'s netlist, for the parity tests. */
   netlistText: string | null;
+  /**
+   * `PROJECT_PCB::FootprintLibAdapter( project )`'s answers for the libraries this board names
+   * (`drc_job_libraries.ts`), for the library parity tests; null where the window has no library
+   * store, and those tests then skip.
+   */
+  footprintLibraries: DRC_JOB_FOOTPRINT_LIBRARY[] | null;
   /** `EDA_UNITS`, for the messages the engine formats. */
   units: EdaUnits;
   /** `DRC_TOOL::RunTests( ..., aReportAllTrackErrors, ... )`. */
@@ -329,6 +336,11 @@ export async function runDrcJob(aRequest: DRC_JOB_REQUEST, aHooks: DRC_JOB_HOOKS
   const board = loadBoardForDrc(aRequest);
   const engine = board.GetDesignSettings().m_DRCEngine!;
   const reporter = new JOB_REPORTER(aHooks);
+
+  // `BOARD::SetProject( &Prj() )`: the project's footprint libraries reach the board, which is
+  // where DRC_TEST_PROVIDER_LIBRARY_PARITY looks for them.
+  if (aRequest.footprintLibraries !== null)
+    board.SetFootprintLibAdapter(new DRC_JOB_LIBRARY_ADAPTER(aRequest.footprintLibraries));
 
   if (aRequest.testFootprints && aRequest.netlistText !== null)
     engine.SetSchematicNetlist(loadKicadNetlist(aRequest.netlistText));

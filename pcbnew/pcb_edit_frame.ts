@@ -119,6 +119,11 @@ import type { NETLIST } from './netlist_reader/pcb_netlist.js';
 import { formatPcbNetlist } from './cross-probing.js';
 import { type DIALOG_DRC_LIKE, DRC_TOOL } from './tools/drc_tool.js';
 import type { DRC_JOB_HOOKS, DRC_JOB_REQUEST } from './browser/drc_job.js';
+import {
+  type DRC_JOB_FOOTPRINT_LIBRARY,
+  type DRC_JOB_LIBRARY_SOURCE,
+  SnapshotFootprintLibraries,
+} from './browser/drc_job_libraries.js';
 import { prewarmDrcWorker, runDrcJobOffThread, runFillJobOffThread } from './browser/drc_runner.js';
 import type { FILL_JOB_HOOKS, FILL_JOB_REQUEST, FILL_JOB_RESULT } from './browser/fill_job.js';
 import type { WX_PROGRESS_REPORTER } from '@ziroeda/common/widgets/wx_progress_reporters.js';
@@ -744,6 +749,12 @@ export interface PCB_EDIT_FRAME_HOOKS extends PCB_BASE_EDIT_FRAME_DIALOG_HOOKS {
   schematicNetlistText(): string | null;
   /** The project's `.kicad_pro` text, PROJECT not being ported. */
   projectText(): string | null;
+  /**
+   * `PROJECT_PCB::FootprintLibAdapter( &Prj() )`: the program's footprint library store, the
+   * project's table among its rows. Absent where the host has none (a test), and DRC's library
+   * parity tests then skip.
+   */
+  footprintLibAdapter?(): Promise<DRC_JOB_LIBRARY_SOURCE | null>;
   /**
    * `WX_PROGRESS_REPORTER( this, aTitle, 1, PR_CAN_ABORT )`: the modal progress dialog, up until
    * the reporter's Close(). Absent where there is no window.
@@ -2834,6 +2845,20 @@ export class PCB_EDIT_FRAME extends PCB_BASE_EDIT_FRAME {
 
   GetSchematicNetlistText(): string | null {
     return this.hooks.schematicNetlistText();
+  }
+
+  /**
+   * What DRC_TEST_PROVIDER_LIBRARY_PARITY will ask of `PROJECT_PCB::FootprintLibAdapter( &Prj() )`,
+   * asked here for the board's footprints: the worker has no library store of its own
+   * (`browser/drc_job_libraries.ts`). Null when there is no store to ask.
+   */
+  async GetFootprintLibrariesForDrc(): Promise<DRC_JOB_FOOTPRINT_LIBRARY[] | null> {
+    const board = this.GetBoard();
+    const source = (await this.hooks.footprintLibAdapter?.()) ?? null;
+
+    if (!board || !source) return null;
+
+    return SnapshotFootprintLibraries(board, source);
   }
 
   /**

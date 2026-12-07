@@ -12,6 +12,10 @@
  * too; `ours` builds it the way the editor does with no schematic frame open
  * (`formatSchematicNetlist` over the project's files). Severities and the `ignore` drop are the project's, as
  * `DRC_ITEMS_PROVIDER` applies them to the report.
+ *
+ * `DRC_FP_DIR=/usr/share/kicad/footprints` gives the library parity tests the
+ * library set kicad-cli reads on this machine (its stock table), through the
+ * same snapshot the editor sends its worker. Without it they skip.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
@@ -29,6 +33,8 @@ import {
   type DRC_JOB_VIOLATION,
 } from '@ziroeda/pcbnew/browser/drc_job.js';
 import { DRC_ITEM } from '@ziroeda/pcbnew/drc/drc_item.js';
+import { SnapshotFootprintLibraries } from '@ziroeda/pcbnew/browser/drc_job_libraries.js';
+import { FOOTPRINT_LIBRARY_STORE } from '@ziroeda/pcbnew/footprint_library_adapter.js';
 
 const boardPath = process.argv[2]!;
 const outPath = process.argv[3]!;
@@ -61,10 +67,30 @@ const request = {
   units: 'mm' as const,
   reportAllTrackErrors: false,
   testFootprints: netlistPath !== undefined,
+  footprintLibraries: null as Awaited<ReturnType<typeof SnapshotFootprintLibraries>>,
 };
 
 await EMBEDDED_FILES.InitCodec();
-const bds = loadBoardForDrc(request).GetDesignSettings();
+const liveBoard = loadBoardForDrc(request);
+const bds = liveBoard.GetDesignSettings();
+const fpDir = process.env.DRC_FP_DIR;
+
+if (fpDir) {
+  const store = new FOOTPRINT_LIBRARY_STORE({
+    footprintText: async (lib, name) =>
+      readFileSync(`${fpDir}/${lib}.pretty/${name}.kicad_mod`, 'utf8'),
+    flipLeftRight: () => false,
+  } as ConstructorParameters<typeof FOOTPRINT_LIBRARY_STORE>[0]);
+
+  for (const dir of readdirSync(fpDir).filter((d) => d.endsWith('.pretty'))) {
+    const names = readdirSync(`${fpDir}/${dir}`)
+      .filter((n) => n.endsWith('.kicad_mod'))
+      .map((n) => n.replace(/\.kicad_mod$/, ''));
+    store.AddGlobalLibrary(dir.replace(/\.pretty$/, ''), names);
+  }
+
+  request.footprintLibraries = await SnapshotFootprintLibraries(liveBoard, store);
+}
 const found: DRC_JOB_VIOLATION[] = [];
 const t0 = performance.now();
 

@@ -168,6 +168,39 @@ export interface FOOTPRINT_LIBRARY_STORE_LIB {
 }
 
 /**
+ * `FOOTPRINT_LIBRARY_ADAPTER::LoadFootprint`'s tail over a library file already in hand:
+ * `FootprintLoad` parses it, a copy that does not keep its UUIDs is a `Duplicate`, it has no
+ * parent, and its LIB_ID takes the row's nickname. Null when the file does not parse, which is
+ * the IO_ERROR every caller treats as "not found".
+ *
+ * Shared by {@link FOOTPRINT_LIBRARY_STORE} and the DRC worker's library snapshot
+ * (`browser/drc_job_libraries.ts`), so a library footprint is the same object on both threads.
+ */
+export function FootprintFromLibraryText(
+  aNickname: string,
+  aName: string,
+  aText: string,
+  aKeepUUID: boolean,
+): FOOTPRINT | null {
+  let footprint: FOOTPRINT;
+
+  try {
+    footprint = ParseFootprintFile(aText, `${aNickname}:${aName}`);
+  } catch {
+    return null;
+  }
+
+  if (!aKeepUUID) footprint = footprint.Duplicate(false) as FOOTPRINT;
+
+  footprint.SetParent(null);
+
+  const id = footprint.GetFPID();
+  footprint.SetFPID(new LIB_ID(aNickname, id.GetLibItemName() || aName));
+
+  return footprint;
+}
+
+/**
  * The browser's FOOTPRINT_LIBRARY_ADAPTER: the hosted global libraries and the
  * open project's `.pretty` folders, each a set of `.kicad_mod` files, read
  * with `PCB_IO_KICAD_SEXPR::FootprintLoad` and written with `FootprintSave`.
@@ -540,7 +573,7 @@ export class FOOTPRINT_LIBRARY_STORE implements FOOTPRINT_LIBRARY_ADAPTER {
 
     if (text === undefined) return null;
 
-    return this.footprintOf(aNickname, aName, text, aKeepUUID);
+    return FootprintFromLibraryText(aNickname, aName, text, aKeepUUID);
   }
 
   /** {@link LoadFootprint}, fetching a hosted file first. */
@@ -553,31 +586,7 @@ export class FOOTPRINT_LIBRARY_STORE implements FOOTPRINT_LIBRARY_ADAPTER {
 
     if (text === null) return null;
 
-    return this.footprintOf(aNickname, aName, text, aKeepUUID);
-  }
-
-  private footprintOf(
-    aNickname: string,
-    aName: string,
-    aText: string,
-    aKeepUUID: boolean,
-  ): FOOTPRINT | null {
-    let footprint: FOOTPRINT;
-
-    try {
-      footprint = ParseFootprintFile(aText, `${aNickname}:${aName}`);
-    } catch {
-      return null;
-    }
-
-    if (!aKeepUUID) footprint = footprint.Duplicate(false) as FOOTPRINT;
-
-    footprint.SetParent(null);
-
-    const id = footprint.GetFPID();
-    footprint.SetFPID(new LIB_ID(aNickname, id.GetLibItemName() || aName));
-
-    return footprint;
+    return FootprintFromLibraryText(aNickname, aName, text, aKeepUUID);
   }
 
   /** `IsFootprintLibWritable( aNickname )`. */

@@ -59,6 +59,7 @@ function requestFor(aRelPath: string): DRC_JOB_REQUEST {
     rulesText: readIfPresent(`${base}.kicad_dru`),
     rulesPath: `${base}.kicad_dru`,
     netlistText: null,
+    footprintLibraries: null,
     units: 'mm',
     reportAllTrackErrors: true,
     testFootprints: false,

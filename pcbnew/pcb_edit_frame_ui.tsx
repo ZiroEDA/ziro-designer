@@ -2344,6 +2344,7 @@ export function PcbEditor({
         drcWindowRef.current!.fetchNetlistFromSchematic(aNetlist, aMessage),
       schematicNetlistText: () => drcWindowRef.current!.schematicNetlistText(),
       projectText: () => drcWindowRef.current!.projectText(),
+      footprintLibAdapter: async () => (await app.footprintLibAdapter?.()) ?? null,
       editZoneParams: (aZone) => drcWindowRef.current!.editZoneParams(aZone),
       showFindDialog: (aDialog) => drcWindowRef.current!.showFindDialog(aDialog),
       showPrintDialog: (aDialog) => drcWindowRef.current!.showPrintDialog(aDialog),
