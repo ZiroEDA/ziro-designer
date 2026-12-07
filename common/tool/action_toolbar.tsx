@@ -266,6 +266,11 @@ export function Toolbar({
            so the accessible name is `GetFriendlyName()` on its own. */
         aria-label={toolbarButtonLabel(app, b.id, b.title)}
         aria-pressed={isActive}
+        /* One toolbar item, as the separators, spacers, controls and group wrappers are: the
+           overflow pass measures every item, and shownEntries counts entries, so a button that
+           was not an item put the cut after the Nth separator instead of the Nth entry (the
+           schematic's top toolbar kept 6 of 33 buttons below ~1150px - and in every tile). */
+        data-tbi=""
         disabled={disabled}
         onPointerDown={(e) => {
           if (!g || disabled || e.button !== 0) return;
