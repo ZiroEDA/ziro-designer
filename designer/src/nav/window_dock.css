@@ -1,0 +1,245 @@
+/* [ours] The window dock and the tiled frames (WindowDock.tsx, window_layout.ts). KiCad leaves
+   both to the desktop: its taskbar lists the open KiCad windows and its window manager tiles
+   them. Every colour and metric is a shell token; the literals are the dock's own size, which no
+   KiCad frame has, and they say so. */
+:root {
+  --windock-height: 46px; /* [ours] a 32px window icon, its dot and a little air */
+}
+html.ze-windock-open #root {
+  height: calc(100% - var(--windock-height));
+}
+/* Everything pinned to the foot of the tab (the status bar's shield, the toasts, the chat) rises
+   above the dock. `translate` composes with whatever `transform` each one already centres with,
+   so their own offsets stay theirs. */
+html.ze-windock-open
+:is(
+  .ze-encrypted-icon,
+  .ze-sync-pill,
+  .ze-chat-frame,
+  .ze-chat-handle,
+  .ze-storage-banner,
+  .ze-save-indicator,
+  .ze-translated-page-bar
+) {
+  translate: 0 calc(-1 * var(--windock-height));
+}
+/* The AI pane stops at the dock as it stops at the frame's status bar. */
+html.ze-windock-open .ze-app.ze-ai-dock {
+  bottom: calc(var(--ai-dock-bottom, 0px) + var(--windock-height));
+}
+/* (0,2,0): the dock is a .ze-app root (for the shared control rules) and must not take that
+   rule's column flow or full height. */
+.ze-app.ze-windock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--windock-height);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  background: var(--titlebar-bg);
+  border-top: 1px solid var(--titlebar-rule);
+  z-index: 12;
+}
+.ze-windock-shelf {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+}
+.ze-windock-sep {
+  width: 1px;
+  height: 60%;
+  margin: 0 6px;
+  background: var(--chrome-border);
+}
+.ze-windock-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.ze-windock-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ctl-radius);
+  background: transparent;
+  color: var(--chrome-fg);
+}
+.ze-windock-btn img {
+  width: 30px;
+  height: 30px;
+  pointer-events: none;
+}
+.ze-windock-btn:hover,
+.ze-windock-btn.open {
+  background: var(--chrome-hover);
+}
+.ze-windock-item.front .ze-windock-btn {
+  background: var(--chrome-hover);
+  border-color: var(--chrome-border);
+}
+.ze-windock-item.picked .ze-windock-btn {
+  border-color: var(--selection-bg);
+  box-shadow: inset 0 0 0 1px var(--selection-bg);
+}
+/* The dot a desktop dock puts under a running app: here, under each frame on screen. */
+.ze-windock-dot {
+  width: 4px;
+  height: 4px;
+  margin-top: 1px;
+  border-radius: 2px;
+  background: transparent;
+}
+.ze-windock-dot.on {
+  background: var(--chrome-fg-muted);
+}
+.ze-windock-item.front .ze-windock-dot {
+  background: var(--selection-bg);
+}
+/* The close badge, on the icon's top right corner while the pointer is over it. */
+.ze-windock-close {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ctl-border);
+  border-radius: 50%;
+  background: var(--ctl-face);
+  color: var(--chrome-fg);
+}
+.ze-windock-item:hover .ze-windock-close,
+.ze-windock-close:focus-visible {
+  display: flex;
+}
+.ze-windock-close:hover {
+  background: var(--selection-bg);
+  border-color: var(--selection-bg);
+  color: var(--selection-fg);
+}
+.ze-windock-close svg {
+  width: 10px;
+  height: 10px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.ze-windock-glyph {
+  width: 24px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+/* The arrange menu opens upward from the dock, a popup in the menu's own colours. */
+.ze-windock-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 220px;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--chrome-bg);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--ctl-radius);
+  box-shadow: var(--popup-shadow);
+}
+.ze-windock-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--chrome-fg);
+  font: inherit;
+  text-align: left;
+}
+.ze-windock-choice:hover:not(:disabled) {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+}
+.ze-windock-choice:disabled {
+  color: var(--ctl-fg-disabled);
+}
+.ze-windock-choice.on .ze-windock-glyph {
+  stroke: var(--selection-bg);
+}
+.ze-windock-choice.on:hover .ze-windock-glyph {
+  stroke: currentColor;
+}
+.ze-windock-max {
+  margin-left: auto;
+  font-size: var(--ui-font-size-small);
+  color: var(--chrome-fg-muted);
+}
+.ze-windock-choice:hover:not(:disabled) .ze-windock-max {
+  color: inherit;
+}
+.ze-windock-note {
+  padding: 6px 12px 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--chrome-border);
+  font-size: var(--ui-font-size-small);
+  color: var(--chrome-fg-muted);
+}
+
+/* ---- Tiled frames ---- */
+html.ze-windock-split #root {
+  position: relative;
+  background: var(--aui-sash);
+}
+/* A tile is a box the frame fills (.ze-app is height: 100%); it clips, as a wxFrame does. */
+.ze-tile {
+  position: absolute;
+  overflow: hidden;
+}
+/* Each frame's title bar and status bar span the window under a docked pane (ai/chat_pane.css);
+   in a tile they stay inside it, or they would run into the frame beside. */
+html.ze-windock-split #root .ze-titlebar,
+html.ze-windock-split #root .ze-statusbar {
+  margin-right: 0;
+}
+/* A narrow tile's title stays on its one line, clipped, as a window manager's does. */
+.ze-tile .ze-titlebar-title {
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The frames not in front: their title dims, as an unfocused window's does. */
+.ze-tile:not(.front) .ze-titlebar-title,
+.ze-tile:not(.front) .ze-titlebar-title b {
+  color: var(--chrome-fg-muted);
+}
+.ze-tile-divider {
+  position: absolute;
+  z-index: 5;
+  background: var(--aui-sash);
+  touch-action: none;
+}
+.ze-tile-divider.x {
+  width: var(--aui-sash-size);
+  cursor: col-resize;
+}
+.ze-tile-divider.y {
+  height: var(--aui-sash-size);
+  cursor: row-resize;
+}
+.ze-tile-divider:hover,
+.ze-tile-divider.dragging {
+  background: var(--chrome-hover);
+}

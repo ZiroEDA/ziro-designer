@@ -18,6 +18,7 @@ import {
   lazy,
   Suspense,
   type CSSProperties,
+  type HTMLAttributes,
 } from 'react';
 import type { SYMBOL_EDITOR_REQUEST } from '@ziroeda/eeschema/symbol_editor/symbol_edit_frame_ui.js';
 import { HomePage } from './home/HomePage.js';
@@ -49,6 +50,19 @@ import { recoverySnapshotFrom } from './home/recovery_source.js';
 import { formatTitle, useDocumentTitle } from '@ziroeda/common/use_document_title.js';
 import { pushProject } from './cloud/sync.js';
 import { stampActiveView } from './nav/active_view.js';
+import { TileDividers, tileBox, WindowDock } from './nav/WindowDock.js';
+import {
+  arrange,
+  bringToFront,
+  isOnScreen,
+  type LayoutMode,
+  moveDivider,
+  SINGLE,
+  tileRects,
+  type WindowKind,
+  type WindowLayout,
+  withoutWindow,
+} from './nav/window_layout.js';
 import { useRoute } from './nav/useRoute.js';
 import { fileForFrame, type ProjectView, type Route } from './nav/route.js';
 import { installSettingsSync } from './cloud/settingsSync.js';
@@ -723,6 +737,18 @@ export function App(): JSX.Element {
   const [fpvMounted, setFpvMounted] = useState(false);
   const [symvMounted, setSymvMounted] = useState(false);
   /**
+   * [ours] The window manager KiCad leaves to the desktop (nav/window_layout.ts): the frames the
+   * user has opened, in the order they were opened, for the dock; how the ones on screen share
+   * the tab; and the ones Ctrl+clicked in the dock for the next arrangement. Opened is not
+   * mounted: the two big frames are built while the manager is up (`warmFrames`) and are not
+   * open until the user opens them.
+   */
+  const [openWindows, setOpenWindows] = useState<WindowKind[]>([]);
+  const [windowLayout, setWindowLayout] = useState<WindowLayout>(SINGLE);
+  const [pickedWindows, setPickedWindows] = useState<WindowKind[]>([]);
+  /** The frame last in front, whose tile a frame brought forward from elsewhere takes. */
+  const frontRef = useRef<WindowKind | null>(null);
+  /**
    * The frame that raised the Footprint Library Browser. Upstream it is a
    * top-level window over whichever frame opened it, so closing it shows that
    * frame again; here one frame is on screen at a time, so Close goes back to
@@ -799,6 +825,15 @@ export function App(): JSX.Element {
   // must not drive the hidden board editor. Handlers read this stamp.
   useEffect(() => {
     stampActiveView(view);
+  }, [view]);
+  // Whatever brought a frame to the front - a launcher, the dock, a cross-probe, KIWAY - opened
+  // it: it joins the dock, and in a tiled layout it takes the tile of the frame that was in front.
+  useEffect(() => {
+    if (view === 'home') return;
+    const prev = frontRef.current;
+    frontRef.current = view;
+    setOpenWindows((o) => (o.includes(view) ? o : [...o, view]));
+    setWindowLayout((l) => bringToFront(l, prev, view));
   }, [view]);
 
   // `EDA_BASE_FRAME::CommonSettingsChanged`'s appearance half, for the settings
@@ -1790,6 +1825,88 @@ export function App(): JSX.Element {
     flushSaves(); // persist pending edits before the tree/reopen can read them
     setView('home');
   }, [flushSaves]);
+
+  // ---- The window dock (nav/WindowDock.tsx) ----
+  const showWindow = useCallback(
+    (aKind: WindowKind | 'home') => {
+      if (aKind === 'home') {
+        goHome();
+        return;
+      }
+      mountFor(aKind);
+      setView(aKind);
+    },
+    [goHome, mountFor],
+  );
+  /**
+   * The dock's x: the frame leaves the dock and the screen, the frames tiled beside it share the
+   * tab, and the one in front passes to another open frame (the manager when none is left). Its
+   * edits are flushed as on any trip home. The frame stays built, as a warm frame does, so it
+   * opens again at once; the two library browsers are destroyed, as their own Close does.
+   */
+  const closeWindow = useCallback(
+    (aKind: WindowKind) => {
+      flushSaves();
+      const rest = openWindows.filter((k) => k !== aKind);
+      const layout = withoutWindow(windowLayout, aKind);
+      setOpenWindows(rest);
+      setWindowLayout(layout);
+      setPickedWindows((p) => p.filter((k) => k !== aKind));
+      if (aKind === 'fpviewer') setFpvMounted(false);
+      if (aKind === 'symviewer') setSymvMounted(false);
+      if (view !== aKind) return;
+      const next =
+        layout.tiles[0] ?? windowLayout.tiles.find((k) => k !== aKind) ?? rest[rest.length - 1];
+      if (next) setView(next);
+      else setView('home');
+    },
+    [flushSaves, openWindows, windowLayout, view],
+  );
+  const pickWindow = useCallback((aKind: WindowKind) => {
+    setPickedWindows((p) => (p.includes(aKind) ? p.filter((k) => k !== aKind) : [...p, aKind]));
+  }, []);
+  const arrangeWindows = useCallback(
+    (aMode: LayoutMode) => {
+      const active = view !== 'home' ? view : frontRef.current;
+      const layout = arrange(aMode, pickedWindows, active, openWindows);
+      setWindowLayout(layout);
+      setPickedWindows([]);
+      for (const k of layout.tiles) mountFor(k);
+      if (layout.mode !== 'single') {
+        if (view === 'home' || !layout.tiles.includes(view)) setView(layout.tiles[0]!);
+      } else if (view === 'home' && active) setView(active);
+    },
+    [view, pickedWindows, openWindows, mountFor],
+  );
+  /** Whether \a aKind is on screen: the frame in front, or one of the tiles beside it. */
+  const onScreen = (aKind: WindowKind): boolean => isOnScreen(windowLayout, view, aKind);
+  const tiled = windowLayout.mode !== 'single' && view !== 'home';
+  const dockOpen = openWindows.length > 0;
+  const rects = tiled ? tileRects(windowLayout) : [];
+  /**
+   * The wrapper a frame is kept in: hidden (frameStyle's reasons), the whole tab, or its tile.
+   * A press anywhere in a tile brings that frame to the front, as a click raises a window, so the
+   * keyboard (the activeView stamp) follows the frame being worked in.
+   */
+  const frameSlot = (aKind: WindowKind): HTMLAttributes<HTMLDivElement> => {
+    if (!onScreen(aKind)) return { style: frameStyle(false) };
+    if (!tiled) return { style: frameStyle(true) };
+    return {
+      className: `ze-tile${view === aKind ? ' front' : ''}`,
+      style: tileBox(rects[windowLayout.tiles.indexOf(aKind)]!),
+      onPointerDownCapture: () => {
+        if (view !== aKind) setView(aKind);
+      },
+    };
+  };
+  // The dock takes the bottom of the tab and tiling makes #root the tiles' frame of reference
+  // (nav/window_dock.css); the canvases resize to their new boxes on the resize event.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('ze-windock-open', dockOpen);
+    root.classList.toggle('ze-windock-split', tiled);
+    window.dispatchEvent(new Event('resize'));
+  }, [dockOpen, tiled]);
   /**
    * The program's KIWAY (`common/kiway.ts`), which frames call through
    * COMMON_CONTROL: an editor is a view here, and home is the project manager.
@@ -2152,9 +2269,27 @@ export function App(): JSX.Element {
       {manager}
       {view !== 'home' && <SaveIndicator />}
       {aiEnabled() && <AiDock />}
+      {dockOpen && (
+        <WindowDock
+          open={openWindows}
+          view={view}
+          layout={windowLayout}
+          picked={pickedWindows}
+          onShow={showWindow}
+          onClose={closeWindow}
+          onPick={pickWindow}
+          onArrange={arrangeWindows}
+        />
+      )}
+      {tiled && (
+        <TileDividers
+          layout={windowLayout}
+          onMove={(i, at) => setWindowLayout((l) => moveDivider(l, i, at))}
+        />
+      )}
       {schMounted && (
-        <div style={frameStyle(view === 'schematic')}>
-          <Frozen shown={view === 'schematic'}>
+        <div {...frameSlot('schematic')}>
+          <Frozen shown={onScreen('schematic')}>
             <Suspense fallback={frameLoading('Schematic Editor')}>
               <SchematicEditor
                 onExitToHome={goHome}
@@ -2203,7 +2338,7 @@ export function App(): JSX.Element {
                 onOutputFile={onOutputFile}
                 registerAutosaveFlush={registerSchFlush}
                 openNonce={openNonce}
-                shown={view === 'schematic'}
+                shown={onScreen('schematic')}
                 extraSheetFiles={sessionSheets}
                 projectName={projectName}
                 readOnlyNotice={frameNotice}
@@ -2215,8 +2350,8 @@ export function App(): JSX.Element {
         </div>
       )}
       {pcbMounted && (
-        <div style={frameStyle(view === 'pcb')}>
-          <Frozen shown={view === 'pcb'}>
+        <div {...frameSlot('pcb')}>
+          <Frozen shown={onScreen('pcb')}>
             <Suspense fallback={frameLoading(_('PCB Editor'))}>
               <PcbEditorMount
                 fileName={pcbBasename(boardFile.name)}
@@ -2230,7 +2365,7 @@ export function App(): JSX.Element {
                 registerAutosaveFlush={registerPcbFlush}
                 openNonce={openNonce}
                 importFileRequest={importFileRequest}
-                shown={view === 'pcb'}
+                shown={onScreen('pcb')}
                 onSaveBoard={(text: string) => {
                   const name = boardFile.name;
                   setProjectFiles((prev) =>
@@ -2252,8 +2387,8 @@ export function App(): JSX.Element {
         </div>
       )}
       {symMounted && (
-        <div style={frameStyle(view === 'symbols')}>
-          <Frozen shown={view === 'symbols'}>
+        <div {...frameSlot('symbols')}>
+          <Frozen shown={onScreen('symbols')}>
             <Suspense fallback={frameLoading(_('Symbol Editor'))}>
               <SymbolEditor
                 onExitToHome={goHome}
@@ -2277,8 +2412,8 @@ export function App(): JSX.Element {
         </div>
       )}
       {fpMounted && (
-        <div style={frameStyle(view === 'footprints')}>
-          <Frozen shown={view === 'footprints'}>
+        <div {...frameSlot('footprints')}>
+          <Frozen shown={onScreen('footprints')}>
             <Suspense fallback={frameLoading(_('Footprint Editor'))}>
               <FootprintEditor
                 onExitToHome={goHome}
@@ -2324,8 +2459,8 @@ export function App(): JSX.Element {
         </div>
       )}
       {calcMounted && (
-        <div style={frameStyle(view === 'calculator')}>
-          <Frozen shown={view === 'calculator'}>
+        <div {...frameSlot('calculator')}>
+          <Frozen shown={onScreen('calculator')}>
             <Suspense fallback={frameLoading(_('Calculator Tools'))}>
               <CalculatorTools onExitToHome={goHome} />
             </Suspense>
@@ -2333,8 +2468,8 @@ export function App(): JSX.Element {
         </div>
       )}
       {dsMounted && (
-        <div style={frameStyle(view === 'drawingsheet')}>
-          <Frozen shown={view === 'drawingsheet'}>
+        <div {...frameSlot('drawingsheet')}>
+          <Frozen shown={onScreen('drawingsheet')}>
             <Suspense fallback={frameLoading('Drawing Sheet Editor')}>
               <DrawingSheetEditor
                 onExitToHome={goHome}
@@ -2367,8 +2502,8 @@ export function App(): JSX.Element {
         </div>
       )}
       {imgMounted && (
-        <div style={frameStyle(view === 'image')}>
-          <Frozen shown={view === 'image'}>
+        <div {...frameSlot('image')}>
+          <Frozen shown={onScreen('image')}>
             <Suspense fallback={frameLoading(_('Image Converter'))}>
               <ImageConverter onExitToHome={goHome} kiway={kiway} />
             </Suspense>
@@ -2376,8 +2511,8 @@ export function App(): JSX.Element {
         </div>
       )}
       {fpvMounted && (
-        <div style={frameStyle(view === 'fpviewer')}>
-          <Frozen shown={view === 'fpviewer'}>
+        <div {...frameSlot('fpviewer')}>
+          <Frozen shown={onScreen('fpviewer')}>
             <Suspense fallback={frameLoading(_('Footprint Viewer'))}>
               <FootprintViewer
                 kiway={kiway}
@@ -2394,12 +2529,12 @@ export function App(): JSX.Element {
         </div>
       )}
       {symvMounted && (
-        <div style={frameStyle(view === 'symviewer')}>
-          <Frozen shown={view === 'symviewer'}>
+        <div {...frameSlot('symviewer')}>
+          <Frozen shown={onScreen('symviewer')}>
             <Suspense fallback={frameLoading(_('Symbol Library Browser'))}>
               <SymbolViewer
                 kiway={kiway}
-                active={view === 'symviewer'}
+                active={onScreen('symviewer')}
                 onExitToHome={goHome}
                 // `SYMBOL_VIEWER_FRAME::doCloseWindow` destroys the frame, so the next open is a
                 // fresh one (and KIWAY hears it close).
@@ -2413,8 +2548,8 @@ export function App(): JSX.Element {
         </div>
       )}
       {gbMounted && (
-        <div style={frameStyle(view === 'gerber')}>
-          <Frozen shown={view === 'gerber'}>
+        <div {...frameSlot('gerber')}>
+          <Frozen shown={onScreen('gerber')}>
             <Suspense fallback={frameLoading('Gerber Viewer')}>
               <GerberViewer
                 onExitToHome={goHome}
