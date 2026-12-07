@@ -1891,9 +1891,11 @@ export function App(): JSX.Element {
   const frameSlot = (aKind: WindowKind): HTMLAttributes<HTMLDivElement> => {
     if (!onScreen(aKind)) return { style: frameStyle(false) };
     if (!tiled) return { style: frameStyle(true) };
+    const i = windowLayout.tiles.indexOf(aKind);
     return {
-      className: `ze-tile${view === aKind ? ' front' : ''}`,
-      style: tileBox(rects[windowLayout.tiles.indexOf(aKind)]!),
+      // `first`: the top left tile, the one whose title bar keeps the ZiroEDA home link.
+      className: `ze-tile${view === aKind ? ' front' : ''}${i === 0 ? ' first' : ''}`,
+      style: tileBox(rects[i]!),
       onPointerDownCapture: () => {
         if (view !== aKind) setView(aKind);
       },

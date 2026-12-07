@@ -26,10 +26,14 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   display: flex;
   flex-direction: row;
   align-items: center;
-  background: var(--chrome-bg);
-  border: 1px solid var(--ctl-border);
+  /* Lighter than the frames around it, so the eye finds it: the chrome face lifted toward the
+     foreground, with a lit top edge. Derived from the shell tokens, not a colour of its own. */
+  background: color-mix(in srgb, var(--chrome-fg) 13%, var(--chrome-bg));
+  border: 1px solid color-mix(in srgb, var(--chrome-fg) 22%, transparent);
   border-radius: var(--ctl-radius);
-  box-shadow: var(--popup-shadow);
+  box-shadow:
+    var(--popup-shadow),
+    inset 0 1px 0 color-mix(in srgb, var(--chrome-fg) 12%, transparent);
   z-index: 12;
   touch-action: none;
 }
@@ -69,7 +73,7 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   width: 1px;
   height: 56%;
   margin: 0 4px;
-  background: var(--chrome-border);
+  background: color-mix(in srgb, var(--chrome-fg) 22%, transparent);
 }
 .ze-windock-item {
   position: relative;
@@ -108,11 +112,11 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
 .ze-windock-item:has(+ .ze-windock-item:hover) .ze-windock-btn > * {
   transform: scale(1.08);
 }
-.ze-windock-btn:hover > *,
+.ze-windock-item:hover .ze-windock-btn > *,
 .ze-windock-btn.open > * {
   transform: scale(1.25);
 }
-.ze-windock-btn:active > * {
+.ze-windock-item:hover .ze-windock-btn:active > * {
   transform: scale(1.12);
   transition-duration: 0.06s;
 }
@@ -122,7 +126,7 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   transform: translateY(-5px);
   filter: drop-shadow(0 3px 3px rgb(0 0 0 / 50%)); /* [ours] */
 }
-.ze-windock .ze-windock-item.picked .ze-windock-btn:hover > * {
+.ze-windock .ze-windock-item.picked:hover .ze-windock-btn > * {
   transform: translateY(-5px) scale(1.25);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -163,6 +167,15 @@ html.ze-windock-open :is(.ze-storage-banner, .ze-translated-page-bar) {
   border-radius: 50%;
   background: var(--ctl-face);
   color: var(--chrome-fg);
+  /* It rides out with the icon as the icon grows (the 28px icon at 1.25 from 50% 90%: 3.5px
+     out to the side, 6.3px up). */
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+.ze-windock-item:hover .ze-windock-close {
+  transform: translate(4px, -6px);
+}
+.ze-windock-item.picked:hover .ze-windock-close {
+  transform: translate(4px, -11px);
 }
 .ze-windock-item:hover .ze-windock-close,
 .ze-windock-close:focus-visible {
@@ -267,13 +280,27 @@ html.ze-windock-split #root .ze-titlebar,
 html.ze-windock-split #root .ze-statusbar {
   margin-right: 0;
 }
+/* One ZiroEDA mark in the tab, not one per frame: only the top left tile's title bar keeps the
+   home link (the dock has the way home for the rest). */
+.ze-tile:not(.first) .ze-home-link {
+  display: none;
+}
 /* A narrow tile's title stays on its one line, clipped, as a window manager's does. */
 .ze-tile .ze-titlebar-title {
   max-width: calc(100% - 16px);
   overflow: hidden;
   white-space: nowrap;
 }
-/* The frames not in front: their title dims, as an unfocused window's does. */
+/* The frame being worked in is outlined, as a desktop marks its focused window; the others'
+   titles dim, as an unfocused window's does. */
+.ze-tile.front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid color-mix(in srgb, var(--chrome-fg) 55%, transparent);
+  pointer-events: none;
+  z-index: 20;
+}
 .ze-tile:not(.front) .ze-titlebar-title,
 .ze-tile:not(.front) .ze-titlebar-title b {
   color: var(--chrome-fg-muted);
