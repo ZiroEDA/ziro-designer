@@ -9,12 +9,25 @@
  * the front; Ctrl+click picks it for arranging; its x closes it. The project manager has no x:
  * closing KiCad's manager closes KiCad. The layout button at the end puts the picked frames (or
  * the one in front and the last ones used) side by side, stacked, or in a grid.
+ *
+ * It floats: centred just above the frames' message panel and status bar until the user drags it
+ * (by its grip or any empty part of it) somewhere else, and stays where it was left. A
+ * double-click on the grip puts it back.
  */
 import { svgUrl } from '@ziroeda/bitmaps_png';
 import { useDismissOnOutside } from '@ziroeda/common/widgets/use_dismiss_on_outside.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
-import { type CSSProperties, type JSX, useCallback, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type JSX,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { TILES } from '../home/launcher_tiles.js';
 import { ZiroLogo } from '../ui/ZiroLogo.js';
 import {
@@ -100,6 +113,62 @@ function Glyph({ children }: { children: JSX.Element }): JSX.Element {
   );
 }
 
+/** Where the user left the dock: its top left corner, as fractions of the tab. */
+interface DockPos {
+  x: number;
+  y: number;
+}
+const POS_KEY = 'ziroeda.windock.pos';
+/** A press must travel this far (px) before it moves the dock, so a click is still a click. */
+const DRAG_SLOP = 3;
+/** A status bar ending within this many px of the bottom of the tab is at its foot. */
+const FOOT_SLOP = 4;
+/** A dock this near the top opens its menu downward. [ours] the menu's height and a margin. */
+const MENU_ROOM = 300;
+/** Half the menu's width and a margin: closer than this to a side, it is held in by that side. */
+const MENU_HALF = 130;
+
+function loadPos(): DockPos | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null') as DockPos | null;
+    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+  } catch {
+    return null; // a blocked store: the dock starts at home
+  }
+}
+
+function savePos(aPos: DockPos | null): void {
+  try {
+    if (aPos) localStorage.setItem(POS_KEY, JSON.stringify(aPos));
+    else localStorage.removeItem(POS_KEY);
+  } catch {
+    // a private window: the place is kept for this visit only
+  }
+}
+
+/**
+ * How high the dock must float to clear what is at the foot of the frames under it: the top of
+ * the highest message panel or status bar of a frame at the foot of the tab that spans the dock's
+ * width. A hidden frame (content-visibility) does not count.
+ */
+function measureLift(aDock: HTMLElement): number {
+  const d = aDock.getBoundingClientRect();
+  let top = window.innerHeight;
+  for (const bar of document.querySelectorAll<HTMLElement>('#root .ze-statusbar')) {
+    if (!bar.checkVisibility()) continue;
+    const r = bar.getBoundingClientRect();
+    // Only the frames at the foot of the tab: a frame tiled above another ends mid-screen.
+    if (window.innerHeight - r.bottom > FOOT_SLOP || r.right < d.left || r.left > d.right) continue;
+    top = Math.min(top, r.top);
+    const msg = bar.closest('.ze-app')?.querySelector<HTMLElement>('.ze-msgpanel');
+    if (msg?.checkVisibility()) {
+      const m = msg.getBoundingClientRect();
+      if (m.height > 0 && m.right >= d.left && m.left <= d.right) top = Math.min(top, m.top);
+    }
+  }
+  return Math.max(0, Math.round(window.innerHeight - top));
+}
+
 export interface WindowDockProps {
   /** The open frames, in the order they were opened. */
   open: readonly WindowKind[];
@@ -125,9 +194,106 @@ export function WindowDock({
   onArrange,
 }: WindowDockProps): JSX.Element {
   const [menu, setMenu] = useState(false);
+  const [menuDown, setMenuDown] = useState(false);
+  /** Where the menu sits along the dock: centred on its button, or held in by an edge of the tab. */
+  const [menuAlign, setMenuAlign] = useState<'' | ' left' | ' right'>('');
   const menuRef = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback(() => setMenu(false), []);
   useDismissOnOutside(menuRef, closeMenu, menu);
+
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<DockPos | null>(loadPos);
+  const [dragging, setDragging] = useState(false);
+  // A moved dock is clamped into the tab with its own size, which exists only once it is drawn,
+  // and again whenever the window changes size.
+  const [, setFit] = useState(0);
+  useLayoutEffect(() => setFit((n) => n + 1), []);
+  useEffect(() => {
+    const onResize = (): void => setFit((n) => n + 1);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  // At home it floats clear of the message panel and status bar of the frames under it, which
+  // change with every layout, frame and panel: measured, as the AI pane measures its status bar.
+  useEffect(() => {
+    if (pos) return;
+    let last = -1;
+    const fit = (): void => {
+      const dock = dockRef.current;
+      if (!dock) return;
+      const lift = measureLift(dock);
+      if (lift !== last) {
+        last = lift;
+        document.documentElement.style.setProperty('--windock-lift', `${lift}px`);
+      }
+    };
+    fit();
+    const id = setInterval(fit, 500);
+    window.addEventListener('resize', fit);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('resize', fit);
+    };
+  }, [pos]);
+
+  const clampTo = (aLeft: number, aTop: number): { left: number; top: number } => {
+    const el = dockRef.current;
+    const w = el?.offsetWidth ?? 0;
+    const h = el?.offsetHeight ?? 0;
+    return {
+      left: Math.max(0, Math.min(window.innerWidth - w, aLeft)),
+      top: Math.max(0, Math.min(window.innerHeight - h, aTop)),
+    };
+  };
+  const style: CSSProperties | undefined = pos
+    ? clampTo(pos.x * window.innerWidth, pos.y * window.innerHeight)
+    : undefined;
+
+  // The drag follows the pointer anywhere in the window, not only over the dock: a quick drag
+  // leaves the dock before it has moved. Nothing is captured, so a click or a double-click on
+  // the grip still lands on the grip.
+  const endDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => endDrag.current?.(), []);
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0 || (e.target as Element).closest('button, .ze-windock-menu')) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const g = {
+      x0: e.clientX,
+      y0: e.clientY,
+      dx: e.clientX - r.left,
+      dy: e.clientY - r.top,
+      moved: false,
+      last: null as DockPos | null,
+    };
+    const move = (ev: globalThis.PointerEvent): void => {
+      if (!g.moved) {
+        if (Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) < DRAG_SLOP) return;
+        g.moved = true;
+        setDragging(true);
+        setMenu(false);
+      }
+      const { left, top } = clampTo(ev.clientX - g.dx, ev.clientY - g.dy);
+      g.last = { x: left / window.innerWidth, y: top / window.innerHeight };
+      setPos(g.last);
+    };
+    const up = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      endDrag.current = null;
+      if (g.moved && g.last) savePos(g.last);
+      setDragging(false);
+    };
+    endDrag.current?.();
+    endDrag.current = up;
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+  const putBack = (): void => {
+    setPos(null);
+    savePos(null);
+  };
 
   const onScreen = (k: WindowKind): boolean =>
     view !== 'home' && (layout.mode === 'single' ? view === k : layout.tiles.includes(k));
@@ -155,7 +321,7 @@ export function WindowDock({
           }}
         >
           {isHome ? (
-            <ZiroLogo size={30} />
+            <ZiroLogo size={28} />
           ) : (
             <img src={svgUrl('toolbar', ICON[k])} alt="" draggable={false} />
           )}
@@ -180,7 +346,28 @@ export function WindowDock({
 
   const arrangeable = open.length >= 2;
   return (
-    <div className="ze-app ze-windock" role="toolbar" aria-label={_('Open windows')}>
+    <div
+      ref={dockRef}
+      className={`ze-app ze-windock${pos ? ' moved' : ''}${dragging ? ' dragging' : ''}`}
+      style={style}
+      role="toolbar"
+      aria-label={_('Open windows')}
+      onPointerDown={onPointerDown}
+    >
+      <div
+        className="ze-windock-grip"
+        data-tip={`${_('Drag to move the dock')}\n${_('Double-click to put it back')}`}
+        onDoubleClick={putBack}
+      >
+        <svg viewBox="0 0 6 18" aria-hidden="true">
+          <circle cx="1.5" cy="3" r="1.2" />
+          <circle cx="4.5" cy="3" r="1.2" />
+          <circle cx="1.5" cy="9" r="1.2" />
+          <circle cx="4.5" cy="9" r="1.2" />
+          <circle cx="1.5" cy="15" r="1.2" />
+          <circle cx="4.5" cy="15" r="1.2" />
+        </svg>
+      </div>
       <div className="ze-windock-shelf">
         {button('home')}
         <span className="ze-windock-sep" />
@@ -194,12 +381,20 @@ export function WindowDock({
             aria-label={_('Arrange windows')}
             aria-haspopup="menu"
             aria-expanded={menu}
-            onClick={() => setMenu((m) => !m)}
+            onClick={(e) => {
+              const b = e.currentTarget.getBoundingClientRect();
+              const mid = b.left + b.width / 2;
+              setMenuDown((dockRef.current?.getBoundingClientRect().top ?? Infinity) < MENU_ROOM);
+              setMenuAlign(
+                mid + MENU_HALF > window.innerWidth ? ' right' : mid < MENU_HALF ? ' left' : '',
+              );
+              setMenu((m) => !m);
+            }}
           >
             <Glyph>{LAYOUTS.find((l) => l.mode === layout.mode)!.glyph}</Glyph>
           </button>
           {menu && (
-            <div className="ze-windock-menu" role="menu">
+            <div className={`ze-windock-menu${menuDown ? ' down' : ''}${menuAlign}`} role="menu">
               {LAYOUTS.map((l) => {
                 const disabled = l.mode !== 'single' && !arrangeable;
                 return (
