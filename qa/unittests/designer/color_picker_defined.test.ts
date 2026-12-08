@@ -170,10 +170,11 @@ describe('the dialog draws that grid', () => {
   });
 
   it('takes the colour on a click and accepts on a double click', () => {
-    // buttColorClick sets the colour; colorDClick posts wxID_OK
+    // buttColorClick sets the colour, alpha included, with
+    // SetEditVals( ALL_CHANGED, false ); colorDClick posts wxID_OK
     // (dialog_color_picker.cpp:603-622). One without the other is half the
     // control.
-    expect(DIALOG).toContain('onClick={() => applyRgb(ref.color)}');
+    expect(DIALOG).toContain('onClick={() => applyRgb(ref.color, false)}');
     expect(DIALOG).toContain('onDoubleClick={() => onDone(ref.color)}');
   });
 

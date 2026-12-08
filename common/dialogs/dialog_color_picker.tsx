@@ -25,7 +25,14 @@
 import { Button, TextCtrl } from '@ziroeda/wx/controls.js';
 import type { CSSProperties, JSX } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Color4d, fromHSV, setFromHexString, toHSV, toHexString } from '../gal/color4d.js';
+import {
+  type Color4d,
+  fromHSV,
+  isUnspecified,
+  setFromHexString,
+  toHSV,
+  toHexString,
+} from '../gal/color4d.js';
 import { definedColorGrid } from './dialog_color_picker_colors.js';
 import { Slider } from '../widgets/slider.js';
 import { DialogShim } from '../dialog_shim.js';
@@ -59,6 +66,21 @@ const slopeAxis = (height: number): number => height / 5.28;
 /** `COLOR4D::ToColour()` as a CSS colour. */
 const css = (c: Color4d): string =>
   `rgba(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${c.a})`;
+
+/**
+ * `SetEditVals( aChanged, aCheckTransparency )`'s first step
+ * (dialog_color_picker.cpp:527-533): "If they've changed the color, they
+ * probably don't want it to remain 100% transparent, and it looks like a bug
+ * when changing the color has no effect." Every edit of the colour itself - a
+ * palette cursor, a red/green/blue/hue/saturation spin, the Value slider -
+ * passes true. A defined colour, Reset to Default, the hex entry and the
+ * Opacity slider pass false: each of those states its alpha.
+ *
+ * Without it a swatch that held no colour (UNSPECIFIED, alpha 0) took every
+ * colour picked on the palettes at opacity 0, and OK applied nothing.
+ */
+export const alphaAfterEdit = (a: number, checkTransparency: boolean): number =>
+  checkTransparency && a === 0.0 ? 1.0 : a;
 
 /**
  * `createRGBBitmap` (dialog_color_picker.cpp:248-336): three parallelograms
@@ -228,8 +250,8 @@ export interface DialogColorPickerProps {
   /** `m_defaultColor`, the colour Reset to Default restores. */
   defaultColor?: Color4d;
   /**
-   * `aAllowOpacityControl`: with it false `m_SizerTransparency` is hidden and
-   * the alpha stays at the incoming value (dialog_color_picker.cpp:70-77).
+   * `aAllowOpacityControl`: with it false `m_SizerTransparency` is hidden, and
+   * a colour that is not UNSPECIFIED opens opaque (dialog_color_picker.cpp:70-78).
    */
   allowOpacity?: boolean;
   onDone: (color: Color4d | null) => void;
@@ -241,14 +263,30 @@ export function DialogColorPicker({
   allowOpacity = true,
   onDone,
 }: DialogColorPickerProps): JSX.Element {
-  const [color, setColor] = useState<Color4d>(value);
+  /**
+   * `m_previousColor4D`, which `m_newColor4D` starts as. With no opacity
+   * control a colour that is not UNSPECIFIED is made opaque in both
+   * (dialog_color_picker.cpp:70-78); UNSPECIFIED keeps its zero alpha, so OK
+   * without an edit still hands back "no colour".
+   */
+  const previous = useMemo<Color4d>(
+    () => (!allowOpacity && !isUnspecified(value) ? { ...value, a: 1.0 } : value),
+    [value, allowOpacity],
+  );
+  const [color, setColor] = useState<Color4d>(previous);
   // Hue and saturation are held separately, as m_hue/m_sat/m_val are upstream:
   // a colour at value 0 is black whatever its hue, so recomputing them from the
   // rgb on every draw would swing the wheel cursor to the centre and lose the
   // hue the user had picked.
-  const initialHsv = useMemo(() => toHSV(value, true), [value]);
+  const initialHsv = useMemo(() => {
+    const h = toHSV(previous, true);
+    // "UNSPECIFIED is ( 0, 0, 0, 0 ) but that is unfriendly for editing because
+    // you have to notice first that the value slider is all the way down before
+    // you get any color" (dialog_color_picker.cpp:81-84).
+    return isUnspecified(value) ? { ...h, val: 1.0 } : h;
+  }, [previous, value]);
   const [hsv, setHsv] = useState(initialHsv);
-  const [hexText, setHexText] = useState(() => toHexString(value));
+  const [hexText, setHexText] = useState(() => toHexString(previous));
 
   /**
    * `m_notebook`: "Color Picker" then "Defined Colors". Which one is showing
@@ -295,15 +333,24 @@ export function DialogColorPicker({
     if (h) overlayHSV(h, PALETTE_SIZE, hsv.hue, hsv.sat);
   }, [color, hsv.hue, hsv.sat]);
 
-  /** Every edit path ends here: keep rgb, hsv and the hex field in step. */
-  const applyRgb = useCallback((c: Color4d) => {
-    setColor(c);
-    setHsv(toHSV(c, true));
-    setHexText(toHexString(c));
+  /**
+   * Every edit path ends here: keep rgb, hsv and the hex field in step.
+   * `checkTransparency` is SetEditVals' second argument; see alphaAfterEdit.
+   */
+  const applyRgb = useCallback((c: Color4d, checkTransparency: boolean) => {
+    const next = { ...c, a: alphaAfterEdit(c.a, checkTransparency) };
+    setColor(next);
+    setHsv(toHSV(next, true));
+    setHexText(toHexString(next));
   }, []);
 
+  /**
+   * The hue/saturation/value edits. Each of them - the wheel cursor, the Hue
+   * and Saturation spins, the Value slider - calls `SetEditVals( ..., true )`
+   * upstream (dialog_color_picker.cpp:795, :849, :861, :873).
+   */
   const applyHsv = useCallback((h: number, s: number, v: number, alpha: number) => {
-    const c = fromHSV(h, s, v, alpha);
+    const c = fromHSV(h, s, v, alphaAfterEdit(alpha, true));
     setHsv({ hue: h, sat: s, val: v });
     setColor(c);
     setHexText(toHexString(c));
@@ -343,12 +390,16 @@ export function DialogColorPicker({
       const x = Math.round(e.clientX - r.left);
       const y = Math.round(e.clientY - r.top);
       const d = ctx.getImageData(x, y, 1, 1).data;
-      applyRgb({
-        r: (d[0] ?? 0) / 255,
-        g: (d[1] ?? 0) / 255,
-        b: (d[2] ?? 0) / 255,
-        a: color.a,
-      });
+      // onRGBMouseDrag ends in `SetEditVals( ALL_CHANGED, true )` (:717).
+      applyRgb(
+        {
+          r: (d[0] ?? 0) / 255,
+          g: (d[1] ?? 0) / 255,
+          b: (d[2] ?? 0) / 255,
+          a: color.a,
+        },
+        true,
+      );
     },
     [applyRgb, color.a],
   );
@@ -452,14 +503,15 @@ export function DialogColorPicker({
                 />
               </div>
               <div className="ze-cp-spins">
+                {/* OnChangeEditRed/Green/Blue: SetEditVals( *_CHANGED, true ). */}
                 {spin(_('Red:'), color.r * 255, 255, (n) =>
-                  applyRgb({ ...color, r: Math.min(255, Math.max(0, n)) / 255 }),
+                  applyRgb({ ...color, r: Math.min(255, Math.max(0, n)) / 255 }, true),
                 )}
                 {spin(_('Green:'), color.g * 255, 255, (n) =>
-                  applyRgb({ ...color, g: Math.min(255, Math.max(0, n)) / 255 }),
+                  applyRgb({ ...color, g: Math.min(255, Math.max(0, n)) / 255 }, true),
                 )}
                 {spin(_('Blue:'), color.b * 255, 255, (n) =>
-                  applyRgb({ ...color, b: Math.min(255, Math.max(0, n)) / 255 }),
+                  applyRgb({ ...color, b: Math.min(255, Math.max(0, n)) / 255 }, true),
                 )}
               </div>
             </fieldset>
@@ -542,9 +594,10 @@ export function DialogColorPicker({
                   style={{ '--swatch-color': css(ref.color) } as CSSProperties}
                   aria-label={ref.label}
                   // buttColorClick: takes the swatch's r, g, b AND its a,
-                  // then recomputes hue/sat/val from it
+                  // then recomputes hue/sat/val from it, with
+                  // SetEditVals( ALL_CHANGED, false )
                   // (dialog_color_picker.cpp:603-618).
-                  onClick={() => applyRgb(ref.color)}
+                  onClick={() => applyRgb(ref.color, false)}
                   // colorDClick posts wxID_OK (dialog_color_picker.cpp:621).
                   onDoubleClick={() => onDone(ref.color)}
                 />
@@ -585,7 +638,7 @@ export function DialogColorPicker({
           which reads as "no preview" rather than as "no colour". */}
         <span
           className="ze-cp-preview ze-swatch unspecified"
-          style={{ '--swatch-color': css(value) } as CSSProperties}
+          style={{ '--swatch-color': css(previous) } as CSSProperties}
         />
         <span
           className="ze-cp-preview ze-swatch unspecified"
@@ -610,8 +663,10 @@ export function DialogColorPicker({
           <button
             type="button"
             className="ze-btn ze-cp-reset"
+            // OnResetButton: SetEditVals( ALL_CHANGED, false ), so "Clear
+            // Color" really does clear it.
             onClick={() => {
-              applyRgb(defaultColor);
+              applyRgb(defaultColor, false);
             }}
           >
             {/* "Theme colors have a default value, and the Reset to Default

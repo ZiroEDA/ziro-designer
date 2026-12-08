@@ -36,6 +36,7 @@ import {
   type Color4d,
   COLOR4D_UNSPECIFIED,
   darkened,
+  isUnspecified,
   toCssColor,
 } from '../gal/color4d.js';
 import { DialogColorPicker } from '../dialogs/dialog_color_picker.js';
@@ -95,12 +96,8 @@ export interface ColorSwatchProps {
   openOnMount?: boolean;
 }
 
-/** Whether a colour is `COLOR4D::UNSPECIFIED`, which is compared by value. */
-export const isUnspecified = (c: Color4d): boolean =>
-  c.a === COLOR4D_UNSPECIFIED.a &&
-  c.r === COLOR4D_UNSPECIFIED.r &&
-  c.g === COLOR4D_UNSPECIFIED.g &&
-  c.b === COLOR4D_UNSPECIFIED.b;
+/** Whether a colour is `COLOR4D::UNSPECIFIED`: the one in `color4d.ts`, re-exported. */
+export { isUnspecified };
 
 export function ColorSwatch({
   color,

@@ -28,6 +28,13 @@ export const COLOR4D_WHITE: Color4d = { r: 1, g: 1, b: 1, a: 1 };
  */
 export const COLOR4D_UNSPECIFIED: Color4d = { r: 0, g: 0, b: 0, a: 0 };
 
+/** `aColor == COLOR4D::UNSPECIFIED`: `COLOR4D::operator==` compares all four channels. */
+export const isUnspecified = (c: Color4d): boolean =>
+  c.a === COLOR4D_UNSPECIFIED.a &&
+  c.r === COLOR4D_UNSPECIFIED.r &&
+  c.g === COLOR4D_UNSPECIFIED.g &&
+  c.b === COLOR4D_UNSPECIFIED.b;
+
 /**
  * The legacy `EDA_COLOR_T` palette, `colorRefs()` in KiCad's
  * `common/gal/color4d.cpp`. `COLOR4D( EDA_COLOR_T )` looks a colour up here and
