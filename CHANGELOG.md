@@ -142,6 +142,10 @@ the engineering detail (3,700+ commits since 29 June 2026).
   with the in-app privacy setting, and they never include which project.
 
 ### Fixed
+- **A colour picked for something with no colour now sticks.** On a shape with a solid fill
+  and no fill colour, a colour picked on the RGB or HSV palette stayed fully transparent, so
+  OK changed nothing (a defined colour worked). As in KiCad, changing the colour now makes it
+  opaque, and the picker opens at full brightness instead of black.
 - **A toolbar too narrow for its tools keeps every tool that fits.** Below about 1150 px
   wide, the schematic editor's top toolbar showed only 6 of its 33 tools and put the rest
   behind its overflow arrow; now only the tools that do not fit go there.
