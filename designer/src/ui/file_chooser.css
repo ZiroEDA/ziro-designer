@@ -42,8 +42,8 @@
   border: 1px solid var(--chrome-border);
   /* Top corners only: the bottom two are square in the capture. */
   border-radius: var(--chooser-radius) var(--chooser-radius) 0 0;
-  width: min(1203px, 92vw);
-  height: min(762px, 88vh);
+  width: min(1203px, 92vw / var(--ui-zoom, 1));
+  height: min(762px, 88vh / var(--ui-zoom, 1));
   overflow: hidden;
   font-family: var(--ui-font-family);
   font-size: var(--ui-font-size);

@@ -991,8 +991,13 @@ const CHROME_PROPS = [
  * belongs to the launcher. calculator.css's own header draws the same line.
  */
 const CSS_PROP = new RegExp(`(?<![-\\w])(${CHROME_PROPS.join('|')})\\s*:\\s*([^;{}]*)`, 'g');
+/**
+ * A quoted value is read whole: a comma inside the string is not the end of the property.
+ * `maxHeight: 'calc(100vh / var(--ui-zoom, 1) - 8px)'` read as far as the comma lost its 8px,
+ * and the total fell by one with the literal still there.
+ */
 const JSX_PROP = new RegExp(
-  `(?<![\\w$])(${CHROME_PROPS.map((p) => p.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())).join('|')})\\s*:\\s*([^,;}\\n]*)`,
+  `(?<![\\w$])(${CHROME_PROPS.map((p) => p.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())).join('|')})\\s*:\\s*('[^'\\n]*'|"[^"\\n]*"|[^,;}\\n]*)`,
   'g',
 );
 

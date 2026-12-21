@@ -2265,7 +2265,7 @@ export function App(): JSX.Element {
 
   if (restoring) {
     return (
-      <div className="ze-app" style={{ height: '100vh' }}>
+      <div className="ze-app" style={{ height: 'calc(100vh / var(--ui-zoom, 1))' }}>
         <ProgressDialog title={_('Restore Project')} label={_('Restoring your project...')} />
       </div>
     );

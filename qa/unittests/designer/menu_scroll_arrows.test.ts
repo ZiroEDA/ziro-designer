@@ -106,6 +106,9 @@ describe('the flyout is capped by the screen, never by itself', () => {
     );
     const at = shell.indexOf('.ze-submenu {');
     expect(at).toBeGreaterThanOrEqual(0);
-    expect(shell.slice(at, shell.indexOf('}', at))).toMatch(/max-height:\s*calc\(100vh - 8px\)/);
+    // The window's height, whatever the interface's zoom (designer/src/ui/ui_zoom.ts).
+    expect(shell.slice(at, shell.indexOf('}', at))).toMatch(
+      /max-height:\s*calc\(100vh \/ var\(--ui-zoom, 1\) - 8px\)/,
+    );
   });
 });

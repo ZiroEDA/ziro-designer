@@ -171,8 +171,11 @@ describe('the measured borders', () => {
     // [px] a 200-character message measured 1446 px of client, on ONE line.
     expect(rule('.ze-modal.ze-kidialog')).toMatch(/width:\s*max-content;/);
     // ...capped, which is ours: a dialog wider than the window is reachable on
-    // a desktop and is not in a browser.
-    expect(rule('.ze-modal.ze-kidialog')).toMatch(/max-width:\s*92vw;/);
+    // a desktop and is not in a browser. The window's 92 %, whatever the
+    // interface's zoom (designer/src/ui/ui_zoom.ts).
+    expect(rule('.ze-modal.ze-kidialog')).toMatch(
+      /max-width:\s*calc\(92vw \/ var\(--ui-zoom, 1\)\);/,
+    );
   });
 });
 

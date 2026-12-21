@@ -13,7 +13,7 @@
   --statusbar-height: 33px;
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
   background: var(--chrome-bg);
   color: var(--chrome-fg);
   font-family: var(--ui-font-family);

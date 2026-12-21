@@ -108,7 +108,10 @@ export function DesignInspector({
       {/* Fit() again: every row, no inner scroller. 60vh capped ours at 27 of
             the 31 rows and scrolled the rest, where pl_editor shows all of them
             and grows the dialog to suit. */}
-      <div style={{ maxHeight: '80vh', overflow: 'auto' }} data-testid="ds-inspector">
+      <div
+        style={{ maxHeight: 'calc(80vh / var(--ui-zoom, 1))', overflow: 'auto' }}
+        data-testid="ds-inspector"
+      >
         <table className="ze-grid">
           <thead>
             {/* Sticky is the only thing this header adds to .ze-grid th: the

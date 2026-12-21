@@ -131,6 +131,15 @@ describe('isSmallTouchDevice', () => {
     expect(isSmallTouchDevice()).toBe(false);
   });
 
+  it('never gates a laptop because its browser is zoomed out', () => {
+    // Chrome 153, a 1280x720 screen with the profile's zoom at 80 %, measured:
+    // screen 1280x720 (Chrome does not divide it by zoom), outerWidth 1280,
+    // innerWidth 1600. Production turned exactly this away as a phone: 720 x
+    // 0.8 = 576, under the 600 floor. ui_zoom.ts's 80 % reads the same way.
+    asDevice({ width: 1600, pointer: 'fine', anyFine: true, screen: [1280, 720], zoom: 0.8 });
+    expect(isSmallTouchDevice()).toBe(false);
+  });
+
   it('gates a phone in "desktop site" mode, whose page is wider than its window', () => {
     asDevice({
       width: 980,

@@ -75,8 +75,9 @@ describe('the dialog is sized by its content', () => {
   it('still bounds itself to the viewport, as Fit() is bounded by the screen', () => {
     // Not unbounded: a dialog taller than the display is not what wx produces
     // either. The cap is a screen limit, not a row limit.
-    expect(INSPECTOR).toMatch(/maxHeight: '\d+vh'/);
-    expect(modalRule()).toMatch(/max-width:\s*92vw;/);
+    // A share of the WINDOW, whatever the interface's zoom (designer/src/ui/ui_zoom.ts).
+    expect(INSPECTOR).toMatch(/maxHeight: 'calc\(\d+vh \/ var\(--ui-zoom, 1\)\)'/);
+    expect(modalRule()).toMatch(/max-width:\s*calc\(92vw \/ var\(--ui-zoom, 1\)\);/);
   });
 });
 

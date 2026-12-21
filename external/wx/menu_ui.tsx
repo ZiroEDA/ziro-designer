@@ -427,7 +427,9 @@ export function ContextMenu({
         // simply run off the bottom, with everything past the edge unreachable
         // — and the selection menu over a symbol is 28 entries, which is taller
         // than a 1200px screen. wx scrolls a menu that does not fit; so do we.
-        ...(tooTall ? { maxHeight: 'calc(100vh - 8px)', overflowY: 'auto' as const } : {}),
+        ...(tooTall
+          ? { maxHeight: 'calc(100vh / var(--ui-zoom, 1) - 8px)', overflowY: 'auto' as const }
+          : {}),
       }}
       onContextMenu={(e) => e.preventDefault()}
     >

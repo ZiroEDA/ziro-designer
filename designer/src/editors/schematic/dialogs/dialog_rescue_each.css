@@ -17,7 +17,7 @@
      `bSizerPreviews` which sits at `wxRIGHT|wxLEFT, 10` (`:100`), and each
      preview panel adds `wxALL, 5` (`:71`, `:92`). 350*2 + 10*2 + 5*4 = 740. */
   min-width: 740px;
-  max-height: 90vh;
+  max-height: calc(90vh / var(--ui-zoom, 1));
 }
 
 .ze-rescue-body {

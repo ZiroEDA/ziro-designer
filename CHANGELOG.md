@@ -12,6 +12,13 @@ the engineering detail (3,700+ commits since 29 June 2026).
 ## [Unreleased]
 
 ### Added
+- **On a small screen ZiroEDA opens already zoomed out to fit.** On a laptop such as
+  1366 x 768, or a 1920 x 1080 one with Windows set to 150 %, the interface used to open too
+  big for the screen: the home screen showed two of its eight launchers, the PCB editor's
+  layer list one layer, and Preferences put its OK button below the bottom of the window,
+  so you had to press Ctrl - yourself. It now opens at the zoom you would have picked (90 %
+  or 80 %, 67 % on the smallest screens), based on the size of the screen. Large screens are
+  unchanged, and Ctrl + and Ctrl - still work on top of it.
 - **Editors side by side, and a dock of your open windows.** In KiCad every editor is its own
   window; in one browser tab the schematic, the board and the rest now share the screen the
   same way. A dock at the bottom lists the open windows (the project manager first); click
@@ -142,6 +149,10 @@ the engineering detail (3,700+ commits since 29 June 2026).
   with the in-app privacy setting, and they never include which project.
 
 ### Fixed
+- **Zooming the browser out no longer locks a laptop out of ZiroEDA.** With Chrome zoomed out
+  to 80 % on a 1280 x 720 screen (a 1920 x 1080 laptop at 150 %), ZiroEDA mistook the
+  laptop for a phone and replaced the whole app with "ZiroEDA needs a bigger screen", with
+  no way past it. Zooming out now leaves it running.
 - **A colour picked for something with no colour now sticks.** On a shape with a solid fill
   and no fill colour, a colour picked on the RGB or HSV palette stayed fully transparent, so
   OK changed nothing (a defined colour worked). As in KiCad, changing the colour now makes it

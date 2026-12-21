@@ -25,7 +25,7 @@ export function TextViewerDialog({
         style={{
           margin: 0,
           padding: 12,
-          maxHeight: '60vh',
+          maxHeight: 'calc(60vh / var(--ui-zoom, 1))',
           overflow: 'auto',
           fontSize: 12,
           lineHeight: 1.45,

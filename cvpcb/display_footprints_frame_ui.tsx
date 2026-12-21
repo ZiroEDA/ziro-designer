@@ -393,8 +393,8 @@ export function DisplayFootprintsFrame({
         height: EDA_FRAME_DEFAULT_SIZE.height,
         minWidth: EDA_FRAME_MIN_SIZE.width,
         minHeight: EDA_FRAME_MIN_SIZE.height,
-        maxWidth: '96vw',
-        maxHeight: '92vh',
+        maxWidth: 'calc(96vw / var(--ui-zoom, 1))',
+        maxHeight: 'calc(92vh / var(--ui-zoom, 1))',
       }}
       onMouseDown={(e) => e.stopPropagation()}
     >

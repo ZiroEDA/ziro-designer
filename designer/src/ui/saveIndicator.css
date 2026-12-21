@@ -10,7 +10,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: min(420px, calc(100vw - 32px));
+  max-width: min(420px, calc(100vw / var(--ui-zoom, 1) - 32px));
   padding: 8px 12px;
   font:
     12.5px / 1.4 system-ui,

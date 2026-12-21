@@ -442,7 +442,7 @@ html.ze-ai-open #root .ze-statusbar {
   flex-direction: column;
   min-width: 240px;
   max-width: 320px;
-  max-height: 60vh;
+  max-height: calc(60vh / var(--ui-zoom, 1));
   overflow-y: auto;
 }
 .ze-ai-menu-item {

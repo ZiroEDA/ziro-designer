@@ -61,13 +61,22 @@ const matches = (q: string): boolean => {
 const PHONE_SCREEN_SIDE = 600;
 
 /**
- * The browser's page zoom, which divides the screen's CSS size as well: the
- * window's size in device-independent px over the page's in CSS px. A phone's
- * window is its page, or narrower in "desktop site" mode, so it reads 1 or less.
+ * The browser's page zoom, as far as it may correct the screen: the window's
+ * size in device-independent px over the page's in CSS px, never below 1.
+ *
+ * Firefox divides `screen` by its zoom, so a zoomed-in page needs it multiplied
+ * back. Chrome does not: it reports `screen` in device-independent px at every
+ * zoom (Chrome 153, measured: 1280 x 720 at 80 %, 100 % and 120 %). Multiplying
+ * that by a zoom below 1 shrank laptops into phones - a 1280 x 720 screen at
+ * Ctrl - 80 % read as 576 high, and the app was replaced by the gate. Below 1
+ * the ratio corrects nothing, so it counts as 1. The interface's own zoom
+ * (designer/src/ui/ui_zoom.ts) grows innerWidth the same way and is held off by
+ * the same floor. A phone's window is its page, or narrower in "desktop site"
+ * mode, so for a phone it reads 1.
  */
 const pageZoom = (): number => {
   const { outerWidth, innerWidth } = window;
-  return outerWidth > 0 && innerWidth > 0 ? outerWidth / innerWidth : 1;
+  return outerWidth > 0 && innerWidth > 0 ? Math.max(1, outerWidth / innerWidth) : 1;
 };
 
 const smallScreen = (): boolean => {

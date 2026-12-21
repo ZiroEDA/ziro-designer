@@ -8,6 +8,6 @@
   bottom: calc(var(--wx-border) * 8);
   transform: translateX(-50%);
   z-index: 9000;
-  max-width: calc(100vw - var(--wx-border) * 8);
+  max-width: calc(100vw / var(--ui-zoom, 1) - var(--wx-border) * 8);
   border: var(--aui-pane-border-size) solid var(--chrome-border);
 }

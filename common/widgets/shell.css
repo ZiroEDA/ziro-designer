@@ -441,6 +441,13 @@
      the widget class itself, so that is what this token keys on. */
   --statusbar-height: 23px;
 
+  /* Not KiCad's: the CSS zoom a small screen opens at (designer/src/ui/ui_zoom.ts
+     sets it on <html>, with the zoom itself). A viewport unit is the one length a
+     root zoom scales without being asked - `100vh` under `zoom: 0.8` is 80 % of
+     the window - so every vh and vw in the tree is divided by this, written out
+     as `var(--ui-zoom, 1)` so a page that never loads this file still reads 1. */
+  --ui-zoom: 1;
+
   /* ---------------------------------------------------------------------
      GTK control theme.
 
@@ -1744,7 +1751,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
      ellipsize rather than wrap, and an address cut in half is the one thing a
      roster must not do. */
   width: 29em;
-  max-width: 90vw;
+  max-width: calc(90vw / var(--ui-zoom, 1));
   display: flex;
   flex-direction: column;
   gap: 0.75em;
@@ -2789,7 +2796,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
      hotkey (TOOL_ACTION::GetButtonTooltip). */
   white-space: pre;
   tab-size: 4;
-  max-width: 60vw;
+  max-width: calc(60vw / var(--ui-zoom, 1));
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
@@ -2942,8 +2949,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   /* [data] the same call. It said 439, which was 400 plus the project-name row
      measured once and frozen. */
   min-height: 400px;
-  max-width: 94vw;
-  max-height: 90vh;
+  max-width: calc(94vw / var(--ui-zoom, 1));
+  max-height: calc(90vh / var(--ui-zoom, 1));
 }
 /* No padding of its own: bmainSizer->Add( m_mainContent, 1, wxEXPAND, 5 ) has
    no wxALL, so wx ignores that border. The 5px belongs to m_mainContent's
@@ -3165,8 +3172,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   /* [data] the same call. */
   min-height: 400px;
   resize: both;
-  max-width: 96vw;
-  max-height: 92vh;
+  max-width: calc(96vw / var(--ui-zoom, 1));
+  max-height: calc(92vh / var(--ui-zoom, 1));
 }
 .ze-hotkeys-body {
   flex-direction: column;
@@ -4804,7 +4811,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
      here as a constant. It used to be measured in JS from the flyout's own
      height, which already carried the previous clamp — a feedback loop that
      shrank a one-row menu to 34px and put a scroll arrow over its only row. */
-  max-height: calc(100vh - 8px);
+  max-height: calc(100vh / var(--ui-zoom, 1) - 8px);
 }
 .ze-submenu-scroll {
   display: grid;
@@ -5289,7 +5296,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 /* DisplayErrorMessage's box: a short message with optional developer detail. */
 .ze-message-dialog {
   height: auto;
-  max-height: 80vh;
+  max-height: calc(80vh / var(--ui-zoom, 1));
 }
 .ze-message-body {
   padding: 12px 14px;
@@ -5304,7 +5311,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   border-radius: 3px;
   font-size: 12px;
   white-space: pre-wrap;
-  max-height: 40vh;
+  max-height: calc(40vh / var(--ui-zoom, 1));
   overflow: auto;
 }
 
@@ -5619,8 +5626,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
      `_base.cpp` line. */
   width: max-content;
   height: max-content;
-  max-width: 92vw;
-  max-height: 88vh;
+  max-width: calc(92vw / var(--ui-zoom, 1));
+  max-height: calc(88vh / var(--ui-zoom, 1));
   background: var(--chrome-bg);
   border: 1px solid var(--chrome-border);
   /* The window decoration, not a control: top two corners only. */
@@ -7499,7 +7506,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
    so the dialog is as wide as its content. */
 .ze-modal.ze-props-dialog {
   height: auto;
-  max-height: 90vh;
+  max-height: calc(90vh / var(--ui-zoom, 1));
 }
 
 .ze-template-dialog .ze-tpl-list {
@@ -8289,7 +8296,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
    its height. */
 .ze-auth-panel {
   /* The whole right half. The left half is the blurred editor. */
-  width: 50vw;
+  width: calc(50vw / var(--ui-zoom, 1));
   max-width: none;
   height: 100%;
   border: none;
@@ -8304,7 +8311,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   align-items: center;
   justify-content: safe center;
   overflow-y: auto;
-  padding: 40px 24px clamp(48px, 10vh, 140px);
+  padding: 40px 24px clamp(48px, 10vh / var(--ui-zoom, 1), 140px);
   /* A touch more air between the stacked blocks than the compact modal card:
      this is a full half-screen, not a 340px dialog. */
   gap: 20px;
@@ -10232,7 +10239,7 @@ textarea.ze-ds-textedit {
    Available list, > / < between it and the Enabled list, then Move up/down. */
 /* No width: a checklist of column names, sized by the longest of them. */
 .ze-modal.ze-select-columns {
-  max-width: 92vw;
+  max-width: calc(92vw / var(--ui-zoom, 1));
 }
 .ze-modal-body.ze-reorderable {
   display: flex;
@@ -10722,11 +10729,11 @@ textarea.ze-ds-textedit {
   width: 540px; /* [data] bMainSizer->SetMinSize( wxSize( 540, 240 ) ) */
   min-height: 240px; /* [data] the same line */
   height: auto;
-  max-width: 92vw;
+  max-width: calc(92vw / var(--ui-zoom, 1));
 }
 .ze-htmlmsg-body {
   padding: 10px; /* [data] Add( m_htmlWindow, 1, wxALL|wxEXPAND, 10 ) */
-  max-height: 60vh;
+  max-height: calc(60vh / var(--ui-zoom, 1));
   overflow-y: auto;
 }
 /* HTML_WINDOW (common/widgets/html_window.tsx). SetPage wraps every page in
@@ -11362,8 +11369,8 @@ fieldset.ze-sbox > legend {
   width: 720px;
   /* [px] the vertical half of that same `ConvertDialogToPixels( 320, 320 )`. */
   height: 840px;
-  max-width: 92vw;
-  max-height: 92vh;
+  max-width: calc(92vw / var(--ui-zoom, 1));
+  max-height: calc(92vh / var(--ui-zoom, 1));
 }
 /* The window is what scrolls, not a capped body: this box is given a height
    rather than growing to its content. */
@@ -11422,7 +11429,7 @@ fieldset.ze-sbox > legend {
      its text up to 60 chars — a short message makes a narrow box, exactly as
      GTK's does (pcb_calculator's one-liners come out ~440 wide). */
   height: auto;
-  max-width: 92vw;
+  max-width: calc(92vw / var(--ui-zoom, 1));
   /* [css] `messagedialog.csd decoration { border-radius: 12px; box-shadow:
      0 1px 2px rgba(0,0,0,0.2), 0 0 0 1px rgba(0,0,0,0.65) }` (:4534). All
      four corners, unlike the SSD frame's top two; and no border of its own —
@@ -11608,7 +11615,7 @@ fieldset.ze-sbox > legend {
   width: max-content;
   /* Ours, and deliberate: wx would happily draw that 1446 px dialog off the
      side of a small screen, and a browser modal has to stay reachable. */
-  max-width: 92vw;
+  max-width: calc(92vw / var(--ui-zoom, 1));
   height: auto;
 }
 .ze-kidialog-body {
@@ -12001,7 +12008,7 @@ fieldset.ze-sbox > legend {
   border: 1px solid #4b4b4b;
   border-radius: 6px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 45%);
-  max-height: calc(100vh - 8px);
+  max-height: calc(100vh / var(--ui-zoom, 1) - 8px);
   overflow-y: auto;
 }
 /* The bitmap `Append( name, bitmap, ... )` puts before an entry's label -
@@ -12271,7 +12278,7 @@ fieldset.ze-sbox > legend {
   width: fit-content;
   height: auto;
   min-width: 0;
-  max-width: 90vw;
+  max-width: calc(90vw / var(--ui-zoom, 1));
 }
 .ze-choicedlg-body {
   padding: 12px;
@@ -13657,8 +13664,8 @@ td.ze-grid-bool {
   position: fixed;
   right: 0;
   bottom: var(--statusbar-height);
-  width: 100vw;
-  height: calc(100vh - var(--statusbar-height));
+  width: calc(100vw / var(--ui-zoom, 1));
+  height: calc(100vh / var(--ui-zoom, 1) - var(--statusbar-height));
   border: 0;
   color-scheme: normal;
   background: transparent;

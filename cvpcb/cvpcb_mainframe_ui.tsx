@@ -1480,8 +1480,8 @@ export function DialogAssignFootprints({
           minWidth: FRAME_SIZE.minWidth,
           minHeight: FRAME_SIZE.minHeight,
           // A desktop frame is clamped by the screen; a modal by the viewport.
-          maxWidth: '96vw',
-          maxHeight: '92vh',
+          maxWidth: 'calc(96vw / var(--ui-zoom, 1))',
+          maxHeight: 'calc(92vh / var(--ui-zoom, 1))',
         }}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}

@@ -113,7 +113,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  max-width: min(640px, calc(100vw - 32px));
+  max-width: min(640px, calc(100vw / var(--ui-zoom, 1) - 32px));
   padding: 12px 16px;
   font:
     13px / 1.45 system-ui,
