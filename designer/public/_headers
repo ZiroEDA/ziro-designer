@@ -14,3 +14,11 @@
   Cache-Control: public, max-age=0, must-revalidate
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
+# The account workspace's bridge (src/workspace_bridge/): only the workspace may frame it, and it
+# is fetched fresh, like the page.
+/bridge.html
+  Cache-Control: public, max-age=0, must-revalidate
+  Content-Security-Policy: frame-ancestors https://workspace.ziroeda.com
+/bridge
+  Cache-Control: public, max-age=0, must-revalidate
+  Content-Security-Policy: frame-ancestors https://workspace.ziroeda.com

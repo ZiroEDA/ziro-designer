@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ZiroEDA and contributors.
+/**
+ * [ours] The workspace bridge's wire format: what a page on another origin may ask this app for,
+ * and the one decision that guards it - which origins may ask at all.
+ *
+ * ### Why a bridge exists
+ *
+ * A project's name, its file names and its share link are sealed with keys that exist only in
+ * this origin: the master key is remembered on the device (`auth/device_key.ts`, an IndexedDB
+ * `CryptoKey`) and the session lives in this origin's localStorage. A page served from anywhere
+ * else - the account workspace at workspace.ziroeda.com - cannot open either. So it embeds
+ * `bridge.html` from here in a hidden frame and asks it over `postMessage`; everything is
+ * decrypted on this side, by the same code the project manager runs, and only answers cross.
+ *
+ * The bridge is the same pattern the course dock and the support chat use, turned around: there
+ * this app hosts another origin's page, here another origin's page hosts this one.
+ *
+ * ### Why this file is pure
+ *
+ * No DOM, no `import.meta.env`, nothing from the store: the origin check is the security
+ * boundary and the request parser is what stands between a message from another page and the
+ * user's data, so both have to be reachable from `qa`'s tests. The caller passes the allowed
+ * origins in.
+ */
+
+/** The protocol's version; a message carrying any other is not ours and is ignored. */
+export const BRIDGE_PROTOCOL = 1;
+
+/** What a project may be to the person asking: the cloud roles, as `cloud/catalog.ts` has them. */
+export type BridgeRole = 'owner' | 'editor' | 'viewer';
+
+/** A role a member can be given; owner is not one, there is exactly one per project. */
+export type MemberRole = 'editor' | 'viewer';
+
+/** One project as the workspace lists it. */
+export interface BridgeProject {
+  /** `projects.uid`, the identity a link and the designer's `/p/<uid>` address use. */
+  uid: string;
+  name: string;
+  role: BridgeRole;
+  /** The owner's account id; absent on a project that has never reached the cloud. */
+  ownerId?: string;
+  /** Milliseconds since the epoch; null when the cloud row did not say. */
+  updatedAt: number | null;
+  createdAt?: number;
+  lastOpenedAt?: number;
+  /** Whether this browser holds a copy; a project only in the account is pulled when opened. */
+  onDevice: boolean;
+  /** Whether the account holds a copy: false for work made signed out and never synced. */
+  inCloud: boolean;
+  fileCount?: number;
+  /** Compressed size on this device. */
+  bytes?: number;
+}
+
+export interface BridgeUser {
+  id: string;
+  email: string;
+  /** An http(s) picture from the identity provider, or null (the common case). */
+  photo: string | null;
+  createdAt: string | null;
+}
+
+export interface BridgeSession {
+  signedIn: boolean;
+  /** `AuthProvider`'s key state: only `unlocked` can open sealed names. */
+  keyState: 'absent' | 'loading' | 'none' | 'locked' | 'unlocked';
+  user: BridgeUser | null;
+}
+
+export interface BridgeMember {
+  userId: string;
+  email: string;
+  role: BridgeRole;
+  joinedAt: string;
+}
+
+export interface BridgeSharing {
+  /** Only the owner may change who is on the project, and how a link opens it. */
+  isOwner: boolean;
+  linkAccess: MemberRole | null;
+  people: BridgeMember[];
+  /** Invitations by address that nobody has redeemed yet. */
+  pending: { token: string; email: string; role: string }[];
+  /** The project's link, with its key in the fragment when this session can open the key. */
+  link: string | null;
+}
+
+/** Every request, by operation. `args` is exactly what each one reads. */
+export type BridgeRequest =
+  | { op: 'session' }
+  | { op: 'projects' }
+  | { op: 'files'; uid: string }
+  | { op: 'sharing'; uid: string }
+  | { op: 'invite'; uid: string; email: string; role: MemberRole }
+  | { op: 'setRole'; uid: string; userId: string; role: MemberRole }
+  | { op: 'removeMember'; uid: string; userId: string }
+  | { op: 'revokeInvite'; uid: string; token: string }
+  | { op: 'setLinkAccess'; uid: string; access: MemberRole | null }
+  | { op: 'rename'; uid: string; name: string }
+  | { op: 'delete'; uid: string }
+  | { op: 'create'; name: string }
+  | { op: 'prepareOpen'; uid: string }
+  | { op: 'signOut' };
+
+export type BridgeOp = BridgeRequest['op'];
+
+/** A request as it travels: the protocol tag and a correlation id around the request. */
+export interface BridgeEnvelope {
+  zw: typeof BRIDGE_PROTOCOL;
+  id: number;
+  request: BridgeRequest;
+}
+
+export type BridgeReply =
+  | { zw: typeof BRIDGE_PROTOCOL; id: number; ok: true; value: unknown }
+  | { zw: typeof BRIDGE_PROTOCOL; id: number; ok: false; error: string };
+
+/** Sent unasked: once when the bridge is listening, and whenever the session changes. */
+export interface BridgeEvent {
+  zw: typeof BRIDGE_PROTOCOL;
+  event: 'ready' | 'session';
+  value: BridgeSession;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LOOPBACK = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
+
+/**
+ * Whether a message from `origin` may be answered.
+ *
+ * Exact match against the configured list - never a suffix or a prefix test, which is how
+ * `https://workspace.ziroeda.com.evil.example` gets in. `loopback` admits any http loopback
+ * origin and is for the dev server only: two local servers differ by port, and a port is not
+ * something a remote page can choose for itself.
+ *
+ * `null` (a sandboxed frame, a `file:` page) is never allowed: it names no one.
+ */
+export function originAllowed(
+  origin: string,
+  allowed: readonly string[],
+  loopback = false,
+): boolean {
+  if (!origin || origin === 'null') return false;
+  if (allowed.includes(origin)) return true;
+  return loopback && LOOPBACK.test(origin);
+}
+
+/**
+ * The allowed origins from a comma-separated setting: trimmed, empty entries dropped, and
+ * anything that is not a bare `scheme://host[:port]` refused, so a stray path or a trailing
+ * slash cannot silently fail to match every message.
+ */
+export function parseOrigins(setting: string | undefined): string[] {
+  if (!setting) return [];
+  return setting
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => {
+      if (!s) return false;
+      try {
+        return new URL(s).origin === s;
+      } catch {
+        return false;
+      }
+    });
+}
+
+const isStr = (v: unknown, max = 512): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= max;
+const isUid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+const isMemberRole = (v: unknown): v is MemberRole => v === 'editor' || v === 'viewer';
+
+/**
+ * A message from another page, as a request this bridge will run - or null.
+ *
+ * Every field is checked here, not in the handler, so that a handler can trust its arguments
+ * and the whole attack surface is one function with tests. Unknown operations, extra shapes and
+ * wrong types all come back null and are dropped without a reply: a page that sends garbage
+ * learns nothing from the answer.
+ */
+export function parseEnvelope(data: unknown): BridgeEnvelope | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const d = data as Record<string, unknown>;
+  if (d.zw !== BRIDGE_PROTOCOL) return null;
+  if (typeof d.id !== 'number' || !Number.isSafeInteger(d.id)) return null;
+  if (typeof d.request !== 'object' || d.request === null) return null;
+  const r = d.request as Record<string, unknown>;
+  const request = parseRequest(r);
+  return request ? { zw: BRIDGE_PROTOCOL, id: d.id, request } : null;
+}
+
+function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
+  switch (r.op) {
+    case 'session':
+    case 'projects':
+    case 'signOut':
+      return { op: r.op };
+    case 'files':
+    case 'sharing':
+    case 'delete':
+    case 'prepareOpen':
+      return isUid(r.uid) ? { op: r.op, uid: r.uid } : null;
+    case 'invite':
+      return isUid(r.uid) && isStr(r.email, 320) && r.email.includes('@') && isMemberRole(r.role)
+        ? { op: 'invite', uid: r.uid, email: r.email.trim(), role: r.role }
+        : null;
+    case 'setRole':
+      return isUid(r.uid) && isUid(r.userId) && isMemberRole(r.role)
+        ? { op: 'setRole', uid: r.uid, userId: r.userId, role: r.role }
+        : null;
+    case 'removeMember':
+      return isUid(r.uid) && isUid(r.userId)
+        ? { op: 'removeMember', uid: r.uid, userId: r.userId }
+        : null;
+    case 'revokeInvite':
+      return isUid(r.uid) && isStr(r.token, 256)
+        ? { op: 'revokeInvite', uid: r.uid, token: r.token }
+        : null;
+    case 'setLinkAccess':
+      return isUid(r.uid) && (r.access === null || isMemberRole(r.access))
+        ? { op: 'setLinkAccess', uid: r.uid, access: r.access }
+        : null;
+    case 'rename':
+      return isUid(r.uid) && isStr(r.name, 200) ? { op: 'rename', uid: r.uid, name: r.name } : null;
+    case 'create':
+      return isStr(r.name, 200) ? { op: 'create', name: r.name } : null;
+    default:
+      return null;
+  }
+}

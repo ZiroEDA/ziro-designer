@@ -38,6 +38,7 @@ import {
   recoveryKeyGlyph,
   signInGlyph,
   signOutGlyph,
+  workspaceGlyph,
 } from './account_menu_icons.js';
 import { avatarColorFor } from '../auth/avatar_color.js';
 import { profileInitial } from '../auth/profile.js';
@@ -54,6 +55,7 @@ export function AccountButton({
   onDeleteAccount,
   chatUrl,
   sourceUrl,
+  workspaceUrl,
 }: {
   /** The signed-in address; null signed out. */
   email: string | null;
@@ -77,6 +79,11 @@ export function AccountButton({
   chatUrl?: string;
   /** The public source repository, opened in a new tab; absent, no row. */
   sourceUrl?: string;
+  /**
+   * The account workspace (projects, sharing, courses), opened in a new tab so the editor and
+   * its unsaved state stay where they are; absent, no row.
+   */
+  workspaceUrl?: string;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
   /**
@@ -114,6 +121,9 @@ export function AccountButton({
     sourceUrl && row('GitHub', githubGlyph, () => window.open(sourceUrl, '_blank', 'noopener'));
   const chatRow =
     chatUrl && row('Discord chat', discordGlyph, () => window.open(chatUrl, '_blank', 'noopener'));
+  const workspaceRow =
+    workspaceUrl &&
+    row('Workspace', workspaceGlyph, () => window.open(workspaceUrl, '_blank', 'noopener'));
 
   return (
     <div className="ze-account-fab" ref={root}>
@@ -121,6 +131,8 @@ export function AccountButton({
         <div className="ze-dropdown ze-account-menu">
           {email === null ? (
             <>
+              {workspaceRow}
+              {workspaceRow && <div className="ze-msep" />}
               {sourceRow}
               {chatRow}
               {onSignIn && row('Sign in', signInGlyph, onSignIn)}
@@ -135,6 +147,7 @@ export function AccountButton({
                 <span className="lbl">{email}</span>
               </div>
               <div className="ze-msep" />
+              {workspaceRow}
               {onRecoveryKey && row('Recovery key', recoveryKeyGlyph, onRecoveryKey)}
               {onSignOut && row('Sign out', signOutGlyph, onSignOut)}
               {(sourceRow || chatRow) && (

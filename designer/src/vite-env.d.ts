@@ -13,6 +13,10 @@ interface ImportMetaEnv {
   readonly VITE_FOOTPRINTS_URL?: string;
   /** The community chat (Discord invite) the account menu offers; absent, no row - a self-hoster's choice. */
   readonly VITE_COMMUNITY_CHAT_URL?: string;
+  /** Origins the workspace bridge answers, comma-separated (src/workspace_bridge/protocol.ts). */
+  readonly VITE_WORKSPACE_ORIGINS?: string;
+  /** Where the account workspace lives; the account menu's Workspace row opens it. */
+  readonly VITE_WORKSPACE_URL?: string;
 }
 
 interface ImportMeta {

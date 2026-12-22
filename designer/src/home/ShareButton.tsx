@@ -36,11 +36,14 @@ import { useDismissOnOutside } from '@ziroeda/common/widgets/use_dismiss_on_outs
 import { Icon } from '@ziroeda/common/widgets/icons.js';
 import { cloudBackend } from '../cloud/cloudStore.js';
 import { inviteUrlFor, shareUrlFor } from '../cloud/invites.js';
-import { cloudBackend as backendFor, rotateProjectKey } from '../cloud/cloudStore.js';
-import { projectKeyFor, sessionUnlocked, sessionUserId } from '../cloud/session_keys.js';
+import {
+  readSharing,
+  removeMemberAndRotate,
+  setLinkAccessAndRotate as setLinkAccessAndRotateFor,
+  type SharingPerson,
+} from '../cloud/project_sharing.js';
 import { avatarColorFor } from '../auth/avatar_color.js';
 import { profileInitial } from '../auth/profile.js';
-import { invitationsStillWaiting } from './share_rows.js';
 import { cloudIdentityOf } from './projectStore.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
@@ -49,11 +52,7 @@ import { _HKI } from '@ziroeda/include/i18n_utility.js';
 type Role = 'viewer' | 'editor';
 type LinkAccess = Role | null;
 
-interface Person {
-  user_id: string;
-  email: string;
-  role: string;
-}
+type Person = SharingPerson;
 
 const ROLE_OPTIONS = [
   { value: 'viewer', label: _HKI('can view') },
@@ -114,17 +113,12 @@ export function ShareButton({
       const id = await cloudIdentityOf(projectId);
       setUid(id?.uid ?? null);
       setIsOwner(!id?.role || id.role === 'owner');
-      const be = cloudBackend();
-      if (!id?.uid || !be) return;
-      const [row, roster, invites] = await Promise.all([
-        be.getProject('', id.uid),
-        be.projectRoster ? be.projectRoster(id.uid) : Promise.resolve([]),
-        be.pendingInvites ? be.pendingInvites(id.uid) : Promise.resolve([]),
-      ]);
-      setLinkAccess(row?.link_access ?? null);
-      setPeople(roster);
-      setPending(invitationsStillWaiting(invites, roster));
-      setKey(sessionUnlocked() ? await projectKeyFor(be, sessionUserId(), id.uid) : null);
+      if (!id?.uid || !cloudBackend()) return;
+      const state = await readSharing(id.uid);
+      setLinkAccess(state.linkAccess);
+      setPeople(state.people);
+      setPending(state.pending);
+      setKey(state.key);
     } catch (e) {
       setNote(e instanceof Error ? e.message : String(e));
     } finally {
@@ -134,42 +128,15 @@ export function ShareButton({
 
   const url = uid ? shareUrlFor(uid, undefined, key) : '';
 
-  /** Run a change, then re-read: the server is what decides, not this panel. */
-  /**
-   * Whoever leaves must not keep the key, and a link turned off must open
-   * nothing: both rotate the project key, re-wrapping the file keys (never
-   * the files) and re-sealing it for everyone who stays. The removed
-   * member's key row goes first, so the new key never reaches them.
-   */
-  const remainingMembers = async (except?: string) => {
-    const be = backendFor();
-    if (!be?.publicKeysOf || !uid) return [];
-    const ids = people
-      .map((p) => p.user_id)
-      .filter((id) => id !== except && id !== sessionUserId());
-    const keys = await be.publicKeysOf(ids);
-    return ids.flatMap((userId) => {
-      const publicKey = keys.get(userId);
-      return publicKey ? [{ userId, publicKey }] : [];
-    });
-  };
+  // The steps themselves live in cloud/project_sharing.ts, which the account workspace runs too.
   const removeAndRotate = async (userId: string): Promise<void> => {
-    const be = backendFor();
-    if (!be || !uid) return;
-    await be.removeMember?.(uid, userId);
-    await be.deleteProjectKey?.(uid, userId);
-    if (key) await rotateProjectKey(uid, await remainingMembers(userId));
+    if (uid) await removeMemberAndRotate(uid, { people, key }, userId);
   };
   const setLinkAccessAndRotate = async (role: Role | null): Promise<void> => {
-    const be = backendFor();
-    if (!be || !uid) return;
-    await be.setLinkAccess?.(uid, role);
-    // Off, or narrowed: every link out there carried the old key.
-    if (key && (role === null || role === 'viewer')) {
-      await rotateProjectKey(uid, await remainingMembers());
-    }
+    if (uid) await setLinkAccessAndRotateFor(uid, { people, key }, role);
   };
 
+  /** Run a change, then re-read: the server is what decides, not this panel. */
   const act = (what: Promise<unknown> | undefined): void => {
     if (!what) return;
     setNote(null);

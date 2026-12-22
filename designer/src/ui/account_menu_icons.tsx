@@ -64,6 +64,17 @@ export const signOutGlyph = glyph(
   </g>,
 );
 
+/** [ours] The account workspace: Tabler's layout-grid, drawn like the sign-out glyph above. */
+export const workspaceGlyph = glyph(
+  24,
+  <g strokeWidth={1.5}>
+    <path d="M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+    <path d="M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+    <path d="M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+    <path d="M14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+  </g>,
+);
+
 export const recoveryKeyGlyph = glyph(
   20,
   <g strokeWidth="1.25">

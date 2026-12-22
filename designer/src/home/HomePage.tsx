@@ -16,6 +16,8 @@ import { URL_GET_INVOLVED } from '@ziroeda/common/tool/common_control.js';
 
 /** The community chat the account menu offers (VITE_COMMUNITY_CHAT_URL); unset, no row. */
 const COMMUNITY_CHAT_URL = import.meta.env.VITE_COMMUNITY_CHAT_URL || undefined;
+/** The account workspace the account menu opens (VITE_WORKSPACE_URL); unset, no row. */
+const WORKSPACE_URL = import.meta.env.VITE_WORKSPACE_URL || undefined;
 import { adoptProjectKey, projectKeyFor } from '../cloud/session_keys.js';
 import { RecoveryKeyDialog } from '../auth/RecoveryKeyDialog.js';
 import { DeleteAccountDialog } from '../auth/DeleteAccountDialog.js';
@@ -29,7 +31,6 @@ import {
   saveProject,
   loadProject,
   deleteProject,
-  renameProject,
   touchOpened,
   type ProjectMeta,
 } from './projectStore.js';
@@ -66,7 +67,6 @@ import {
   pullProjectNow,
   syncAllProjects,
   pushProject,
-  deleteCloudProject,
   forgetDamagedProject,
   resolveKeepBoth,
   resolveKeepMine,
@@ -200,6 +200,7 @@ import {
 } from './project_picker.js';
 import { projectFileText } from './files.js';
 import { isToolingPath, readIngestFiles } from './project_picker.js';
+import { deleteStoredProject, renameStoredProject } from './project_actions.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { useTranslations } from '@ziroeda/wx/translation_ui.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
@@ -1643,12 +1644,9 @@ export function HomePage({
       await ShowTextEntryModal({ message: '', caption: _('Rename Project'), value: current })
     )?.trim();
     if (!next || next === current) return;
-    await renameProject(id, next);
+    // The cloud copy carries the name too: project_actions sends it there.
+    await renameStoredProject(id, next, userId ?? null);
     refreshSaved();
-    // The cloud copy carries the name too, so a rename that only landed
-    // locally would come back on the next device that syncs.
-    if (userId)
-      void pushProject(userId, id).catch((err) => console.warn('Cloud rename failed:', err));
   };
 
   /**
@@ -1663,12 +1661,8 @@ export function HomePage({
     const p = saved.find((x) => x.id === id);
     const where = userId ? 'this browser and your account' : 'this browser';
     if (!(await IsOK(`Delete "${p?.name ?? 'this project'}" from ${where}?`))) return;
-    await deleteProject(id);
-    // Nothing else will ever reference these snapshots again.
-    await deleteProjectHistory(id);
+    await deleteStoredProject(id, userId ?? null);
     refreshSaved();
-    if (userId)
-      void deleteCloudProject(id, userId).catch((e) => console.warn('Cloud delete failed:', e));
   };
 
   /**
@@ -2400,6 +2394,7 @@ export function HomePage({
               onDeleteAccount={() => setDeletingAccount(true)}
               chatUrl={COMMUNITY_CHAT_URL}
               sourceUrl={URL_GET_INVOLVED}
+              workspaceUrl={WORKSPACE_URL}
             />
           ) : (
             <AccountButton
@@ -2408,6 +2403,7 @@ export function HomePage({
               onSignIn={authEnabled ? () => toAuth('signin') : undefined}
               chatUrl={COMMUNITY_CHAT_URL}
               sourceUrl={URL_GET_INVOLVED}
+              workspaceUrl={WORKSPACE_URL}
             />
           )}
         </div>

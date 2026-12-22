@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ZiroEDA and contributors.
+/**
+ * The workspace bridge answers another origin with the user's decrypted project list, so the two
+ * pure halves of its guard are pinned here: which origins may ask, and which messages are
+ * requests at all. Every expectation is written out, never computed by the code under test.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  BRIDGE_PROTOCOL,
+  originAllowed,
+  parseEnvelope,
+  parseOrigins,
+} from '@ziroeda/designer/src/workspace_bridge/protocol.js';
+
+const WS = 'https://workspace.ziroeda.com';
+const UID = '11111111-2222-3333-4444-555555555555';
+const USER = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const env = (request: unknown, id = 7) => ({ zw: BRIDGE_PROTOCOL, id, request });
+
+describe('who may ask', () => {
+  it('admits the configured origin exactly', () => {
+    expect(originAllowed(WS, [WS])).toBe(true);
+  });
+
+  it('refuses a look-alike that a prefix or suffix test would admit', () => {
+    expect(originAllowed('https://workspace.ziroeda.com.evil.example', [WS])).toBe(false);
+    expect(originAllowed('https://evilworkspace.ziroeda.com', [WS])).toBe(false);
+    expect(originAllowed('http://workspace.ziroeda.com', [WS])).toBe(false);
+    expect(originAllowed('https://workspace.ziroeda.com:8443', [WS])).toBe(false);
+  });
+
+  it('refuses the opaque origin and the empty one', () => {
+    expect(originAllowed('null', [WS, 'null'])).toBe(false);
+    expect(originAllowed('', [WS, ''])).toBe(false);
+  });
+
+  it('admits loopback only when asked to, and only over http loopback', () => {
+    expect(originAllowed('http://127.0.0.1:5300', [WS])).toBe(false);
+    expect(originAllowed('http://127.0.0.1:5300', [WS], true)).toBe(true);
+    expect(originAllowed('http://localhost:5300', [WS], true)).toBe(true);
+    expect(originAllowed('http://localhost', [WS], true)).toBe(true);
+    expect(originAllowed('https://127.0.0.1.evil.example', [WS], true)).toBe(false);
+    expect(originAllowed('http://localhost.evil.example', [WS], true)).toBe(false);
+  });
+});
+
+describe('the allowed-origins setting', () => {
+  it('splits, trims and keeps bare origins', () => {
+    expect(parseOrigins(' https://workspace.ziroeda.com , http://127.0.0.1:5300')).toEqual([
+      'https://workspace.ziroeda.com',
+      'http://127.0.0.1:5300',
+    ]);
+  });
+
+  it('drops what could never match a message origin', () => {
+    expect(parseOrigins('https://workspace.ziroeda.com/,https://a.example/path,,nonsense')).toEqual(
+      [],
+    );
+    expect(parseOrigins(undefined)).toEqual([]);
+  });
+});
+
+describe('what counts as a request', () => {
+  it('takes a well-formed request and keeps its id', () => {
+    expect(parseEnvelope(env({ op: 'projects' }, 42))).toEqual({
+      zw: 1,
+      id: 42,
+      request: { op: 'projects' },
+    });
+  });
+
+  it('drops another protocol, a missing id, and a non-object', () => {
+    expect(parseEnvelope({ zw: 2, id: 1, request: { op: 'projects' } })).toBeNull();
+    expect(parseEnvelope({ zw: 1, request: { op: 'projects' } })).toBeNull();
+    expect(parseEnvelope({ zw: 1, id: 1.5, request: { op: 'projects' } })).toBeNull();
+    expect(parseEnvelope('projects')).toBeNull();
+    expect(parseEnvelope(null)).toBeNull();
+  });
+
+  it('drops an operation it does not know', () => {
+    expect(parseEnvelope(env({ op: 'eval', code: '1' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'constructor' }))).toBeNull();
+  });
+
+  it('wants a real uid wherever a project is named', () => {
+    expect(parseEnvelope(env({ op: 'sharing', uid: UID }))?.request).toEqual({
+      op: 'sharing',
+      uid: UID,
+    });
+    expect(parseEnvelope(env({ op: 'sharing', uid: '../other' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'delete' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'prepareOpen', uid: 42 }))).toBeNull();
+  });
+
+  it('only ever grants editor or viewer, never owner', () => {
+    expect(
+      parseEnvelope(env({ op: 'setRole', uid: UID, userId: USER, role: 'viewer' }))?.request,
+    ).toEqual({ op: 'setRole', uid: UID, userId: USER, role: 'viewer' });
+    expect(parseEnvelope(env({ op: 'setRole', uid: UID, userId: USER, role: 'owner' }))).toBeNull();
+    expect(
+      parseEnvelope(env({ op: 'invite', uid: UID, email: 'a@b.c', role: 'owner' })),
+    ).toBeNull();
+    expect(parseEnvelope(env({ op: 'setLinkAccess', uid: UID, access: 'owner' }))).toBeNull();
+  });
+
+  it('lets a link be turned off, which is null and not a missing field', () => {
+    expect(parseEnvelope(env({ op: 'setLinkAccess', uid: UID, access: null }))?.request).toEqual({
+      op: 'setLinkAccess',
+      uid: UID,
+      access: null,
+    });
+    expect(parseEnvelope(env({ op: 'setLinkAccess', uid: UID }))).toBeNull();
+  });
+
+  it('wants an address that looks like one, and trims it', () => {
+    expect(
+      parseEnvelope(env({ op: 'invite', uid: UID, email: ' a@b.c ', role: 'editor' }))?.request,
+    ).toEqual({ op: 'invite', uid: UID, email: 'a@b.c', role: 'editor' });
+    expect(
+      parseEnvelope(env({ op: 'invite', uid: UID, email: 'nobody', role: 'editor' })),
+    ).toBeNull();
+  });
+
+  it('refuses an empty or an overlong name', () => {
+    expect(parseEnvelope(env({ op: 'create', name: '' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'create', name: 'x'.repeat(201) }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'rename', uid: UID, name: 'Blinky' }))?.request).toEqual({
+      op: 'rename',
+      uid: UID,
+      name: 'Blinky',
+    });
+  });
+});

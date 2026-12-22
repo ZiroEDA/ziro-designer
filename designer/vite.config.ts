@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 function gitSha(short = false): string | undefined {
   try {
@@ -73,7 +74,15 @@ export default defineConfig({
      * later one was stopped by vercel.json's output check. Sentry still maps every frame to its
      * file, line and function from `mappings` and `names`; it loses only the code shown beside it.
      */
-    rollupOptions: { output: { sourcemapExcludeSources: uploadMaps } },
+    rollupOptions: {
+      // bridge.html is the account workspace's way in (src/workspace_bridge/): a second page
+      // with its own small entry, so a hidden frame does not load the editors.
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        bridge: fileURLToPath(new URL('./bridge.html', import.meta.url)),
+      },
+      output: { sourcemapExcludeSources: uploadMaps },
+    },
     /**
      * Bitmaps are files, as KiCad's are.
      *
@@ -171,7 +180,9 @@ export default defineConfig({
         // ...except the server functions, which vercel.json's rewrite leaves out too. GitHub's
         // sign-in window lands on /api/github/callback as a NAVIGATION; answered from the
         // precache, it would be the app and not the page that hands the tokens back.
-        navigateFallbackDenylist: [/^\/api\//],
+        // ...and the workspace bridge, which is its own page and must never be answered with the
+        // app's.
+        navigateFallbackDenylist: [/^\/api\//, /^\/bridge(\.html)?$/],
         runtimeCaching: [
           {
             // WASM kernels are hashed like every other asset, so cache-first is

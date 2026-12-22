@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ZiroEDA and contributors.
+/**
+ * [ours] What each bridge request does, run on this origin with this session's keys.
+ *
+ * Every step here is one the project manager already takes, by the same function: the project
+ * list is `listProjects` beside `cloudOnlyProjects` (Open Project's two halves), sharing is
+ * `cloud/project_sharing.ts` (the Share panel's), create/rename/delete are
+ * `home/project_actions.ts` (File > New Project, Rename, Delete). The bridge adds no rule of
+ * its own about who may do what: the database's policies decide, and a refusal comes back as
+ * the error the backend gave.
+ */
+import { cloudOnlyProjects } from '../cloud/catalog.js';
+import { cloudBackend, cloudBackendInstalled } from '../cloud/cloudStore.js';
+import { shareUrlFor } from '../cloud/invites.js';
+import {
+  readSharing,
+  removeMemberAndRotate,
+  setLinkAccessAndRotate,
+} from '../cloud/project_sharing.js';
+import { deleteCloudProject, pullProjectNow } from '../cloud/sync.js';
+import {
+  createStoredProject,
+  deleteStoredProject,
+  renameStoredProject,
+} from '../home/project_actions.js';
+import { sanitizeProjectName } from '../home/new_project.js';
+import {
+  listProjectFiles,
+  listProjects,
+  listSyncMeta,
+  localIdForCloudUid,
+} from '../home/projectStore.js';
+import type { BridgeProject, BridgeRequest, BridgeSession, BridgeSharing } from './protocol.js';
+
+export interface BridgeContext {
+  session: () => BridgeSession;
+  signOut: () => Promise<void>;
+}
+
+const userIdOf = (ctx: BridgeContext): string | null => ctx.session().user?.id ?? null;
+
+/** The account's projects, this device's and the cloud's, as one list. */
+export async function listWorkspaceProjects(userId: string | null): Promise<BridgeProject[]> {
+  const [local, meta] = await Promise.all([listProjects(), listSyncMeta()]);
+  const metaById = new Map(meta.map((m) => [m.id, m]));
+  const out: BridgeProject[] = [];
+  for (const p of local) {
+    const m = metaById.get(p.id);
+    // Every project is given a uid when it is created; a record without one predates that and
+    // has no address the workspace could open it at.
+    if (!m?.cloudUid) continue;
+    out.push({
+      uid: m.cloudUid,
+      name: p.name,
+      role: m.cloudRole ?? p.cloudRole ?? 'owner',
+      ...(m.cloudOwnerId ? { ownerId: m.cloudOwnerId } : {}),
+      updatedAt: p.updatedAt,
+      createdAt: p.createdAt,
+      ...(p.lastOpenedAt !== undefined ? { lastOpenedAt: p.lastOpenedAt } : {}),
+      onDevice: true,
+      inCloud: m.baseVersion !== undefined,
+      fileCount: p.fileCount,
+      bytes: p.bytes,
+    });
+  }
+  if (userId && cloudBackendInstalled()) {
+    for (const c of await cloudOnlyProjects(userId)) {
+      if (!c.uid) continue;
+      out.push({
+        uid: c.uid,
+        name: c.name,
+        role: c.role,
+        ...(c.ownerId ? { ownerId: c.ownerId } : {}),
+        updatedAt: c.updatedAt,
+        onDevice: false,
+        inCloud: true,
+      });
+    }
+  }
+  return out;
+}
+
+async function projectOf(ctx: BridgeContext, uid: string): Promise<BridgeProject> {
+  const p = (await listWorkspaceProjects(userIdOf(ctx))).find((x) => x.uid === uid);
+  if (!p) throw new Error('That project is not in this account.');
+  return p;
+}
+
+/** The local record for a project, pulling it onto this device first when it is only in the cloud. */
+async function ensureLocal(ctx: BridgeContext, uid: string): Promise<string> {
+  const have = await localIdForCloudUid(uid);
+  if (have) return have;
+  const userId = userIdOf(ctx);
+  if (!userId) throw new Error('Sign in to open a project from your account.');
+  const remote = (await cloudOnlyProjects(userId)).find((c) => c.uid === uid);
+  if (!remote) throw new Error('That project is not in this account.');
+  await pullProjectNow(userId, remote);
+  const pulled = await localIdForCloudUid(uid);
+  if (!pulled) throw new Error('The project could not be brought to this device.');
+  return pulled;
+}
+
+function needCloud(ctx: BridgeContext): void {
+  if (!userIdOf(ctx) || !cloudBackend()) throw new Error('Sign in to share projects.');
+}
+
+export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promise<unknown> {
+  switch (r.op) {
+    case 'session':
+      return ctx.session();
+
+    case 'projects':
+      return listWorkspaceProjects(userIdOf(ctx));
+
+    case 'files': {
+      const id = await localIdForCloudUid(r.uid);
+      // Only this device can list a project's files without downloading it; the workspace
+      // says so rather than pulling a whole board to show a list.
+      return id ? await listProjectFiles(id) : null;
+    }
+
+    case 'sharing': {
+      needCloud(ctx);
+      const p = await projectOf(ctx, r.uid);
+      const s = await readSharing(r.uid);
+      const reply: BridgeSharing = {
+        isOwner: p.role === 'owner',
+        linkAccess: s.linkAccess,
+        people: s.people.map((m) => ({
+          userId: m.user_id,
+          email: m.email,
+          role: m.role === 'owner' || m.role === 'editor' ? m.role : 'viewer',
+          joinedAt: m.joined_at,
+        })),
+        pending: s.pending,
+        // The address the designer answers at, not this page's.
+        link: shareUrlFor(r.uid, `${window.location.origin}/`, s.key),
+      };
+      return reply;
+    }
+
+    case 'invite':
+      needCloud(ctx);
+      await cloudBackend()!.inviteByEmail?.(r.uid, r.email, r.role);
+      return null;
+
+    case 'setRole':
+      needCloud(ctx);
+      await cloudBackend()!.setMemberRole?.(r.uid, r.userId, r.role);
+      return null;
+
+    case 'removeMember': {
+      needCloud(ctx);
+      await removeMemberAndRotate(r.uid, await readSharing(r.uid), r.userId);
+      return null;
+    }
+
+    case 'revokeInvite':
+      needCloud(ctx);
+      await cloudBackend()!.revokeInvite?.(r.token);
+      return null;
+
+    case 'setLinkAccess': {
+      needCloud(ctx);
+      await setLinkAccessAndRotate(r.uid, await readSharing(r.uid), r.access);
+      return null;
+    }
+
+    case 'rename': {
+      const p = await projectOf(ctx, r.uid);
+      if (p.role !== 'owner') throw new Error('Only the owner can rename a project.');
+      const name = sanitizeProjectName(r.name);
+      if (!name) throw new Error('A project needs a name.');
+      await renameStoredProject(await ensureLocal(ctx, r.uid), name, userIdOf(ctx));
+      return null;
+    }
+
+    case 'delete': {
+      const userId = userIdOf(ctx);
+      const id = await localIdForCloudUid(r.uid);
+      if (id) await deleteStoredProject(id, userId);
+      else if (userId) {
+        // Only in the account: there is no local record to remove, only the cloud copy (or,
+        // on a shared project, the membership).
+        await deleteCloudProject(r.uid, userId);
+      }
+      return null;
+    }
+
+    case 'create': {
+      const made = await createStoredProject(r.name, userIdOf(ctx));
+      if ('refusal' in made) throw new Error(made.refusal);
+      return { uid: made.uid };
+    }
+
+    case 'prepareOpen':
+      await ensureLocal(ctx, r.uid);
+      return null;
+
+    case 'signOut':
+      await ctx.signOut();
+      return null;
+  }
+}
