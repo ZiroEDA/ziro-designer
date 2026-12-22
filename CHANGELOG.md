@@ -12,6 +12,13 @@ the engineering detail (3,700+ commits since 29 June 2026).
 ## [Unreleased]
 
 ### Added
+- **Workspace: your projects, the people on them and your courses, in one place.** The account
+  menu at the bottom left has a Workspace entry that opens workspace.ziroeda.com: every project
+  you own or that was shared with you, with who owns it, how many people are on it and when it
+  last changed; open, rename, share or delete one from its row, invite people and set its link
+  on its Members tab, and see the courses you have enrolled in. Your projects stay end-to-end
+  encrypted: the workspace reads them through ZiroEDA Designer, so their names are only ever
+  decrypted in your browser.
 - **On a small screen ZiroEDA opens already zoomed out to fit.** On a laptop such as
   1366 x 768, or a 1920 x 1080 one with Windows set to 150 %, the interface used to open too
   big for the screen: the home screen showed two of its eight launchers, the PCB editor's
