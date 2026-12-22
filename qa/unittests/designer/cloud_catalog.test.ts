@@ -16,6 +16,7 @@ import {
   listProjects,
   loadProject,
   saveProject,
+  USER_DIR_IDS,
 } from '@ziroeda/designer/src/home/projectStore.js';
 import { cloudUpsert, setCloudBackend } from '@ziroeda/designer/src/cloud/cloudStore.js';
 import { pullProjectNow } from '@ziroeda/designer/src/cloud/sync.js';
@@ -31,6 +32,15 @@ describe('cloudOnlyFrom: which rows the device does not hold, matched as the syn
     name: `P-${id}`,
     updatedAt: 1000,
     ...more,
+  });
+
+  it("the account's own folders are not projects, pulled or not", () => {
+    // Templates, Symbols, ... are rows like a project's; the list is projects only.
+    const folders = Object.values(USER_DIR_IDS).map((id) => row(id, { ownerId: USER }));
+    expect(folders).toHaveLength(5);
+    expect(cloudOnlyFrom(USER, [...folders, row('a', { ownerId: USER })], new Map(), [])).toEqual([
+      { localId: 'a', remoteId: 'a', ownerId: USER, role: 'owner', name: 'P-a', updatedAt: 1000 },
+    ]);
   });
 
   it('an own row not here is listed, filed under its row id, as its owner', () => {

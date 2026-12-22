@@ -109,6 +109,25 @@ export interface BridgeDownload {
   bytes: Uint8Array;
 }
 
+/**
+ * The account's own library folders, as the designer's file manager names them (USER_DIRS):
+ * symbol libraries, footprint libraries, 3D models, design blocks. Templates is a folder too,
+ * but not a library.
+ */
+export const LIBRARY_KINDS = ['symbols', 'footprints', 'models3d', 'designBlocks'] as const;
+export type LibraryKind = (typeof LIBRARY_KINDS)[number];
+
+/** One entry at the top of a library folder: a `.kicad_sym` file, a `.pretty` folder, ... */
+export interface BridgeLibraryEntry {
+  name: string;
+  folder: boolean;
+  /** What a folder holds directly - footprints in a `.pretty`, blocks in a `.kicad_blocks`. */
+  items: number | null;
+  /** Every file under it, uncompressed. */
+  bytes: number;
+  modified: number;
+}
+
 /** Every request, by operation. `args` is exactly what each one reads. */
 export type BridgeRequest =
   | { op: 'session' }
@@ -126,6 +145,7 @@ export type BridgeRequest =
   | { op: 'prepareOpen'; uid: string }
   | { op: 'preview'; uid: string }
   | { op: 'download'; uid: string }
+  | { op: 'library'; kind: LibraryKind }
   | { op: 'signOut' };
 
 export type BridgeOp = BridgeRequest['op'];
@@ -228,6 +248,10 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
     case 'preview':
     case 'download':
       return isUid(r.uid) ? { op: r.op, uid: r.uid } : null;
+    case 'library':
+      return (LIBRARY_KINDS as readonly unknown[]).includes(r.kind)
+        ? { op: 'library', kind: r.kind as LibraryKind }
+        : null;
     case 'invite':
       return isUid(r.uid) && isStr(r.email, 320) && r.email.includes('@') && isMemberRole(r.role)
         ? { op: 'invite', uid: r.uid, email: r.email.trim(), role: r.role }

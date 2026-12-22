@@ -682,7 +682,7 @@ async function derivedUserDirId(key: string, owner: string): Promise<string> {
  * what `ownedByCurrent` exists to handle — this account gets its own instead of
  * being handed someone else's templates.
  */
-async function userDirId(key: string): Promise<string> {
+export async function userDirId(key: string): Promise<string> {
   const base = USER_DIR_IDS[key]!;
   const r = await tx<StoredRecord | undefined>('readonly', (s) => s.get(base));
   if (!r || ownedByCurrent(r)) return base;

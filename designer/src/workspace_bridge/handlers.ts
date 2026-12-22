@@ -11,7 +11,7 @@
  * the error the backend gave.
  */
 import { cloudOnlyProjects } from '../cloud/catalog.js';
-import { cloudBackend, cloudBackendInstalled } from '../cloud/cloudStore.js';
+import { cloudBackend, cloudBackendInstalled, cloudCatalog } from '../cloud/cloudStore.js';
 import { shareUrlFor } from '../cloud/invites.js';
 import {
   readSharing,
@@ -31,10 +31,14 @@ import {
   listProjects,
   listSyncMeta,
   localIdForCloudUid,
+  type ProjectFileMeta,
   readProjectFile,
+  userDirId,
 } from '../home/projectStore.js';
 import type {
   BridgeDownload,
+  BridgeLibraryEntry,
+  LibraryKind,
   BridgeProject,
   BridgeRequest,
   BridgeSession,
@@ -122,6 +126,61 @@ async function downloadProject(id: string, name: string): Promise<BridgeDownload
     if (bytes) entries[`${folder}/${f.name}`] = bytes;
   }
   return { name: `${folder}.zip`, bytes: zipArchive(entries) };
+}
+
+/**
+ * A library folder's top level, one row per library: a file (`Mine.kicad_sym`, `board.step`)
+ * or a folder (`Mine.pretty`, `Mine.kicad_blocks`) with what it holds directly counted - the
+ * footprints in a `.pretty`, the blocks (each a `.kicad_block` folder) in a `.kicad_blocks`.
+ * Ordered by codepoint, as the folder's own listing orders it.
+ */
+export function libraryEntries(files: readonly ProjectFileMeta[]): BridgeLibraryEntry[] {
+  const by = new Map<string, BridgeLibraryEntry & { children: Set<string> }>();
+  for (const f of files) {
+    const [top = f.name, child] = f.name.split('/');
+    let e = by.get(top);
+    if (!e) {
+      e = {
+        name: top,
+        folder: child !== undefined,
+        items: null,
+        bytes: 0,
+        modified: 0,
+        children: new Set(),
+      };
+      by.set(top, e);
+    }
+    if (child !== undefined) e.children.add(child);
+    e.bytes += f.size;
+    e.modified = Math.max(e.modified, f.modified);
+  }
+  return [...by.values()]
+    .map(({ children, ...e }) => ({ ...e, items: e.folder ? children.size : null }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/**
+ * The account's `kind` folder on this device, brought down first when only the cloud has it -
+ * a new device, before the background sync reaches it - and null when the account has none.
+ * Never created here: a folder the workspace merely looked at must not become an empty row.
+ */
+async function libraryHere(ctx: BridgeContext, kind: LibraryKind): Promise<string | null> {
+  const id = await userDirId(kind);
+  if ((await listProjectFiles(id)) !== null) return id;
+  const userId = userIdOf(ctx);
+  if (!userId || !cloudBackendInstalled()) return null;
+  const row = (await cloudCatalog()).find(
+    (r) => r.id === id && (!r.ownerId || r.ownerId === userId),
+  );
+  if (!row) return null;
+  await pullProjectNow(userId, {
+    localId: id,
+    remoteId: id,
+    ...(row.uid ? { uid: row.uid } : {}),
+    ...(row.ownerId ? { ownerId: row.ownerId } : {}),
+    role: 'owner',
+  });
+  return (await listProjectFiles(id)) !== null ? id : null;
 }
 
 function needCloud(ctx: BridgeContext): void {
@@ -233,6 +292,11 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
       const id = await ensureLocal(ctx, r.uid);
       const p = await projectOf(ctx, r.uid);
       return downloadProject(id, p.name);
+    }
+
+    case 'library': {
+      const id = await libraryHere(ctx, r.kind);
+      return id ? libraryEntries((await listProjectFiles(id)) ?? []) : [];
     }
 
     case 'signOut':

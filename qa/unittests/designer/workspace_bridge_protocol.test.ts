@@ -106,6 +106,18 @@ describe('what counts as a request', () => {
     expect(parseEnvelope(env({ op: 'download' }))).toBeNull();
   });
 
+  it("lists one of the account's four library folders, and not Templates", () => {
+    for (const kind of ['symbols', 'footprints', 'models3d', 'designBlocks']) {
+      expect(parseEnvelope(env({ op: 'library', kind, extra: 1 }))?.request).toEqual({
+        op: 'library',
+        kind,
+      });
+    }
+    expect(parseEnvelope(env({ op: 'library', kind: 'templates' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'library', kind: 'toString' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'library' }))).toBeNull();
+  });
+
   it('only ever grants editor or viewer, never owner', () => {
     expect(
       parseEnvelope(env({ op: 'setRole', uid: UID, userId: USER, role: 'viewer' }))?.request,

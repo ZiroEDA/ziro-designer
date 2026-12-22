@@ -11,7 +11,7 @@
  * (sync.pullProjectNow), while the background sync goes on filling the device as before.
  */
 import { cloudCatalog, cloudMemberships } from './cloudStore.js';
-import { listSyncMeta } from '../home/projectStore.js';
+import { listSyncMeta, USER_DIR_IDS } from '../home/projectStore.js';
 
 export type CloudRole = 'owner' | 'editor' | 'viewer';
 
@@ -33,6 +33,8 @@ export interface CloudOnlyProject {
  * `uid` when a local copy knows it, else - for the user's own rows - by id. Filed the same way
  * too: an own project under its row id, one shared with the user under its `uid`.
  */
+const USER_DIR_ID_SET = new Set(Object.values(USER_DIR_IDS));
+
 export function cloudOnlyFrom(
   aUserId: string,
   aRows: readonly {
@@ -50,6 +52,13 @@ export function cloudOnlyFrom(
   const out: CloudOnlyProject[] = [];
 
   for (const r of aRows) {
+    // The account's Templates / Symbols / Footprints / 3D Models / Design Blocks folders are rows
+    // like any project's, and listProjects keeps them out of every project list once they are
+    // here; a row not yet pulled has to be kept out the same way, or a new device lists
+    // "Symbols" as a project until the sync brings it down. The fixed ids are what a row
+    // carries (projectStore.userDirOf). A folder under an owner-derived id - a second account
+    // in one browser - cannot be told from its row, and is not filtered.
+    if (USER_DIR_ID_SET.has(r.id)) continue;
     const mine = !r.ownerId || r.ownerId === aUserId;
     if (r.uid && localUids.has(r.uid)) continue;
     if (mine && localIds.has(r.id)) continue;
