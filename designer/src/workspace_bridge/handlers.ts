@@ -25,13 +25,21 @@ import {
   renameStoredProject,
 } from '../home/project_actions.js';
 import { sanitizeProjectName } from '../home/new_project.js';
+import { zipArchive } from '../home/project_archiver.js';
 import {
   listProjectFiles,
   listProjects,
   listSyncMeta,
   localIdForCloudUid,
+  readProjectFile,
 } from '../home/projectStore.js';
-import type { BridgeProject, BridgeRequest, BridgeSession, BridgeSharing } from './protocol.js';
+import type {
+  BridgeDownload,
+  BridgeProject,
+  BridgeRequest,
+  BridgeSession,
+  BridgeSharing,
+} from './protocol.js';
 
 export interface BridgeContext {
   session: () => BridgeSession;
@@ -99,6 +107,21 @@ async function ensureLocal(ctx: BridgeContext, uid: string): Promise<string> {
   const pulled = await localIdForCloudUid(uid);
   if (!pulled) throw new Error('The project could not be brought to this device.');
   return pulled;
+}
+
+/**
+ * The project as one zip, laid out as Archive Project lays it out - one folder named for the
+ * project - so unzipping it anywhere gives the project folder back. Every file, not Archive
+ * Project's allow-list: this is the account's whole copy of the project, not a hand-off.
+ */
+async function downloadProject(id: string, name: string): Promise<BridgeDownload> {
+  const folder = sanitizeProjectName(name) || 'project';
+  const entries: Record<string, Uint8Array> = {};
+  for (const f of (await listProjectFiles(id)) ?? []) {
+    const bytes = await readProjectFile(id, f.name);
+    if (bytes) entries[`${folder}/${f.name}`] = bytes;
+  }
+  return { name: `${folder}.zip`, bytes: zipArchive(entries) };
 }
 
 function needCloud(ctx: BridgeContext): void {
@@ -197,6 +220,20 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
     case 'prepareOpen':
       await ensureLocal(ctx, r.uid);
       return null;
+
+    case 'preview': {
+      // Drawn here, where the files can be read; brought to this device first if it has only
+      // ever been opened elsewhere, as opening it would. The plotters load on first use.
+      const id = await ensureLocal(ctx, r.uid);
+      const { previewProject } = await import('./preview.js');
+      return previewProject(id);
+    }
+
+    case 'download': {
+      const id = await ensureLocal(ctx, r.uid);
+      const p = await projectOf(ctx, r.uid);
+      return downloadProject(id, p.name);
+    }
 
     case 'signOut':
       await ctx.signOut();

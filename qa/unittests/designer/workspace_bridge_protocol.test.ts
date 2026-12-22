@@ -93,6 +93,19 @@ describe('what counts as a request', () => {
     expect(parseEnvelope(env({ op: 'prepareOpen', uid: 42 }))).toBeNull();
   });
 
+  it('takes a preview or a download for one real uid and nothing else', () => {
+    expect(parseEnvelope(env({ op: 'preview', uid: UID, extra: 1 }))?.request).toEqual({
+      op: 'preview',
+      uid: UID,
+    });
+    expect(parseEnvelope(env({ op: 'download', uid: UID }))?.request).toEqual({
+      op: 'download',
+      uid: UID,
+    });
+    expect(parseEnvelope(env({ op: 'preview', uid: 'not-a-uid' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'download' }))).toBeNull();
+  });
+
   it('only ever grants editor or viewer, never owner', () => {
     expect(
       parseEnvelope(env({ op: 'setRole', uid: UID, userId: USER, role: 'viewer' }))?.request,

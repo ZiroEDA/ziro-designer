@@ -87,6 +87,28 @@ export interface BridgeSharing {
   link: string | null;
 }
 
+/**
+ * One document of a project, drawn: the file it came from and its plot as SVG, or why it could
+ * not be drawn.
+ */
+export interface BridgeDocument {
+  file: string;
+  svg: string | null;
+  error?: string;
+}
+
+/** A project's pictures: its root schematic and its board (preview.ts). */
+export interface BridgePreview {
+  schematic: BridgeDocument | null;
+  board: BridgeDocument | null;
+}
+
+/** A project as one zip, for the workspace to save. */
+export interface BridgeDownload {
+  name: string;
+  bytes: Uint8Array;
+}
+
 /** Every request, by operation. `args` is exactly what each one reads. */
 export type BridgeRequest =
   | { op: 'session' }
@@ -102,6 +124,8 @@ export type BridgeRequest =
   | { op: 'delete'; uid: string }
   | { op: 'create'; name: string }
   | { op: 'prepareOpen'; uid: string }
+  | { op: 'preview'; uid: string }
+  | { op: 'download'; uid: string }
   | { op: 'signOut' };
 
 export type BridgeOp = BridgeRequest['op'];
@@ -201,6 +225,8 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
     case 'sharing':
     case 'delete':
     case 'prepareOpen':
+    case 'preview':
+    case 'download':
       return isUid(r.uid) ? { op: r.op, uid: r.uid } : null;
     case 'invite':
       return isUid(r.uid) && isStr(r.email, 320) && r.email.includes('@') && isMemberRole(r.role)
