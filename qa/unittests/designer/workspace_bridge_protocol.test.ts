@@ -106,6 +106,15 @@ describe('what counts as a request', () => {
     expect(parseEnvelope(env({ op: 'download' }))).toBeNull();
   });
 
+  it('lists the Recycle Bin, and restores or deletes for good one real uid', () => {
+    expect(parseEnvelope(env({ op: 'binned', uid: UID }))?.request).toEqual({ op: 'binned' });
+    for (const op of ['restore', 'purge']) {
+      expect(parseEnvelope(env({ op, uid: UID }))?.request).toEqual({ op, uid: UID });
+      expect(parseEnvelope(env({ op, uid: 'nope' }))).toBeNull();
+      expect(parseEnvelope(env({ op }))).toBeNull();
+    }
+  });
+
   it("lists one of the account's four library folders, and not Templates", () => {
     for (const kind of ['symbols', 'footprints', 'models3d', 'designBlocks']) {
       expect(parseEnvelope(env({ op: 'library', kind, extra: 1 }))?.request).toEqual({

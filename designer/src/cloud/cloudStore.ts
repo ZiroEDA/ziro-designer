@@ -192,7 +192,14 @@ const bytesToB64 = (u: Uint8Array): string => {
  * rather than an inference.
  */
 export async function cloudListMeta(): Promise<
-  { id: string; version: number; uid?: string; ownerId?: string; encrypted?: boolean }[]
+  {
+    id: string;
+    version: number;
+    uid?: string;
+    ownerId?: string;
+    encrypted?: boolean;
+    deleted?: boolean;
+  }[]
 > {
   const rows = await need().listProjects();
   return rows.map((r) => ({
@@ -205,7 +212,20 @@ export async function cloudListMeta(): Promise<
     ...(r.user_id ? { ownerId: r.user_id } : {}),
     // Whether the row carries enc_meta; absent from a backend that does not say.
     ...(r.encrypted !== undefined ? { encrypted: r.encrypted } : {}),
+    ...(r.deleted ? { deleted: true } : {}),
   }));
+}
+
+/**
+ * Put a project the signed-in user owns in the Recycle Bin, or take it out. The row stays, so
+ * every other device sees "binned" and drops its copy rather than pushing it back (sync.ts);
+ * restoring makes it a row the devices do not have, which they pull. Deleting for good is
+ * {@link cloudDelete}.
+ */
+export async function cloudSetDeleted(uid: string, deleted: boolean): Promise<void> {
+  const be = need();
+  if (!be.setDeleted) throw new Error('This server has no Recycle Bin.');
+  await be.setDeleted(uid, deleted ? new Date().toISOString() : null);
 }
 
 /**
@@ -223,7 +243,15 @@ export async function cloudListMeta(): Promise<
  * Empty on a backend without a catalog.
  */
 export async function cloudCatalog(): Promise<
-  { id: string; uid?: string; ownerId?: string; name: string; updatedAt: number | null }[]
+  {
+    id: string;
+    uid?: string;
+    ownerId?: string;
+    name: string;
+    updatedAt: number | null;
+    /** When it was binned; absent while it is not in the Recycle Bin. */
+    deletedAt?: number;
+  }[]
 > {
   const be = need();
   if (!be.listCatalog) return [];
@@ -238,12 +266,14 @@ export async function cloudCatalog(): Promise<
       }
     }
     const at = r.updated_at ? Date.parse(r.updated_at) : Number.NaN;
+    const binned = r.deleted_at ? Date.parse(r.deleted_at) : Number.NaN;
     return {
       id: r.id,
       ...(r.uid ? { uid: r.uid } : {}),
       ...(r.user_id ? { ownerId: r.user_id } : {}),
       name,
       updatedAt: Number.isFinite(at) ? at : null,
+      ...(Number.isFinite(binned) ? { deletedAt: binned } : {}),
     };
   });
   return named.filter((r) => r.name !== '');

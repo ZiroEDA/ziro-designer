@@ -39,6 +39,14 @@ function unwrap<T>(r: { data: T; error: { message?: string } | null }, what: str
  * Not an error for us: paths are content hashes, so an existing object at the
  * path already holds exactly the bytes we were about to write.
  */
+/**
+ * PostgREST's answer to a select naming a column this database does not have yet - a migration
+ * not run. Only this falls back; an expired token or a network failure must still reject.
+ */
+function isMissingColumn(error: { code?: string; message?: string }): boolean {
+  return error.code === '42703' || /column .* does not exist/i.test(error.message ?? '');
+}
+
 function isAlreadyExists(error: { message?: string; statusCode?: string } | null): boolean {
   if (!error) return false;
   const msg = (error.message ?? '').toLowerCase();
@@ -82,17 +90,29 @@ export function supabaseBackend(): CloudBackend {
       // `uid` and `user_id` come back because this listing now spans two
       // accounts: row-level security returns projects shared with the signed-in
       // user alongside their own, and `id` alone cannot tell them apart.
-      const withIdentity = await db.from('projects').select('id, uid, user_id, version, enc_meta');
+      let withIdentity = await db
+        .from('projects')
+        .select('id, uid, user_id, version, enc_meta, deleted_at');
+      // A database without the Recycle Bin migration has no `deleted_at`, and nothing is binned
+      // there: ask again without it rather than fall all the way to the legacy listing below,
+      // which drops `uid` and `user_id` and would read every shared row as the user's own.
+      if (withIdentity.error && isMissingColumn(withIdentity.error))
+        withIdentity = await db.from('projects').select('id, uid, user_id, version, enc_meta');
       if (!withIdentity.error) {
         return (
-          (withIdentity.data ?? []) as {
+          (withIdentity.data ?? []) as unknown as {
             id: string;
             version: number;
             uid?: string;
             user_id?: string;
             enc_meta?: string | null;
+            deleted_at?: string | null;
           }[]
-        ).map(({ enc_meta, ...r }) => ({ ...r, encrypted: enc_meta != null }));
+        ).map(({ enc_meta, deleted_at, ...r }) => ({
+          ...r,
+          encrypted: enc_meta != null,
+          ...(deleted_at ? { deleted: true } : {}),
+        }));
       }
 
       // A database whose `uid` migration has not been run has no such column,
@@ -106,10 +126,8 @@ export function supabaseBackend(): CloudBackend {
       // expired token or a network failure must still reject, because a
       // listing that quietly returns fewer projects than the account has is
       // exactly the shape that makes a sync push a stale copy over a good one.
-      const missingColumn =
-        withIdentity.error.code === '42703' ||
-        /column .* does not exist/i.test(withIdentity.error.message ?? '');
-      if (!missingColumn) throw new Error(`list projects: ${withIdentity.error.message}`);
+      if (!isMissingColumn(withIdentity.error))
+        throw new Error(`list projects: ${withIdentity.error.message}`);
 
       const legacy = unwrap(await db.from('projects').select('id, version'), 'list projects');
       // No `uid` and no `user_id`, which is what the sync layer already reads as
@@ -121,11 +139,16 @@ export function supabaseBackend(): CloudBackend {
     async listCatalog() {
       // No fallback: a database without these columns answers with an error, and the caller
       // then lists what is on the device, as it did before this existed.
-      const { data, error } = await db
+      let res = await db
         .from('projects')
-        .select('id, uid, user_id, version, name, enc_meta, updated_at');
-      if (error) throw new Error(`list catalog: ${error.message}`);
-      return (data ?? []) as CatalogRow[];
+        .select('id, uid, user_id, version, name, enc_meta, updated_at, deleted_at');
+      // Before the Recycle Bin migration: nothing is binned, so the rows without the column.
+      if (res.error && isMissingColumn(res.error))
+        res = await db
+          .from('projects')
+          .select('id, uid, user_id, version, name, enc_meta, updated_at');
+      if (res.error) throw new Error(`list catalog: ${res.error.message}`);
+      return (res.data ?? []) as unknown as CatalogRow[];
     },
 
     async getProject(id, uid) {
@@ -185,6 +208,18 @@ export function supabaseBackend(): CloudBackend {
     async deleteProject(id) {
       const { error } = await db.from('projects').delete().eq('id', id);
       if (error) throw new Error(`delete project ${id}: ${error.message}`);
+    },
+
+    async setDeleted(uid, at) {
+      // Asks for the row back, because an UPDATE that row-level security filters to nothing is
+      // not an error: a project this user does not own would be "binned" in silence and stay.
+      const { data, error } = await db
+        .from('projects')
+        .update({ deleted_at: at })
+        .eq('uid', uid)
+        .select('uid');
+      if (error) throw new Error(`${at ? 'bin' : 'restore'} ${uid}: ${error.message}`);
+      if (!data?.length) throw new Error('Only the owner of a project can delete or restore it.');
     },
 
     async setLinkAccess(uid, role) {

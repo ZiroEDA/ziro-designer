@@ -153,6 +153,8 @@ export interface CatalogRow {
   name?: string | null;
   enc_meta?: string | null;
   updated_at?: string | null;
+  /** When its owner binned it; null or absent while it is not in the Recycle Bin. */
+  deleted_at?: string | null;
 }
 
 export interface CloudBackend {
@@ -165,7 +167,15 @@ export interface CloudBackend {
    * which case every row is the user's own, which is what it was before.
    */
   listProjects(): Promise<
-    { id: string; version: number; uid?: string; user_id?: string; encrypted?: boolean }[]
+    {
+      id: string;
+      version: number;
+      uid?: string;
+      user_id?: string;
+      encrypted?: boolean;
+      /** In its owner's Recycle Bin: every device drops its copy, none pulls it. */
+      deleted?: boolean;
+    }[]
   >;
 
   /**
@@ -278,6 +288,13 @@ export interface CloudBackend {
    * and only one of them is what closing a link means.
    */
   setLinkAccess?(uid: string, role: 'viewer' | 'editor' | null): Promise<void>;
+
+  /**
+   * Put a project the caller owns in the Recycle Bin (`at`, when) or take it out (null). The row
+   * stays either way; deleting it for good is {@link deleteProject}. Owner-only, by the
+   * `projects_freeze_identity` trigger.
+   */
+  setDeleted?(uid: string, at: string | null): Promise<void>;
 
   /**
    * Who is on a project: the owner and every member, by address.

@@ -43,6 +43,7 @@ export function cloudOnlyFrom(
     ownerId?: string;
     name: string;
     updatedAt: number | null;
+    deletedAt?: number;
   }[],
   aRoles: ReadonlyMap<string, CloudRole>,
   aLocal: readonly { id: string; cloudUid?: string }[],
@@ -59,6 +60,8 @@ export function cloudOnlyFrom(
     // carries (projectStore.userDirOf). A folder under an owner-derived id - a second account
     // in one browser - cannot be told from its row, and is not filtered.
     if (USER_DIR_ID_SET.has(r.id)) continue;
+    // In its owner's Recycle Bin: not a project of the account until it is restored.
+    if (r.deletedAt !== undefined) continue;
     const mine = !r.ownerId || r.ownerId === aUserId;
     if (r.uid && localUids.has(r.uid)) continue;
     if (mine && localIds.has(r.id)) continue;

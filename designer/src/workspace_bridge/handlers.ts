@@ -10,8 +10,14 @@
  * its own about who may do what: the database's policies decide, and a refusal comes back as
  * the error the backend gave.
  */
-import { cloudOnlyProjects } from '../cloud/catalog.js';
-import { cloudBackend, cloudBackendInstalled, cloudCatalog } from '../cloud/cloudStore.js';
+import { cloudOnlyFrom, cloudOnlyProjects } from '../cloud/catalog.js';
+import {
+  cloudBackend,
+  cloudBackendInstalled,
+  cloudCatalog,
+  cloudMemberships,
+  cloudSetDeleted,
+} from '../cloud/cloudStore.js';
 import { shareUrlFor } from '../cloud/invites.js';
 import {
   readSharing,
@@ -24,9 +30,11 @@ import {
   deleteStoredProject,
   renameStoredProject,
 } from '../home/project_actions.js';
+import { deleteProjectHistory } from '../home/local_history_store.js';
 import { sanitizeProjectName } from '../home/new_project.js';
 import { zipArchive } from '../home/project_archiver.js';
 import {
+  deleteProject,
   listProjectFiles,
   listProjects,
   listSyncMeta,
@@ -36,6 +44,8 @@ import {
   userDirId,
 } from '../home/projectStore.js';
 import type {
+  BridgeBinned,
+  BridgeDeleted,
   BridgeDownload,
   BridgeLibraryEntry,
   LibraryKind,
@@ -55,13 +65,20 @@ const userIdOf = (ctx: BridgeContext): string | null => ctx.session().user?.id ?
 /** The account's projects, this device's and the cloud's, as one list. */
 export async function listWorkspaceProjects(userId: string | null): Promise<BridgeProject[]> {
   const [local, meta] = await Promise.all([listProjects(), listSyncMeta()]);
+  // The account's rows, once: what is only there, and what is in the Recycle Bin - a project
+  // binned from another device is still on this one until the sync drops it, and is not listed.
+  const cloud = userId && cloudBackendInstalled();
+  const [rows, roles] = cloud
+    ? await Promise.all([cloudCatalog(), cloudMemberships()])
+    : [[], new Map<string, 'owner' | 'editor' | 'viewer'>()];
+  const binned = new Set(rows.filter((r) => r.deletedAt !== undefined).map((r) => r.uid));
   const metaById = new Map(meta.map((m) => [m.id, m]));
   const out: BridgeProject[] = [];
   for (const p of local) {
     const m = metaById.get(p.id);
     // Every project is given a uid when it is created; a record without one predates that and
     // has no address the workspace could open it at.
-    if (!m?.cloudUid) continue;
+    if (!m?.cloudUid || binned.has(m.cloudUid)) continue;
     out.push({
       uid: m.cloudUid,
       name: p.name,
@@ -76,8 +93,8 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
       bytes: p.bytes,
     });
   }
-  if (userId && cloudBackendInstalled()) {
-    for (const c of await cloudOnlyProjects(userId)) {
+  if (userId && cloud) {
+    for (const c of cloudOnlyFrom(userId, rows, roles, meta)) {
       if (!c.uid) continue;
       out.push({
         uid: c.uid,
@@ -261,12 +278,57 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
     case 'delete': {
       const userId = userIdOf(ctx);
       const id = await localIdForCloudUid(r.uid);
+      // The owner's project, in the account: to the Recycle Bin, and off this device - the other
+      // devices drop theirs when they see it binned (sync.ts). A project only on this device, or
+      // with no account to bin it in, has no bin to go to and is deleted, as before.
+      const p = userId && cloudBackendInstalled() ? await projectOf(ctx, r.uid) : null;
+      if (p?.role === 'owner' && p.inCloud) {
+        await cloudSetDeleted(r.uid, true);
+        if (id) await deleteProject(id);
+        return { binned: true } satisfies BridgeDeleted;
+      }
       if (id) await deleteStoredProject(id, userId);
       else if (userId) {
         // Only in the account: there is no local record to remove, only the cloud copy (or,
         // on a shared project, the membership).
         await deleteCloudProject(r.uid, userId);
       }
+      return { binned: false } satisfies BridgeDeleted;
+    }
+
+    case 'binned': {
+      const userId = userIdOf(ctx);
+      if (!userId || !cloudBackendInstalled()) return [];
+      return (await cloudCatalog())
+        .filter((c) => c.deletedAt !== undefined && c.uid && (!c.ownerId || c.ownerId === userId))
+        .map(
+          (c): BridgeBinned => ({
+            uid: c.uid!,
+            name: c.name,
+            deletedAt: c.deletedAt!,
+            updatedAt: c.updatedAt,
+          }),
+        );
+    }
+
+    case 'restore': {
+      needCloud(ctx);
+      // Back in the account: a row this device does not hold, so the list shows it at once and
+      // opening it pulls it, as any project from another device.
+      await cloudSetDeleted(r.uid, false);
+      return null;
+    }
+
+    case 'purge': {
+      needCloud(ctx);
+      const userId = userIdOf(ctx)!;
+      const row = (await cloudCatalog()).find(
+        (c) => c.uid === r.uid && c.deletedAt !== undefined && (!c.ownerId || c.ownerId === userId),
+      );
+      // Only from the bin: Delete forever is the bin's, never a shortcut past it.
+      if (!row) throw new Error('That project is not in your Recycle Bin.');
+      await deleteCloudProject(r.uid, userId);
+      await deleteProjectHistory(row.id);
       return null;
     }
 

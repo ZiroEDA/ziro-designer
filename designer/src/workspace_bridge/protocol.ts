@@ -109,6 +109,20 @@ export interface BridgeDownload {
   bytes: Uint8Array;
 }
 
+/** A project in its owner's Recycle Bin. */
+export interface BridgeBinned {
+  uid: string;
+  name: string;
+  /** When it was binned. */
+  deletedAt: number;
+  updatedAt: number | null;
+}
+
+/** What Delete did: binned (restorable from the Recycle Bin), or removed for good. */
+export interface BridgeDeleted {
+  binned: boolean;
+}
+
 /**
  * The account's own library folders, as the designer's file manager names them (USER_DIRS):
  * symbol libraries, footprint libraries, 3D models, design blocks. Templates is a folder too,
@@ -146,6 +160,9 @@ export type BridgeRequest =
   | { op: 'preview'; uid: string }
   | { op: 'download'; uid: string }
   | { op: 'library'; kind: LibraryKind }
+  | { op: 'binned' }
+  | { op: 'restore'; uid: string }
+  | { op: 'purge'; uid: string }
   | { op: 'signOut' };
 
 export type BridgeOp = BridgeRequest['op'];
@@ -239,6 +256,7 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
   switch (r.op) {
     case 'session':
     case 'projects':
+    case 'binned':
     case 'signOut':
       return { op: r.op };
     case 'files':
@@ -247,6 +265,8 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
     case 'prepareOpen':
     case 'preview':
     case 'download':
+    case 'restore':
+    case 'purge':
       return isUid(r.uid) ? { op: r.op, uid: r.uid } : null;
     case 'library':
       return (LIBRARY_KINDS as readonly unknown[]).includes(r.kind)

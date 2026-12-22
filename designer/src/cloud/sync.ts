@@ -47,6 +47,7 @@
 
 import {
   claimProject,
+  deleteProject,
   exportManifest,
   exportProject,
   forkLocalCopy,
@@ -376,6 +377,29 @@ export async function syncAllProjects(
       });
     }
 
+    // In its owner's Recycle Bin (the Workspace's Delete): never pushed, never pulled. Checked
+    // before the versions, because binning is an update and moves the version.
+    //
+    // A copy with nothing unpushed is dropped from this device; its history stays, and a restore
+    // pulls the project back under the same id and finds it. Not pushed back: that is what a
+    // vanished row used to cause (below), and why a binned row stays and says so.
+    //
+    // A copy with edits the account does not have is left exactly as it is. Pushing them is
+    // refused (the version moved), and the pull that refusal falls back to would weigh them
+    // against the bin's copy as a conflict - for a project its owner has thrown away. Kept here,
+    // they are not lost: restored, it syncs as any concurrent edit; deleted for good, the row is
+    // gone and this copy goes up as the project it now is.
+    if (there?.deleted) {
+      if (!here.diverged) {
+        try {
+          await deleteProject(here.id);
+        } catch (e) {
+          console.warn(`sync: could not remove binned project ${here.id}:`, e);
+        }
+      }
+      continue;
+    }
+
     // Local only: a project made on this machine, or one the cloud has never
     // seen. Pushed as base 0, which asserts no such row exists.
     if (!there) {
@@ -420,6 +444,8 @@ export async function syncAllProjects(
   // just shared with this user. Nothing here to weigh against them.
   for (const there of cloudMeta) {
     if (matched.has(there)) continue;
+    // Binned: nothing to bring down until its owner restores it.
+    if (there.deleted) continue;
     const role = roleOf(there);
     // A shared project is filed under its `uid`, never under the id its owner's
     // browser gave it: that id may already name a project of this user's, and
