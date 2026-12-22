@@ -5483,7 +5483,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   align-items: center;
   justify-content: center;
   width: calc(var(--titlebar-height) - 4px);
-  height: calc(var(--titlebar-height) - 4px);
+  /* A disc: its side is stated once, above, and the height follows it. */
+  aspect-ratio: 1;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 50%;
