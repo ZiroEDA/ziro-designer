@@ -2,31 +2,23 @@
 // Copyright (C) 2026 ZiroEDA and contributors.
 // Portions derived from KiCad, copyright The KiCad Developers. See NOTICE.md.
 /**
- * The account, bottom-left, with everything about it behind one button - there signed out too.
- * An account is optional (auth/explore.ts), so its button is not a sign-in prompt in the title bar
- * but this one place, the same whether or not anyone is signed in: signed out it is a person glyph
- * whose menu offers the source, the community chat, then Sign in; signed in, the avatar and the account's rows.
+ * The account, top right of the project manager, with everything about it behind one button -
+ * there signed out too. An account is optional (auth/explore.ts), so its button is not a
+ * sign-in prompt but this one place, the same whether or not anyone is signed in: signed out it
+ * is a person glyph whose menu offers the source, the community chat, then Sign in; signed in,
+ * the avatar and the account's rows.
  *
- * No upstream counterpart, and that is the whole reason it looks like this. A
- * KiCad frame has no account, so there is no menu row and no toolbar slot for
- * one — and the previous attempt put the email and a Sign out link straight
- * into the menu bar, which is a row that is otherwise upstream's exactly. Three
- * undifferentiated text links crowded next to `Help` is what that produced.
+ * No upstream counterpart: a KiCad frame has no account, so there is no menu row and no toolbar
+ * slot for one - and the first attempt put the email and a Sign out link straight into the menu
+ * bar, a row that is otherwise upstream's exactly. It then lived at the foot of the manager's
+ * left bar, an activity bar's corner; on 2026-12-22 it moved to the right end of the title bar,
+ * after Share, where a web app keeps the person who is signed in (the user's call).
  *
- * So it goes at the foot of the project manager's own left bar, which is where
- * an activity bar puts it — VS Code, Linear, Notion all reach for the same
- * corner. A deliberate divergence rather than an oversight: `KICAD_MANAGER_FRAME`
- * has that bar and has nothing like this in it.
+ * It states no size of its own: shell.css makes it a disc inside the title bar's strip, so
+ * --titlebar-height answers the question once.
  *
- * It states no size of its own. `.ze-mgrbar` already decides its buttons are
- * 32px on a 34px bar, measured off the real pane, so an avatar that named its
- * own would be a second answer to a question the bar has already answered.
- * `margin-top: auto` is the only placement here, which sinks it to the bottom
- * of the bar's flex column however many tools are above it.
- *
- * The popup is `.ze-dropdown` — the menu bar's own popup — opening to the side
- * and upward, because the bar is 34px wide and at the bottom of the window. Its
- * rows are `.ze-mitem` with the same spans `MenuEntry` writes, so a row here is
+ * The popup is `.ze-dropdown` - the menu bar's own popup - hanging below the avatar from its
+ * right edge. Its rows are `.ze-mitem` with the same spans `MenuEntry` writes, so a row here is
  * a menu row rather than something that merely resembles one.
  */
 

@@ -1858,6 +1858,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   margin-left: auto;
   display: flex;
   align-items: center;
+  /* Share and the account sit side by side here, spaced as the strip spaces its own items. */
+  gap: inherit;
 }
 .ze-titlebar-title {
   position: absolute;
@@ -5458,18 +5460,15 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 }
 /* Cloud-sync status pill (bottom-right, non-blocking): shows pull/push counts
    while projects sync on sign-in, then a brief "synced" confirmation. */
-/* The signed-in account, at the foot of the project manager's left bar. See
-   `ui/AccountButton.tsx` for why it is there and not in the menu bar.
+/* The account, at the right end of the project manager's title bar, after Share. See
+   `ui/AccountButton.tsx` for why it is not a row of the menu bar.
 
-   It states no size. `.ze-mgrbar` above already decides that its buttons are
-   32px on a 34px bar, measured off the real pane, and `.ze-mgrbar button`
-   applies it -- so naming a size here would be a second answer to a question
-   already answered, and the two would drift the moment the bar was remeasured.
-   `auto` is the whole placement: it sinks to the bottom of the bar's flex
-   column however many tools sit above it. */
+   It states no size of its own: a disc 2px inside the title bar's strip on each side, so
+   --titlebar-height decides it, and the strip's own 6px gap (.ze-titlebar-right inherits it)
+   spaces it from Share. */
 .ze-account-fab {
   position: relative;
-  margin-top: auto;
+  display: flex;
 }
 /* Scoped to the bar, and it has to be: `.ze-mgrbar button` states
    `border-radius: 0` at (0,1,1) and a bare `.ze-account-avatar` is (0,1,0), so
@@ -5479,25 +5478,42 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 
    No hover of its own: `.ze-mgrbar button:hover` already paints one, and every
    other button in the bar gets it. */
-.ze-mgrbar .ze-account-avatar {
+.ze-account-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--titlebar-height) - 4px);
+  height: calc(var(--titlebar-height) - 4px);
+  padding: 0;
+  border: 1px solid transparent;
   border-radius: 50%;
   /* The picture is square and the button is round, so the corners have to go
      somewhere. */
   overflow: hidden;
+  background: transparent;
   /* A button takes the user-agent font unless something says otherwise, which
      is how the drawing sheet's tabs ended up in Arial. */
   font: inherit;
-  /* The reference's avatar text: white and bold on a disc whose colour
-     arrives inline from the address (auth/avatar_color.ts). Its size is the
-     bar's own font, as every other glyph in the bar. */
-  color: var(--avatar-fg);
+  /* The reference's avatar text: white and bold on a disc whose colour arrives
+     inline from the address (auth/avatar_color.ts), at half the strip so the
+     initial fills the disc the way it filled the old 32px one. */
+  font-size: calc(var(--titlebar-height) / 2);
   font-weight: bold;
+  line-height: 1;
+  color: var(--avatar-fg);
   cursor: pointer;
 }
-/* Signed out: no disc, only its outline - the bar button's own 1px border, drawn in the neutral
-   colour the glyph inside it takes too. Stated at (0,3,0) so the bar's hover, which repaints the
-   border, cannot take the ring away. */
-.ze-mgrbar .ze-account-avatar.guest {
+/* The title bar has no button hover of its own to borrow, so this is the chrome's. */
+.ze-account-avatar:hover {
+  box-shadow: 0 0 0 2px var(--chrome-hover);
+}
+.ze-account-avatar svg {
+  width: 75%;
+  height: 75%;
+}
+/* Signed out: no disc, only its outline - the avatar's own 1px border, drawn in the neutral
+   colour the glyph inside it takes too. */
+.ze-account-avatar.guest {
   color: var(--avatar-guest-fg);
   border-color: currentColor;
 }
@@ -5520,18 +5536,18 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 /* Fills the button, whatever the provider's picture happens to measure --
    Google serves a square, but nothing about the URL promises one, and `cover`
    crops rather than distorting a face. */
-.ze-mgrbar .ze-account-avatar img {
+.ze-account-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-/* The bar is 34px wide and this sits at the bottom of it, so the popup goes to
-   the side and upward. `.ze-dropdown` is the menu bar's own, which hangs below
-   its row; only the edges it hangs from change. */
+/* Top right, so the popup hangs below the avatar from its right edge, as a web app's
+   account menu does. `.ze-dropdown` is the menu bar's own popup; only the edge it hangs
+   from changes. */
 .ze-account-menu {
-  top: auto;
-  bottom: 0;
-  left: 100%;
+  top: calc(100% + 2px);
+  right: 0;
+  left: auto;
 }
 
 .ze-sync-pill {

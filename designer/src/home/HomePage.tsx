@@ -2340,12 +2340,40 @@ export function HomePage({
         // LOCKFILE on the project directory, which a browser has no equivalent
         // of - "you cannot save to this" is the part that survives.)
         title={managerTitle(picked ? projName : null, PRODUCT, demoOpen)}
-        // No sign-in prompt in the title bar: an account is optional, and its one place is the
-        // account button at the foot of the left bar, signed in or out.
+        // Share, then the account: top right, where a web app keeps the person signed in (the
+        // user's call, 12-22; it was the foot of the left bar). An account is optional, so it
+        // is the same button signed in or out - never a separate sign-in prompt.
         titleRight={
-          session && openProjectId ? (
-            <ShareButton projectId={openProjectId} projectName={projName || 'this project'} />
-          ) : null
+          <>
+            {session && openProjectId && (
+              <ShareButton projectId={openProjectId} projectName={projName || 'this project'} />
+            )}
+            {session ? (
+              <AccountButton
+                email={session.user.email ?? ''}
+                photoUrl={profilePhotoUrl(session.user.user_metadata)}
+                onSignOut={() => void signOut()}
+                onRecoveryKey={() => {
+                  void recoveryKeyMnemonic().then((words) => {
+                    if (words) setShownRecoveryKey(words);
+                  });
+                }}
+                onDeleteAccount={() => setDeletingAccount(true)}
+                chatUrl={COMMUNITY_CHAT_URL}
+                sourceUrl={URL_GET_INVOLVED}
+                workspaceUrl={WORKSPACE_URL}
+              />
+            ) : (
+              <AccountButton
+                email={null}
+                // A build without accounts (a self-hosted one, say) has nothing to sign in to.
+                onSignIn={authEnabled ? () => toAuth('signin') : undefined}
+                chatUrl={COMMUNITY_CHAT_URL}
+                sourceUrl={URL_GET_INVOLVED}
+                workspaceUrl={WORKSPACE_URL}
+              />
+            )}
+          </>
         }
       />
 
@@ -2376,35 +2404,6 @@ export function HomePage({
                 <img src={mgrUrl(t.icon)} alt="" />
               </button>
             ),
-          )}
-          {/* Last in the bar, so it sits at its foot the way an activity bar's
-              account button does. A deliberate divergence: upstream has this
-              bar and has nothing like this in it, because a KiCad frame has no
-              account to show. */}
-          {session ? (
-            <AccountButton
-              email={session.user.email ?? ''}
-              photoUrl={profilePhotoUrl(session.user.user_metadata)}
-              onSignOut={() => void signOut()}
-              onRecoveryKey={() => {
-                void recoveryKeyMnemonic().then((words) => {
-                  if (words) setShownRecoveryKey(words);
-                });
-              }}
-              onDeleteAccount={() => setDeletingAccount(true)}
-              chatUrl={COMMUNITY_CHAT_URL}
-              sourceUrl={URL_GET_INVOLVED}
-              workspaceUrl={WORKSPACE_URL}
-            />
-          ) : (
-            <AccountButton
-              email={null}
-              // A build without accounts (a self-hosted one, say) has nothing to sign in to.
-              onSignIn={authEnabled ? () => toAuth('signin') : undefined}
-              chatUrl={COMMUNITY_CHAT_URL}
-              sourceUrl={URL_GET_INVOLVED}
-              workspaceUrl={WORKSPACE_URL}
-            />
           )}
         </div>
         {/* The account's dialogs: the frame's, not the bar's - inside the bar, its icon-button
