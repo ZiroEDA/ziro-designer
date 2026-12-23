@@ -15,6 +15,7 @@ import { PLOT_FORMAT } from '@ziroeda/common/plotters/plotter.js';
 import { readSchematic } from '@ziroeda/eeschema';
 import { sheetToSvg } from '@ziroeda/eeschema/sch_plotter.js';
 import { KICAD_DEFAULT } from '@ziroeda/eeschema/sch_render_settings.js';
+import type { BOARD } from '@ziroeda/pcbnew/board.js';
 import { ParseBoard } from '@ziroeda/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.js';
 import { DRILL_MARKS, PCB_PLOT_PARAMS } from '@ziroeda/pcbnew/pcb_plot_params.js';
 import { PCB_PLOTTER } from '@ziroeda/pcbnew/pcb_plotter.js';
@@ -72,10 +73,21 @@ export const PREVIEW_LAYERS = ['B.Cu', 'F.Cu', 'F.SilkS', 'Edge.Cuts'] as const;
  * shapes, precision 4, no drawing sheet, references and values on.
  */
 export function boardSvg(text: string, fileName: string): string {
-  const board = ParseBoard(text);
+  return plotBoardSvg(ParseBoard(text), fileName);
+}
+
+/**
+ * A board already read, plotted as {@link boardSvg} plots one, on `layerNames` - the footprint
+ * pictures (parts.ts) plot a board made for one footprint, as `fp export svg` does.
+ */
+export function plotBoardSvg(
+  board: BOARD,
+  fileName: string,
+  layerNames: readonly string[] = PREVIEW_LAYERS,
+): string {
   board.SetFileName(`/${fileName}`);
 
-  const layers = PREVIEW_LAYERS.map((l) => LSET.NameToLayer(l) as PCB_LAYER_ID);
+  const layers = layerNames.map((l) => LSET.NameToLayer(l) as PCB_LAYER_ID);
   const o = new PCB_PLOT_PARAMS();
   o.SetFormat(PLOT_FORMAT.SVG);
   o.SetScale(1);
@@ -96,7 +108,7 @@ export function boardSvg(text: string, fileName: string): string {
   const out = new Map<string, Uint8Array>();
   const plotter = new PCB_PLOTTER(board, null, o);
   const { success } = plotter.Plot(
-    `preview/${fileName.replace(/\.kicad_pcb$/, '.svg')}`,
+    `preview/${fileName.replace(/\.kicad_(pcb|mod)$/, '.svg')}`,
     layers,
     [],
     false,

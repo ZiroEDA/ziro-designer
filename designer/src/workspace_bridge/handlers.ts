@@ -25,7 +25,7 @@ import {
   removeMemberAndRotate,
   setLinkAccessAndRotate,
 } from '../cloud/project_sharing.js';
-import { deleteCloudProject, pullProjectNow } from '../cloud/sync.js';
+import { deleteCloudProject, pullProjectNow, pushProject } from '../cloud/sync.js';
 import {
   createStoredProject,
   deleteStoredProject,
@@ -36,12 +36,14 @@ import { sanitizeProjectName } from '../home/new_project.js';
 import { zipArchive } from '../home/project_archiver.js';
 import {
   deleteProject,
+  deleteProjectPath,
   listProjectFiles,
   listProjects,
   listSyncMeta,
   localIdForCloudUid,
   type ProjectFileMeta,
   readProjectFile,
+  updateProjectFiles,
   userDirId,
 } from '../home/projectStore.js';
 import type {
@@ -62,6 +64,12 @@ export interface BridgeContext {
 }
 
 const userIdOf = (ctx: BridgeContext): string | null => ctx.session().user?.id ?? null;
+
+/** A stored file as text, or null when it is not there. */
+async function readText(id: string, name: string): Promise<string | null> {
+  const bytes = await readProjectFile(id, name);
+  return bytes ? new TextDecoder().decode(bytes) : null;
+}
 
 /** The account's projects, this device's and the cloud's, as one list. */
 export async function listWorkspaceProjects(userId: string | null): Promise<BridgeProject[]> {
@@ -370,6 +378,49 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
     case 'library': {
       const id = await libraryHere(ctx, r.kind);
       return id ? libraryEntries((await listProjectFiles(id)) ?? []) : [];
+    }
+
+    case 'parts': {
+      const id = await libraryHere(ctx, r.kind);
+      if (!id) return [];
+      const { listParts } = await import('./parts.js');
+      return listParts(r.kind, (await listProjectFiles(id)) ?? [], (n) => readText(id, n));
+    }
+
+    case 'partImage': {
+      const id = await libraryHere(ctx, r.kind);
+      if (!id) return { svg: null };
+      // The plotters load on first use, as a project's preview's do.
+      const { partSvg } = await import('./parts.js');
+      try {
+        const files = (await listProjectFiles(id)) ?? [];
+        return { svg: await partSvg(r.kind, r.part, files, (n) => readText(id, n)) };
+      } catch (e) {
+        return { svg: null, error: e instanceof Error ? e.message : String(e) };
+      }
+    }
+
+    case 'partDownload': {
+      const id = await libraryHere(ctx, r.kind);
+      if (!id) throw new Error('Your library is empty.');
+      const { partDownload } = await import('./parts.js');
+      const files = (await listProjectFiles(id)) ?? [];
+      return partDownload(r.kind, r.parts, files, (n) => readProjectFile(id, n), zipArchive);
+    }
+
+    case 'partDelete': {
+      const id = await libraryHere(ctx, r.kind);
+      if (!id) throw new Error('Your library is empty.');
+      const { partDeletion } = await import('./parts.js');
+      const files = (await listProjectFiles(id)) ?? [];
+      // Worked out in full before anything is written: a refusal leaves the library as it was.
+      const { write, remove } = await partDeletion(r.kind, r.parts, files, (n) => readText(id, n));
+      if (write.length) await updateProjectFiles(id, write);
+      for (const path of remove) await deleteProjectPath(id, path);
+      // The folder is a row of the account like any project: up it goes, as a save sends it.
+      const userId = userIdOf(ctx);
+      if (userId && cloudBackendInstalled()) await pushProject(userId, id);
+      return null;
     }
 
     case 'signOut':

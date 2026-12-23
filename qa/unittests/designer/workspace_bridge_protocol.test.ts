@@ -132,6 +132,39 @@ describe('what counts as a request', () => {
     expect(parseEnvelope(env({ op: 'lock', uid: 'nope', locked: true }))).toBeNull();
   });
 
+  it('names parts by library and name, never by a path out of the folder', () => {
+    const part = { lib: 'Mine.kicad_sym', name: 'R' };
+    expect(parseEnvelope(env({ op: 'parts', kind: 'symbols' }))?.request).toEqual({
+      op: 'parts',
+      kind: 'symbols',
+    });
+    expect(parseEnvelope(env({ op: 'parts', kind: 'templates' }))).toBeNull();
+    expect(
+      parseEnvelope(env({ op: 'partImage', kind: 'symbols', part: { ...part, x: 1 } }))?.request,
+    ).toEqual({ op: 'partImage', kind: 'symbols', part });
+    // a 3D model straight in the folder has an empty library
+    expect(
+      parseEnvelope(env({ op: 'partImage', kind: 'models3d', part: { lib: '', name: 'a.step' } })),
+    ).not.toBeNull();
+    for (const op of ['partDownload', 'partDelete']) {
+      expect(parseEnvelope(env({ op, kind: 'footprints', parts: [part] }))?.request).toEqual({
+        op,
+        kind: 'footprints',
+        parts: [part],
+      });
+      expect(parseEnvelope(env({ op, kind: 'footprints', parts: [] }))).toBeNull();
+      for (const bad of [
+        { lib: '../Other', name: 'R' },
+        { lib: 'A/../../B', name: 'R' },
+        { lib: '/abs', name: 'R' },
+        { lib: 'Mine.pretty', name: 'a/b' },
+        { lib: 'Mine.pretty', name: '' },
+        { lib: 'Mine.pretty' },
+      ])
+        expect(parseEnvelope(env({ op, kind: 'footprints', parts: [part, bad] }))).toBeNull();
+    }
+  });
+
   it("lists one of the account's four library folders, and not Templates", () => {
     for (const kind of ['symbols', 'footprints', 'models3d', 'designBlocks']) {
       expect(parseEnvelope(env({ op: 'library', kind, extra: 1 }))?.request).toEqual({

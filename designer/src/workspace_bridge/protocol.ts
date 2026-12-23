@@ -144,6 +144,31 @@ export interface BridgeLibraryEntry {
   modified: number;
 }
 
+/**
+ * One part in a library folder - a symbol, a footprint, a 3D model, a design block - as the
+ * workspace lists it: EasyEDA's rows are components, not library files.
+ */
+export interface BridgePart {
+  /** The library it is in: `Mine.kicad_sym`, `Mine.pretty`, `Mine.kicad_blocks`; a 3D model's folder. */
+  lib: string;
+  name: string;
+  /** The file it is read from (a design block: its folder). */
+  file: string;
+  modified: number;
+  bytes: number;
+  /** A symbol derived from another. */
+  extends?: string;
+  /** A design block's drawings. */
+  schematic?: boolean;
+  board?: boolean;
+}
+
+/** A part as a request names it. */
+export interface BridgePartRef {
+  lib: string;
+  name: string;
+}
+
 /** Every request, by operation. `args` is exactly what each one reads. */
 export type BridgeRequest =
   | { op: 'session' }
@@ -166,6 +191,10 @@ export type BridgeRequest =
   | { op: 'restore'; uid: string }
   | { op: 'purge'; uid: string }
   | { op: 'lock'; uid: string; locked: boolean }
+  | { op: 'parts'; kind: LibraryKind }
+  | { op: 'partImage'; kind: LibraryKind; part: BridgePartRef }
+  | { op: 'partDownload'; kind: LibraryKind; parts: BridgePartRef[] }
+  | { op: 'partDelete'; kind: LibraryKind; parts: BridgePartRef[] }
   | { op: 'signOut' };
 
 export type BridgeOp = BridgeRequest['op'];
@@ -255,6 +284,27 @@ export function parseEnvelope(data: unknown): BridgeEnvelope | null {
   return request ? { zw: BRIDGE_PROTOCOL, id: d.id, request } : null;
 }
 
+const isKind = (v: unknown): v is LibraryKind => (LIBRARY_KINDS as readonly unknown[]).includes(v);
+
+/**
+ * A part named by its library and name: plain names, never a path out of the folder - no
+ * `..` segment, no leading slash, and a name without a slash of its own.
+ */
+function isPartRef(v: unknown): v is BridgePartRef {
+  if (typeof v !== 'object' || v === null) return false;
+  const { lib, name } = v as Record<string, unknown>;
+  return (
+    // A 3D model straight in the folder has no library: an empty one.
+    typeof lib === 'string' &&
+    lib.length <= 400 &&
+    isStr(name, 400) &&
+    name.length > 0 &&
+    !name.includes('/') &&
+    !lib.startsWith('/') &&
+    !lib.split('/').some((seg) => seg === '..' || seg === '.')
+  );
+}
+
 function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
   switch (r.op) {
     case 'session':
@@ -302,6 +352,25 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
     case 'lock':
       return isUid(r.uid) && typeof r.locked === 'boolean'
         ? { op: 'lock', uid: r.uid, locked: r.locked }
+        : null;
+    case 'parts':
+      return isKind(r.kind) ? { op: 'parts', kind: r.kind } : null;
+    case 'partImage':
+      return isKind(r.kind) && isPartRef(r.part)
+        ? { op: 'partImage', kind: r.kind, part: { lib: r.part.lib, name: r.part.name } }
+        : null;
+    case 'partDownload':
+    case 'partDelete':
+      return isKind(r.kind) &&
+        Array.isArray(r.parts) &&
+        r.parts.length > 0 &&
+        r.parts.length <= 500 &&
+        r.parts.every(isPartRef)
+        ? {
+            op: r.op,
+            kind: r.kind,
+            parts: (r.parts as BridgePartRef[]).map((p) => ({ lib: p.lib, name: p.name })),
+          }
         : null;
     default:
       return null;
