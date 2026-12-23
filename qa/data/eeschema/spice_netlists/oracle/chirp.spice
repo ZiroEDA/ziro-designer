@@ -1,0 +1,6 @@
+.title KiCad schematic
+.include "/spice_netlists/chirp/chirp.lib.spice"
+.tran 10u 100m
+XV1 /out Net-_V1-E2_ chirp
+R1 /out Net-_V1-E2_ 10k
+.end

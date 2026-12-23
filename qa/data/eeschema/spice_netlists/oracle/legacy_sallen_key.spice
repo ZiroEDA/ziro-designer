@@ -1,0 +1,13 @@
+.title KiCad schematic
+.include "/spice_netlists/legacy_sallen_key/ad8051.lib"
+.ac dec 10 1 1Meg
+
+V2 VDD GND DC 10 
+V3 GND VSS DC 10 
+R2 Net-_U1-+_ Net-_C1-Pad2_ 1k
+C1 /lowpass Net-_C1-Pad2_ 100n
+XU1 Net-_U1-+_ /lowpass VDD VSS /lowpass AD8051
+R1 Net-_C1-Pad2_ Net-_R1-Pad2_ 1k
+C2 Net-_U1-+_ GND 100n
+V1 Net-_R1-Pad2_ GND DC 0 AC 1  
+.end

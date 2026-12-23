@@ -18,6 +18,7 @@
     "@ziroeda/kimath": "workspace:*",
     "@ziroeda/kiplatform": "workspace:*",
     "@ziroeda/libc": "workspace:*",
+    "@ziroeda/pegtl": "workspace:*",
     "@ziroeda/picosha2": "workspace:*",
     "@ziroeda/sexpr": "workspace:*",
     "@ziroeda/wx": "workspace:*",

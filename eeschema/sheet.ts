@@ -501,7 +501,7 @@ export class SCH_SHEET_MIXIN {
         loadedSheets.UpdateSymbolInstanceData(newScreen.GetSymbolInstances());
     }
 
-    // `newScreen->MigrateSimModels()`: the simulator's, which is not ported.
+    newScreen.MigrateSimModels();
 
     // Attempt to create new symbol instances using the instance data loaded above.
     loadedSheets.AddNewSymbolInstances(aCurrentSheet, this.Prj().GetProjectName());

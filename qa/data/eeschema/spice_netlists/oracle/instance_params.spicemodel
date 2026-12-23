@@ -1,0 +1,86 @@
+*
+
+.subckt instance_params
+
+
+.include "/spice_netlists/instance_params/instance_params.lib.spice"
+R29 /in Net-_M23-G_ 1k
+M23 +5V Net-_M23-G_ GND GND NMOS_B3SOIDD
+R32 /in Net-_M26-G_ 1k
+M26 GND Net-_M26-G_ +5V +5V PMOS_B3SOIPD
+R31 /in Net-_M25-G_ 1k
+M25 +5V Net-_M25-G_ GND GND NMOS_B3SOIPD
+R30 /in Net-_M24-G_ 1k
+M24 GND Net-_M24-G_ +5V +5V PMOS_B3SOIDD
+M10 +5V Net-_M10-G_ GND GND NMOS_MOS6
+R16 /in Net-_M10-G_ 1k
+V2 +5V GND DC dc=5 
+V1 /in GND DC dc=0 
+R18 /in Net-_M12-G_ 1k
+M12 GND Net-_M12-G_ +5V +5V PMOS_MOS6
+R11 /in Net-_M5-G_ 1k
+R12 /in Net-_M6-G_ 1k
+M3 +5V Net-_M3-G_ GND GND NMOS_MOS3
+R13 /in Net-_M7-G_ 1k
+R7 /in Net-_M1-G_ 1k
+M1 +5V Net-_M1-G_ GND GND NMOS_MOS1
+R8 /in Net-_M2-G_ 1k
+M2 +5V Net-_M2-G_ GND GND NMOS_MOS2
+R9 /in Net-_M3-G_ 1k
+R14 /in Net-_M8-G_ 1k
+M8 GND Net-_M8-G_ +5V +5V PMOS_BSIM1
+M4 +5V Net-_M4-G_ GND GND NMOS_BSIM1
+R10 /in Net-_M4-G_ 1k
+R17 /in Net-_M11-G_ 1k
+M11 GND Net-_M11-G_ +5V +5V PMOS_BSIM2
+M9 +5V Net-_M9-G_ GND GND NMOS_BSIM2
+R15 /in Net-_M9-G_ 1k
+R27 /in Net-_M21-G_ 1k
+M21 +5V Net-_M21-G_ GND GND NMOS_B3SOIFD
+M20 GND Net-_M20-G_ +5V +5V PMOS_BSIM4
+R26 /in Net-_M20-G_ 1k
+M18 +5V Net-_M18-G_ GND GND NMOS_BSIM4
+R24 /in Net-_M18-G_ 1k
+R28 /in Net-_M22-G_ 1k
+M22 GND Net-_M22-G_ +5V +5V PMOS_B3SOIFD
+M17 GND Net-_M17-G_ +5V +5V PMOS_B4SOI
+R23 /in Net-_M17-G_ 1k
+M5 GND Net-_M5-G_ +5V +5V PMOS_MOS1
+M6 GND Net-_M6-G_ +5V +5V PMOS_MOS2
+M14 +5V Net-_M14-G_ GND GND NMOS_MOS9
+R20 /in Net-_M14-G_ 1k
+M7 GND Net-_M7-G_ +5V +5V PMOS_MOS3
+R22 /in Net-_M16-G_ 1k
+M16 +5V Net-_M16-G_ GND GND NMOS_B4SOI
+M13 +5V Net-_M13-G_ GND GND NMOS_BSIM3
+R19 /in Net-_M13-G_ 1k
+M15 GND Net-_M15-G_ +5V +5V PMOS_MOS9
+R21 /in Net-_M15-G_ 1k
+M19 GND Net-_M19-G_ +5V +5V PMOS_BSIM3
+R25 /in Net-_M19-G_ 1k
+M29 +5V Net-_M29-G_ GND GND NMOS_HISIMHV1
+R35 /in Net-_M29-G_ 1k
+R37 /in Net-_M31-G_ 1k
+M31 +5V Net-_M31-G_ GND GND NMOS_HISIMHV2
+R33 /in Net-_M27-G_ 1k
+M27 +5V Net-_M27-G_ GND GND NMOS_HISIM2
+R36 /in Net-_M30-G_ 1k
+M30 GND Net-_M30-G_ +5V +5V PMOS_B3SOIPD
+R2 /in Net-_Q2-B_ 1k
+Q2 +5V Net-_Q2-B_ GND unconnected-_Q2-Substrat-Pad4_ NPN_VBIC
+R34 /in Net-_M28-G_ 1k
+M28 GND Net-_M28-G_ +5V +5V PMOS_HISIM2
+R38 /in Net-_M32-G_ 1k
+M32 GND Net-_M32-G_ +5V +5V PMOS_HISIMHV2
+R1 /in Net-_Q1-B_ 1k
+Q1 +5V Net-_Q1-B_ GND unconnected-_Q1-Substrat-Pad4_ NPN_GUMMELPOON
+R4 /in Net-_Q4-B_ 1k
+Q4 GND Net-_Q4-B_ +5V unconnected-_Q4-Substrat-Pad4_ PNP_GUMMELPOON
+R5 /in Net-_Q5-B_ 1k
+Q5 GND Net-_Q5-B_ +5V unconnected-_Q5-Substrat-Pad4_ PNP_VBIC
+Q6 GND Net-_Q6-B_ +5V unconnected-_Q6-Substrat-Pad4_ NC-Q6-0 PNP_HICUM2
+R6 /in Net-_Q6-B_ 1k
+Q3 +5V Net-_Q3-B_ GND unconnected-_Q3-Substrat-Pad4_ NC-Q3-0 NPN_HICUM2
+R3 /in Net-_Q3-B_ 1k
+
+.ends

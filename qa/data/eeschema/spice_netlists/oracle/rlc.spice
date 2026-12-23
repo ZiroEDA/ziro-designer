@@ -1,0 +1,11 @@
+.title KiCad schematic
+.tran 1u 10m
+Cs1 Net-_Cs1-Pad1_ GND 100u
+Rp1 /Vp GND 1k
+V1 /Vs GND PULSE( 0 1 0 0 0 1u 0 1 ) 
+Rs1 /Vs Net-_Ls1-Pad1_ 1m
+Ls1 Net-_Ls1-Pad1_ Net-_Cs1-Pad1_ 100u
+I1 /Vp GND PULSE( 0 1 0 0 0 1u 0 1 ) 
+Lp1 /Vp GND 100u
+Cp1 /Vp GND 100u
+.end

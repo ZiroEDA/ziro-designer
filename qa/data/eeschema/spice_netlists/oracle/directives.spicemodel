@@ -1,0 +1,22 @@
+*
+
+.subckt directives
+
+
+.subckt RESISTOR 1 2
+R 1 2 1k
+.ends
+.param k=0
+K12 L1 L2 {k}
+.control
+alterparam k=0.9
+reset
+.endc
+L2 GND /out 10u
+R2 /out GND 1Meg
+L1 /in GND 10u
+VDC1 /r GND DC 1 
+XR1 /r GND RESISTOR
+V1 /in GND DC 0 SIN( 0 1 1k ) 
+
+.ends

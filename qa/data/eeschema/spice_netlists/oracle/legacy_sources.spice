@@ -1,0 +1,39 @@
+.title KiCad schematic
+.tran 1n 300n
+V2 /vdc GND DC 2.345 
+R4 /vpulse GND 10k
+R3 /vexp GND 10k
+V1 /vam GND AM( 0.5 1 10Meg 50Meg 20n ) 
+R2 /vdc GND 10k
+V5 /vpwl GND pwl(0 -7 50n -7 51n -3 97n -4 171n -6.5 200n -6.5)
+R1 /vam GND 10k
+V8 /vtrnoise GND TRNOISE( 0.1 0.5n 0 0 0 0 0 ) AC 0 0 
+R8 /vtrnoise GND 10k
+R7 /vsin GND 10k
+V7 /vsin GND DC 0 SIN( 0 1 100Meg 1n 10G ) 
+V6 /vsffm GND SFFM( -5 1 100Meg 5 10Meg ) 
+R6 /vsffm GND 10k
+I2 /idc GND DC 2.345 
+R11 /idc GND 10k
+R10 /iam GND 10k
+I1 /iam GND AM( 0.5 1 10Meg 50Meg 20n ) 
+I8 /itrnoise GND TRNOISE( 0.1 0.5n 0 0 0 0 0 ) AC 0 0 
+R18 /itrrandom GND 10k
+I9 /itrrandom GND TRRANDOM( 1 2 100n 0 1 ) 
+R17 /itrnoise GND 10k
+V9 /vtrrandom GND TRRANDOM( 1 2 100n 0 1 ) 
+I4 /ipulse GND PULSE( -1 1 2n 30n 2n 50n 100n ) 
+I5 /ipwl GND pwl(0 -7 50n -7 51n -3 97n -4 171n -6.5 200n -6.5)
+I6 /isffm GND SFFM( -5 1 100Meg 5 10Meg ) 
+V3 /vexp GND EXP( -4 -1 2n 30n 60n 40n ) 
+R5 /vpwl GND 10k
+R9 /vtrrandom GND 10k
+V4 /vpulse GND PULSE( -1 1 2n 30n 2n 50n 100n ) 
+R16 /isin GND 10k
+R15 /isffm GND 10k
+I7 /isin GND DC 0 SIN( 0 1 100Meg 1n 10G ) 
+R14 /ipwl GND 10k
+I3 /iexp GND EXP( -4 -1 2n 30n 60n 40n ) 
+R13 /ipulse GND 10k
+R12 /iexp GND 10k
+.end

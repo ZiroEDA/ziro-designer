@@ -1,0 +1,14 @@
+*
+
+.subckt potentiometers
+
+
+.model __RV3 potentiometer( r=1k position=0.1 )
+.model __RV2 potentiometer( r=1k position=0.3 )
+.model __RV1 potentiometer( r=1k )
+ARV3 /in /out3 GND __RV3
+ARV2 /in /out2 GND __RV2
+V1 /in GND DC 1 
+ARV1 /in /out1 GND __RV1
+
+.ends

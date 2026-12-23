@@ -1,0 +1,9 @@
+.title KiCad schematic
+.include "/spice_netlists/cmos_not/cmos_not.lib.spice"
+.tran 1u 5m
+M2 /out /in GND GND nmos l=1u w=1u
+VPWR1 +5V GND DC 5 
+M1 /out /in +5V +5V pmos l=1u w=1.4u
+R1 /out GND 10Meg
+VIN1 /in GND DC 2.5 SIN( 2.5 2.5 1k ) 
+.end

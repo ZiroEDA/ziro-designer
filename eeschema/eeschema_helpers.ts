@@ -10,8 +10,8 @@
  *
  * `LoadSchematic` is the load `kicad-cli` runs before `sch erc` and `sch export
  * netlist`, so it is what the kicad-cli oracles here are compared through. Not here:
- * the `SETTINGS_MANAGER` project resolution (the caller hands in the PROJECT), the
- * legacy plugin, and `MigrateSimModels` (no simulator).
+ * the `SETTINGS_MANAGER` project resolution (the caller hands in the PROJECT) and the
+ * legacy plugin.
  *
  * `SetSchEditFrame`'s "is the project already the live one" shortcut
  * (`s_SchEditFrame && project == &mgr.Prj()`) is not ported: it exists to
@@ -100,8 +100,6 @@ export function resolveRootSheetName(
  * beside the file. Files are read through `aReadFile` (absolute path -> text), since
  * there is no disk.
  *
- * Not run: `MigrateSimModels` (no simulator).
- *
  * @return the schematic, or null when the root file will not load.
  */
 export function LoadSchematic(
@@ -152,6 +150,9 @@ export function LoadSchematic(
   sheetList.UpdateSheetInstanceData(rootScreen.GetSheetInstances());
 
   if (rootScreen.GetFileFormatVersionAtLoad() < 20230221) screens.FixLegacyPowerSymbolMismatches();
+
+  for (let screen = screens.GetFirst(); screen; screen = screens.GetNext())
+    screen.MigrateSimModels();
 
   schematic.LoadVariants();
 

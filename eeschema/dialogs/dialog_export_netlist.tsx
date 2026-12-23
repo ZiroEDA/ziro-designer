@@ -18,39 +18,30 @@
 import { useState, type JSX } from 'react';
 import { strToU8, zipSync } from 'fflate';
 import { RPT_SEVERITY_ACTION, RPT_SEVERITY_ERROR, type ReportLine } from '@ziroeda/common';
+import { WX_STRING_REPORTER } from '@ziroeda/common/reporter.js';
 import { RPT_SEVERITY_ALL } from '@ziroeda/common/widgets/wx_html_report_panel.js';
+import type { NETLIST_LIBRARY_URI } from '../netlist_exporters/netlist_exporter_xml.js';
 import {
-  generateSpiceNetlist,
-  serializeSchematic,
-  type NetlistFormat,
-  type Schematic,
-  type LibSymbol,
-} from '../index.js';
-import type { RawFile } from '@ziroeda/common/drawing_sheet/project_sheet.js';
-import { loadProjectSchematic, symbolLibraryUri } from '../cross-probing.js';
-import { WriteNetListText } from '../netlist_exporters/netlist_generator.js';
-import { generateSpiceModelNetlist } from '../netlist_exporters/netlist_exporter_spice_model.js';
+  OPTION_CUR_SHEET_AS_ROOT,
+  OPTION_SAVE_ALL_CURRENTS,
+  OPTION_SAVE_ALL_DISSIPATIONS,
+  OPTION_SAVE_ALL_EVENTS,
+  OPTION_SAVE_ALL_VOLTAGES,
+  OPTION_SIM_COMMAND,
+} from '../netlist_exporters/netlist_exporter_spice.js';
+import { type NetlistFormat, WriteNetListText } from '../netlist_exporters/netlist_generator.js';
 import type { SCHEMATIC } from '../schematic.js';
 import { DIALOG_EXPORT_NETLIST_BASE } from './dialog_export_netlist_base.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { _HKI } from '@ziroeda/include/i18n_utility.js';
 
 interface Props {
-  doc: Schematic;
-  libById: Map<string, LibSymbol>;
-  /**
-   * The project as files - every sheet, the `.kicad_pro`, the `sym-lib-table` - with the
-   * root schematic's name, so the export covers the whole hierarchy the way
-   * `WriteNetListFile` does. Without it the open sheet is exported on its own.
-   */
-  projectFiles?: () => { files: readonly RawFile[]; rootFile: string; rootPro?: string };
+  /** `m_editFrame->Schematic()`. */
+  schematic: SCHEMATIC;
+  /** Where the symbol libraries the netlist names are kept (the `sym-lib-table`). */
+  symbolLibraryUri?: NETLIST_LIBRARY_URI;
   /** Suggested output base name (sheet/project name, no extension). */
   baseName: string;
-  /**
-   * `Project().GetProjectName()`, which names the SPICE Model page's
-   * `.subckt`. Falls back to `baseName` for a schematic with no project.
-   */
-  projectName?: string;
   /**
    * Hand the netlist to the App, which downloads it, as plotting does. When
    * absent the dialog streams the download itself.
@@ -59,11 +50,9 @@ interface Props {
   onClose: () => void;
 }
 
-type ExportTab = NetlistFormat | 'spice' | 'spicemodel';
-
 // The constructor's page order and titles, each with the label its Install* adds
 // (dialog_export_netlist.cpp:270-297, 345-401).
-const TABS: { id: ExportTab; label: string; ext: string; note: string }[] = [
+const TABS: { id: NetlistFormat; label: string; ext: string; note: string }[] = [
   { id: 'kicadxml', label: 'KiCad', ext: 'xml', note: _HKI('Export netlist in KiCad format') },
   {
     id: 'orcadpcb2',
@@ -86,24 +75,10 @@ const TABS: { id: ExportTab; label: string; ext: string; note: string }[] = [
   },
 ];
 
-/**
- * m_CurSheetAsRoot: the record exporter walks the open sheet only, which is the option ticked,
- * so it shows ticked and greyed until the live switch can export the whole hierarchy.
- */
-const CUR_SHEET_AS_ROOT = {
-  label: _HKI('Use current sheet as root'),
-  title: _HKI('Export netlist only for the current sheet'),
-  value: true,
-  enabled: false,
-  onChange: () => {},
-};
-
 export function DialogExportNetlist({
-  doc,
-  libById,
-  projectFiles,
+  schematic,
+  symbolLibraryUri,
   baseName,
-  projectName = baseName,
   onOutputFile,
   onClose,
 }: Props): JSX.Element {
@@ -114,23 +89,15 @@ export function DialogExportNetlist({
   const [severities, setSeverities] = useState<number>(RPT_SEVERITY_ALL);
   const report = (message: string, severity: number): void =>
     setMessages((prev) => [...prev, { message, severity, location: 'body' }]);
-  const [tab, setTab] = useState<ExportTab>('kicadxml');
+  const [tab, setTab] = useState<NetlistFormat>('kicadxml');
   // The Spice page's options (DIALOG_EXPORT_NETLIST's spice checkboxes).
   const [saveAllVoltages, setSaveAllVoltages] = useState(false);
   const [saveAllCurrents, setSaveAllCurrents] = useState(false);
   const [saveAllDissipations, setSaveAllDissipations] = useState(false);
+  // m_CurSheetAsRoot, one per page that has it.
+  const [curSheetAsRoot, setCurSheetAsRoot] = useState<Partial<Record<NetlistFormat, boolean>>>({});
+  const [saveAllEvents, setSaveAllEvents] = useState(false);
   const active = TABS.find((t) => t.id === tab)!;
-
-  /**
-   * The SCHEMATIC the exporters walk: the project loaded the way kicad-cli loads it, or
-   * - with no project to read - the open sheet alone, saved and loaded back.
-   */
-  const liveSchematic = (): SCHEMATIC | null => {
-    const project = projectFiles?.();
-    if (project) return loadProjectSchematic(project.files, project.rootFile, project.rootPro);
-    const file = `${baseName}.kicad_sch`;
-    return loadProjectSchematic([{ name: file, text: serializeSchematic(doc) }], file);
-  };
 
   const doExport = (): void => {
     // Allegro is the one format that is not a single file: a netlist plus a
@@ -140,11 +107,6 @@ export function DialogExportNetlist({
     // out of the names.
     if (tab === 'allegro') {
       const filename = `${baseName}.${active.ext}`;
-      const schematic = liveSchematic();
-      if (!schematic) {
-        report('Received an error while reading the schematic.', RPT_SEVERITY_ERROR);
-        return;
-      }
       const files = WriteNetListText('allegro', schematic, filename);
       if (onOutputFile) {
         for (const f of files) {
@@ -168,30 +130,20 @@ export function DialogExportNetlist({
       return;
     }
 
-    let text: string;
-    let errors: string[] = [];
-    if (tab === 'spice' || tab === 'spicemodel') {
-      // NET_TYPE_SPICE_MODEL carries none of the save options (:523-526):
-      // only the exporter changes, to NETLIST_EXPORTER_SPICE_MODEL.
-      const out =
-        tab === 'spice'
-          ? generateSpiceNetlist(doc, libById, null, {
-              saveAllVoltages,
-              saveAllCurrents,
-              saveAllDissipations,
-            })
-          : generateSpiceModelNetlist(doc, libById, projectName, null);
-      errors = out.errors;
-      text = out.text;
-    } else {
-      const schematic = liveSchematic();
-      if (!schematic) {
-        report('Received an error while reading the schematic.', RPT_SEVERITY_ERROR);
-        return;
-      }
-      const libraryUri = symbolLibraryUri(projectFiles?.().files ?? []);
-      text = WriteNetListText(tab, schematic, baseName, libraryUri)[0]!.text;
+    const reporter = new WX_STRING_REPORTER();
+    // DIALOG_EXPORT_NETLIST::TransferDataFromWindow: only the Spice page has save options, and
+    // only the two Spice pages a sheet to start from.
+    let options = 0;
+    if (tab === 'spice') {
+      options = OPTION_SIM_COMMAND;
+      if (saveAllVoltages) options |= OPTION_SAVE_ALL_VOLTAGES;
+      if (saveAllCurrents) options |= OPTION_SAVE_ALL_CURRENTS;
+      if (saveAllDissipations) options |= OPTION_SAVE_ALL_DISSIPATIONS;
+      if (saveAllEvents) options |= OPTION_SAVE_ALL_EVENTS;
     }
+    if (curSheetAsRoot[tab]) options |= OPTION_CUR_SHEET_AS_ROOT;
+    const text = WriteNetListText(tab, schematic, baseName, symbolLibraryUri, options, reporter)[0]!
+      .text;
     const mime = tab === 'kicadxml' ? 'application/xml' : 'text/plain';
     const filename = active.ext === '' ? baseName : `${baseName}.${active.ext}`;
     // The netlist is downloaded through the App's sink, as a plot is; without one, directly.
@@ -210,8 +162,8 @@ export function DialogExportNetlist({
     }
     // Spice errors are worth reading, so they go to the panel and the dialog
     // stays open to show them.
-    for (const err of errors) report(err, RPT_SEVERITY_ERROR);
-    if (errors.length === 0) onClose();
+    for (const line of reporter.lines) report(line.message, RPT_SEVERITY_ERROR);
+    if (!reporter.HasMessage()) onClose();
   };
 
   const check = (label: string, title: string, value: boolean, set: (v: boolean) => void) => ({
@@ -219,6 +171,16 @@ export function DialogExportNetlist({
     title,
     value,
     onChange: set,
+  });
+
+  const curSheetAsRootCheck = (page: NetlistFormat) => ({
+    ...check(
+      _('Use current sheet as root'),
+      _('Export netlist only for the current sheet'),
+      curSheetAsRoot[page] ?? false,
+      (v) => setCurSheetAsRoot((prev) => ({ ...prev, [page]: v })),
+    ),
+    grow: true,
   });
 
   return (
@@ -233,7 +195,7 @@ export function DialogExportNetlist({
         checks:
           t.id === 'spice'
             ? [
-                { ...CUR_SHEET_AS_ROOT, grow: true },
+                curSheetAsRootCheck(t.id),
                 check(
                   _('Save all voltages'),
                   _('Write a directive to save all voltages (.save all)'),
@@ -252,20 +214,17 @@ export function DialogExportNetlist({
                   saveAllDissipations,
                   setSaveAllDissipations,
                 ),
-                {
-                  // The exporter writes no `esave none`, which is this box ticked; greyed until
-                  // the option is ported.
-                  label: _('Save all digital event data'),
-                  title:
-                    'If not set, write a directive to prevent the saving of digital event data ' +
-                    '(esave none)',
-                  value: true,
-                  enabled: false,
-                  onChange: () => {},
-                },
+                check(
+                  _('Save all digital event data'),
+                  _(
+                    'If not set, write a directive to prevent the saving of digital event data (esave none)',
+                  ),
+                  saveAllEvents,
+                  setSaveAllEvents,
+                ),
               ]
             : t.id === 'spicemodel'
-              ? [{ ...CUR_SHEET_AS_ROOT, grow: true }]
+              ? [curSheetAsRootCheck(t.id)]
               : [],
       }))}
       m_MessagesBox={{

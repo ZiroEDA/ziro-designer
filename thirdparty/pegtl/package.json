@@ -1,0 +1,12 @@
+{
+  "name": "@ziroeda/pegtl",
+  "version": "0.0.0",
+  "description": "KiCad's thirdparty/pegtl, the part its simulator grammars use: PEG rule combinators, parse_tree and parse_error.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

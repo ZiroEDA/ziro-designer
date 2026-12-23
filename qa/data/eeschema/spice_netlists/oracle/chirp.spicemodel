@@ -1,0 +1,10 @@
+*
+
+.subckt chirp
+
+
+.include "/spice_netlists/chirp/chirp.lib.spice"
+XV1 /out Net-_V1-E2_ chirp
+R1 /out Net-_V1-E2_ 10k
+
+.ends

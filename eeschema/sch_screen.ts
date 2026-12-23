@@ -6,7 +6,7 @@
  * library symbol cache, page and title block; and `SCH_SCREENS`, the unique screens of a
  * hierarchy (eeschema stage E3).
  *
- * Pending, marked in place: Plot (the plotters), MigrateSimModels (SIM_MODEL), the font half of FixupEmbeddedData
+ * Pending, marked in place: Plot (the plotters), the font half of FixupEmbeddedData
  * (EDA_TEXT::ResolveFont), InProjectPath
  * (wxFileName on a disk), Show (debug), and SCH_SCREENS' marker deletion (SCH_MARKER,
  * RC_ITEM) and connection-graph recalculation.
@@ -33,6 +33,7 @@ import {
 } from '@ziroeda/common/eda_item_flags.js';
 import { SHAPE_T } from '@ziroeda/common/eda_shape.js';
 import { SCH_SHAPE } from './sch_shape.js';
+import { MigrateSimModel } from './sim/sim_model_migrate.js';
 import { schIUScale } from '@ziroeda/common/eda_units.js';
 import { type KIID_PATH, newKiid, type KIID } from '@ziroeda/common/kiid.js';
 import { SCH_LAYER_ID } from '@ziroeda/common/layer_id.js';
@@ -780,6 +781,18 @@ export class SCH_SCREEN extends BASE_SCREEN {
     // Changing the symbol may adjust the bbox of the symbol.  This re-inserts the item with the
     // new bbox
     for (const symbol of symbols) this.Append(symbol);
+  }
+
+  /**
+   * V6 schematics may specify model names in Value fields, which we don't do in V7.
+   * Migrate by adding an equivalent model for these symbols.
+   */
+  MigrateSimModels(): void {
+    const project = this.Schematic()?.Project() ?? null;
+
+    for (const item of this.Items().OfType(KICAD_T.SCH_SYMBOL_T)) {
+      MigrateSimModel(item as unknown as SCH_SYMBOL, project);
+    }
   }
 
   /**

@@ -1,0 +1,20 @@
+*
+
+.subckt fliege_filter
+
+
+.include "/spice_netlists/fliege_filter/uopamp.lib.spice"
+R6 Net-_U1B-+_ /in 100k
+R5 /out Net-_U1B-+_ 100k
+R1 /in Net-_U1A-+_ 1Meg
+C1 /in Net-_U1A-+_ 10n
+R2 GND Net-_U1A-+_ 1Meg
+XU1 Net-_U1C-V+_ Net-_U1C-V-_ Net-_U1A-+_ Net-_U1A--_ /out Net-_U1B-+_ Net-_U1A--_ Net-_C2-Pad1_ uopamp_lvl2_2x
+C2 Net-_C2-Pad1_ Net-_U1A--_ 10n
+R3 Net-_C2-Pad1_ Net-_U1A-+_ 15k
+R4 /out Net-_U1A--_ 15k
+V5 GND Net-_U1C-V-_ DC 5 
+V4 Net-_U1C-V+_ GND DC 5 
+V1 /in GND DC 0 AC 1  
+
+.ends

@@ -380,6 +380,9 @@ importers:
       '@ziroeda/libc':
         specifier: workspace:*
         version: link:../external/libc
+      '@ziroeda/pegtl':
+        specifier: workspace:*
+        version: link:../thirdparty/pegtl
       '@ziroeda/picosha2':
         specifier: workspace:*
         version: link:../thirdparty/picosha2
@@ -706,6 +709,8 @@ importers:
       '@ziroeda/libc':
         specifier: workspace:*
         version: link:../../external/libc
+
+  thirdparty/pegtl: {}
 
   thirdparty/picosha2: {}
 

@@ -9,8 +9,7 @@
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { parse } from '@ziroeda/sexpr/index.js';
-import { readSchematic } from '@ziroeda/eeschema';
+import { loadProjectSchematic } from '@ziroeda/eeschema/cross-probing.js';
 import { DialogExportNetlist } from '@ziroeda/eeschema/dialogs/dialog_export_netlist.js';
 
 afterEach(cleanup);
@@ -33,15 +32,32 @@ const SCH = `(kicad_sch (version 20230121) (generator eeschema)
   (hierarchical_label "VIN" (shape input) (at 0 10 180) (uuid "ha"))
   (hierarchical_label "OUT" (shape output) (at 20 10 0) (uuid "hb")))`;
 
+// The project is `amp`, its root sheet file `amp_sheet`, and the resistor R2 is on a sub-sheet.
+const FILES = [
+  {
+    name: 'amp_sheet.kicad_sch',
+    text: SCH.replace(
+      /\)$/,
+      `
+  (sheet (at 50 50) (size 20 20) (uuid "5e")
+    (property "Sheetname" "sub" (at 50 49 0))
+    (property "Sheetfile" "sub.kicad_sch" (at 50 71 0))))`,
+    ),
+  },
+  {
+    name: 'sub.kicad_sch',
+    text: SCH.replace('"R1"', '"R2"').replace(/\(hierarchical_label.*$/s, ')'),
+  },
+  { name: 'amp.kicad_pro', text: '{}' },
+];
+
 function open(): { written: { path: string; text: string }[] } {
-  const doc = readSchematic(parse(SCH));
+  const schematic = loadProjectSchematic(FILES, 'amp_sheet.kicad_sch')!;
   const written: { path: string; text: string }[] = [];
   render(
     <DialogExportNetlist
-      doc={doc}
-      libById={new Map(doc.libSymbols.map((l) => [l.libId, l]))}
+      schematic={schematic}
       baseName="amp_sheet"
-      projectName="amp"
       onOutputFile={(path, bytes) => written.push({ path, text: new TextDecoder().decode(bytes) })}
       onClose={() => {}}
     />,
@@ -91,14 +107,28 @@ describe('DialogExportNetlist', () => {
     expect(screen.getByText('Export netlist as a SPICE .subckt model')).toBeTruthy();
   });
 
-  it('the SPICE page: the save options live, the sheet-root and event boxes ticked and greyed', () => {
+  it('the SPICE page: five check boxes, all live and unticked', () => {
+    // InstallPageSpice (dialog_export_netlist.cpp:345-373) makes them and sets none.
     open();
     fireEvent.click(screen.getByRole('tab', { name: 'SPICE' }));
-    const root = screen.getAllByLabelText('Use current sheet as root')[0] as HTMLInputElement;
-    expect([root.checked, root.disabled]).toEqual([true, true]);
-    const events = screen.getByLabelText('Save all digital event data') as HTMLInputElement;
-    expect([events.checked, events.disabled]).toEqual([true, true]);
-    expect((screen.getByLabelText('Save all voltages') as HTMLInputElement).disabled).toBe(false);
+    for (const label of [
+      'Use current sheet as root',
+      'Save all voltages',
+      'Save all currents',
+      'Save all power dissipations',
+      'Save all digital event data',
+    ]) {
+      const box = screen.getAllByLabelText(label)[0] as HTMLInputElement;
+      expect([label, box.checked, box.disabled]).toEqual([label, false, false]);
+    }
+  });
+
+  it('exports the whole hierarchy, not only the open sheet', () => {
+    const { written } = open();
+    fireEvent.click(screen.getByRole('tab', { name: 'SPICE' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export Netlist' }));
+    expect(written[0]!.text).toMatch(/^R1 .* 10k$/m);
+    expect(written[0]!.text).toMatch(/^R2 .* 10k$/m);
   });
 
   it('writes into the output path, with Save all voltages in the SPICE text', () => {

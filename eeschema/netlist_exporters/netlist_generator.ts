@@ -7,15 +7,18 @@
  * Export Netlist dialog uses, so the dialog itself only ever names a format.
  * Every exporter runs over a live `SCHEMATIC` and its `CONNECTION_GRAPH`.
  *
- * Not ported: the SPICE arms (the dialog still calls `generateSpiceNetlist`,
- * netlist_exporter_spice.ts), the external command-line generator path
+ * Not ported: the external command-line generator path
  * (desktop-only, see `dialog_export_netlist.tsx`), and
  * `AnnotatePowerSymbols` inside the write step (ReadyToNetlist, below, runs it before the
  * netlist mail). There is no file to open:
  * the text comes back, and the caller writes it.
  */
 
+import { NULL_REPORTER, type Reporter } from '@ziroeda/common/reporter.js';
+import { STRING_FORMATTER } from '@ziroeda/common/richio.js';
 import type { SCHEMATIC } from '../schematic.js';
+import { NETLIST_EXPORTER_SPICE } from './netlist_exporter_spice.js';
+import { NETLIST_EXPORTER_SPICE_MODEL } from './netlist_exporter_spice_model.js';
 import { NETLIST_EXPORTER_XML, type NETLIST_LIBRARY_URI } from './netlist_exporter_xml.js';
 import { NETLIST_EXPORTER_ORCADPCB2 } from './netlist_exporter_orcadpcb2.js';
 import { NETLIST_EXPORTER_PADS } from './netlist_exporter_pads.js';
@@ -25,7 +28,14 @@ import { NETLIST_EXPORTER_ALLEGRO, type NETLIST_OUTPUT_FILE } from './netlist_ex
 export type { NETLIST_OUTPUT_FILE } from './netlist_exporter_allegro.js';
 
 /** The netlist formats offered by the export dialog. */
-export type NetlistFormat = 'kicadxml' | 'orcadpcb2' | 'pads' | 'cadstar' | 'allegro';
+export type NetlistFormat =
+  | 'kicadxml'
+  | 'orcadpcb2'
+  | 'pads'
+  | 'cadstar'
+  | 'allegro'
+  | 'spice'
+  | 'spicemodel';
 
 /**
  * `WriteNetListFile( aFormat, aFullFileName, 0, … )`: every file the format writes,
@@ -40,8 +50,20 @@ export function WriteNetListText(
   aSchematic: SCHEMATIC,
   aFileName: string,
   aLibraryUri?: NETLIST_LIBRARY_URI,
+  aNetlistOptions = 0,
+  aReporter: Reporter = new NULL_REPORTER(),
 ): NETLIST_OUTPUT_FILE[] {
   switch (aFormat) {
+    case 'spice':
+    case 'spicemodel': {
+      const exporter =
+        aFormat === 'spice'
+          ? new NETLIST_EXPORTER_SPICE(aSchematic)
+          : new NETLIST_EXPORTER_SPICE_MODEL(aSchematic);
+      const formatter = new STRING_FORMATTER();
+      exporter.DoWriteNetlist('', aNetlistOptions, formatter, aReporter);
+      return [{ path: aFileName, text: formatter.GetString() }];
+    }
     case 'kicadxml': {
       const exporter = new NETLIST_EXPORTER_XML(aSchematic);
       if (aLibraryUri) exporter.m_libraryUri = aLibraryUri;

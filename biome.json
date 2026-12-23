@@ -14,6 +14,7 @@
       "!qa/data",
       "!translation",
       "!**/dist",
+      "!eeschema/sim/sim_model_ngspice_data.json",
       "!common/newstroke_font.ts",
       "!designer/src/render/gl/vendor",
       "!libs/kimath/src/thirdparty/vendor",

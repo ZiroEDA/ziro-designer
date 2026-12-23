@@ -1419,7 +1419,7 @@ export class SCH_EDITOR_CONTROL extends SCH_TOOL_BASE<SCH_EDIT_FRAME> {
     // Save pasted symbol instances in case the user chooses to keep existing symbol annotation.
     this.setPastedSymbolInstances(tempScreen);
 
-    // `tempScreen->MigrateSimModels()`: the simulator's, which is not ported.
+    tempScreen.MigrateSimModels();
 
     const annotateAutomatic = this.m_frame!.eeconfig()!.annotation.automatic;
     const schematicSettings = this.m_frame!.Schematic().Settings();

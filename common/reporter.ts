@@ -75,6 +75,11 @@ export class Reporter {
     return this.lines.length > 0;
   }
 
+  /** `REPORTER::HasMessageOfSeverity`. */
+  HasMessageOfSeverity(aSeverityMask: Severity): boolean {
+    return this.lines.some((l) => (aSeverityMask & l.severity) !== 0);
+  }
+
   /** WX_HTML_REPORT_PANEL::Count, lines matching a severity mask. */
   count(severityMask: Severity): number {
     return this.lines.filter((l) => severityMask & l.severity).length;

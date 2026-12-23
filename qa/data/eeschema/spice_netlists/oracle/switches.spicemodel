@@ -1,0 +1,19 @@
+*
+
+.subckt switches
+
+
+.model __K1 SW
++           vt=500m
++           vh=0
++           ron=100m
++           roff=1T
+V4 Net-_K2-Pad5_ GND DC 5 
+R2 /outswi GND R
+V1 /inswv GND PULSE( 0 1 1m 1u 1u 1m 0 1 ) 
+V5 /inswi GND PULSE( 0 1 3m 1u 1u 1m 0 1 ) 
+R1 /outswv GND 1k
+SK1 /outswv Net-_K1-Pad5_ /inswv GND __K1
+V2 Net-_K1-Pad5_ GND DC 5 
+
+.ends

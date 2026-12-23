@@ -727,6 +727,9 @@ export class SCH_FILES_IO_MIXIN {
         for (let screen = schematic.GetFirst(); screen; screen = schematic.GetNext())
           screen.FixLegacyPowerSymbolMismatches();
 
+      for (let screen = schematic.GetFirst(); screen; screen = schematic.GetNext())
+        screen.MigrateSimModels();
+
       this.Schematic().LoadVariants();
       this.UpdateVariantSelectionCtrl(this.Schematic().GetVariantNamesForUI());
 

@@ -1,0 +1,11 @@
+.title KiCad schematic
+.model __TLINE2 LTRA( r=0 l=1.25m g=0 c=500n len=1 )
+.model __TLINE1 LTRA( r=0 l=0.00125 g=0 c=5e-07 len=1 )
+.tran 1u 1m
+R1 /z0_out GND 50
+OTLINE2 /rlgc_in GND /rlgc_out GND __TLINE2
+R2 /rlgc_out GND 50
+V1 /z0_in GND PULSE( 0 1 0 1u 1u 50u 100u ) 
+V2 /rlgc_in GND PULSE( 0 1 0 1u 1u 50u 100u ) 
+OTLINE1 /z0_in GND /z0_out GND __TLINE1
+.end

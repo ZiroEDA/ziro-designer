@@ -13,8 +13,10 @@
  * line breaks come from.
  */
 import { IO_ERROR } from './exceptions.js';
+import type { IO_FILE_READER } from './io/io_base.js';
 import { FORMAT_MODE, Prettify, prettifySteps } from './io/kicad/kicad_io_utils.js';
 import { _ } from '@ziroeda/wx/translation.js';
+import { wxFormat } from '@ziroeda/wx/wxstring.js';
 
 /** How many spaces per nestLevel (richio.cpp:424). */
 const NESTWIDTH = 2;
@@ -244,5 +246,55 @@ export class LINE_READER {
   Rewind(): void {
     this.m_pos = 0;
     this.m_lineNum = 0;
+  }
+}
+
+/**
+ * `SafeReadFile( aPath, "r" )` (richio.cpp): a missing file throws; UTF-16LE when the second byte
+ * is zero, else UTF-8, falling back to CP1252 when that fails or reads nothing; `\r\r\n` becomes
+ * `\n`.
+ */
+export function SafeReadFile(aReadFile: IO_FILE_READER, aFilePath: string): string {
+  const data = aFilePath === '' ? null : aReadFile(aFilePath);
+
+  if (!data) throw new IO_ERROR(wxFormat(_("File '%s' does not exist."), aFilePath));
+
+  const utf16le = data.length < 2 || data[1] === 0;
+  let contents = '';
+  let readOk = true;
+
+  try {
+    contents = new TextDecoder(utf16le ? 'utf-16le' : 'utf-8', {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(data);
+  } catch {
+    readOk = false;
+  }
+
+  if (!readOk || contents === '') {
+    // wxConvAuto( CP1252 ): a BOM picks its encoding, else UTF-8, else the fallback.
+    contents = decodeConvAuto(data);
+  }
+
+  if (contents === '') throw new IO_ERROR(wxFormat(_("Unable to read file '%s'."), aFilePath));
+
+  return contents.replaceAll('\r\r\n', '\n');
+}
+
+function decodeConvAuto(aData: Uint8Array): string {
+  if (aData.length >= 3 && aData[0] === 0xef && aData[1] === 0xbb && aData[2] === 0xbf)
+    return new TextDecoder('utf-8').decode(aData.subarray(3));
+
+  if (aData.length >= 2 && aData[0] === 0xff && aData[1] === 0xfe)
+    return new TextDecoder('utf-16le').decode(aData.subarray(2));
+
+  if (aData.length >= 2 && aData[0] === 0xfe && aData[1] === 0xff)
+    return new TextDecoder('utf-16be').decode(aData.subarray(2));
+
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(aData);
+  } catch {
+    return new TextDecoder('windows-1252').decode(aData);
   }
 }

@@ -6494,12 +6494,11 @@ export function SchematicEditor({
                 }}
               />
             )}
-            {netlistOpen && doc && (
+            {netlistOpen && schFrameRef.current && (
               <DialogExportNetlist
-                doc={doc}
-                libById={libById}
+                schematic={schFrameRef.current.Schematic()}
+                symbolLibraryUri={symbolLibraryUri(rawFiles)}
                 baseName={outputBaseName()}
-                {...(projectName ? { projectName } : {})}
                 onOutputFile={onOutputFile}
                 onClose={() => setNetlistOpen(false)}
               />

@@ -1,0 +1,9 @@
+.title KiCad schematic
+.include "/spice_netlists/parallel_caps/diode.lib"
+.tran 1u 10m
+C1 /out GND 5u
+D1 /in /out DIODE1
+R1 /out GND 10k
+V1 /in GND DC 0 SIN( 0 5 1k ) 
+C4 /out GND 5u
+.end

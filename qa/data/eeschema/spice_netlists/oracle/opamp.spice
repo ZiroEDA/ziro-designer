@@ -1,0 +1,10 @@
+.title KiCad schematic
+.include "/spice_netlists/opamp/uopamp.lib.spice"
+.tran 10u 10m
+R2 Net-_U1--_ /out 10k
+R1 GND Net-_U1--_ 10k
+VIN1 /in GND DC 0 SIN( 0 500m 1k ) 
+XU1 /in Net-_U1--_ Net-_U1-V+_ Net-_U1-V-_ /out uopamp_lvl2
+V2 Net-_U1-V+_ GND DC 5 
+V3 GND Net-_U1-V-_ DC 5 
+.end

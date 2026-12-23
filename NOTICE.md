@@ -73,6 +73,33 @@ Solarized Dark and Solarized Light — Thomas Pointhuber; Eagle Dark — Rachel
 Mant; Nord — Jordi Pakey-Rodriguez (@0xdec); wDark and wLight — Jan Vykydal
 (wykys).
 
+## PEGTL
+
+Copyright (c) 2007-2022 Dr. Colin Hirsch and Daniel Frey.
+
+`thirdparty/pegtl/` is a TypeScript port of the part of PEGTL, the parsing
+library KiCad vendors in `thirdparty/pegtl/`, that KiCad's simulator grammars
+use.
+
+- Source: https://github.com/taocpp/PEGTL
+- Licence: see `thirdparty/pegtl/LICENSE`
+
+## ngspice
+
+Copyright the ngspice team and contributors.
+
+The simulator runs ngspice 42, the engine KiCad uses, compiled to WebAssembly
+by the scripts in `tools/ngspice/`, which also hold every change made to its
+source. The parameter names, defaults and descriptions in
+`eeschema/sim/sim_model_ngspice_data.json` are ngspice's own, by way of KiCad.
+
+ngspice is distributed under the Modified BSD licence, with parts under other
+licences compatible with the GPL: numparam is LGPL version 2 or later, the
+table code model GPL version 2 or later, and XSPICE is in the public domain.
+Its `COPYING` file lists them all.
+
+- Source: https://sourceforge.net/projects/ngspice/ (release 42)
+
 ## rectpack2d
 
 Copyright (c) 2017 Patryk Czachurski and contributors. Licensed under the MIT

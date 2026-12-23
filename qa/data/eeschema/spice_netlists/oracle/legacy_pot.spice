@@ -1,0 +1,10 @@
+.title KiCad schematic
+.include "/spice_netlists/legacy_pot/pot.lib"
+.model __RV3 potentiometer( r=1k position=0.1 )
+.model __RV1 potentiometer( r=1k )
+.op
+ARV3 /in /out3 GND __RV3
+XRV2 /in /out2 GND pot r=1k k=0.3
+V1 /in GND DC 1 
+ARV1 /in /out1 GND __RV1
+.end

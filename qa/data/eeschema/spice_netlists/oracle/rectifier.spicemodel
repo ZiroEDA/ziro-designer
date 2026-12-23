@@ -1,0 +1,12 @@
+*
+
+.subckt rectifier
+
+
+.include "/spice_netlists/rectifier/diode.lib"
+C1 /out GND 10u
+D1 /in /out DIODE1
+R1 /out GND 10k
+V1 /in GND DC 0 SIN( 0 5 1k ) 
+
+.ends

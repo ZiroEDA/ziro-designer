@@ -2828,7 +2828,7 @@ export class DRC_ENGINE extends UNITS_PROVIDER {
  * `HasMessageOfSeverity` is the only thing read.
  */
 class ReporterSemaphore extends Reporter {
-  HasMessageOfSeverity(aSeverityMask: number): boolean {
+  override HasMessageOfSeverity(aSeverityMask: number): boolean {
     return this.lines.some((l) => (l.severity & aSeverityMask) !== 0);
   }
 }
