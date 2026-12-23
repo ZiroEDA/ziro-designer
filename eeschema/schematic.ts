@@ -12,6 +12,8 @@ import type { OutStr } from '@ziroeda/common/eda_item.js';
 import { PROJECT } from '@ziroeda/common/project.js';
 import { PROJECT_FILE } from '@ziroeda/common/project/project_file.js';
 import { TITLE_BLOCK } from '@ziroeda/common/title_block.js';
+import { NETLIST_EXPORTER_SPICE } from './netlist_exporters/netlist_exporter_spice.js';
+import { SPICE_VALUE, SPICE_VALUE_FORMAT } from './sim/spice_value.js';
 import type { TextVarResolverFn } from '@ziroeda/common/common.js';
 
 /** What `SCHEMATIC::ResolveTextVar` reads of the schematic, the sheet path and the project. */
@@ -1500,22 +1502,27 @@ export class SCHEMATIC extends EDA_ITEM_E3 {
     this.m_operatingPoints.clear();
   }
 
+  HasOperatingPoints(): boolean {
+    return this.m_operatingPoints.size > 0;
+  }
+
   SetOperatingPoint(aSignal: string, aValue: number): void {
     this.m_operatingPoints.set(aSignal, aValue);
   }
 
   /**
-   * The operating point of a net, formatted.  SPICE_VALUE formatting and the SPICE
-   * markup conversion of the net name are pending: a stored value is printed plainly.
+   * The operating point of a net, formatted: "--" before there is any, "?" for one the last
+   * simulation did not give.
    */
-  GetOperatingPoint(aNetName: string, _aPrecision: number, _aRange: string): string {
-    const spiceNetName = aNetName.toLowerCase();
+  GetOperatingPoint(aNetName: string, aPrecision: number, aRange: string): string {
+    const spiceNetName = NETLIST_EXPORTER_SPICE.ConvertToSpiceMarkup(aNetName.toLowerCase());
 
     if (spiceNetName === 'gnd' || spiceNetName === '0') return '';
 
     const it = this.m_operatingPoints.get(spiceNetName);
 
-    if (it !== undefined) return String(it);
+    if (it !== undefined)
+      return new SPICE_VALUE(it).ToString(new SPICE_VALUE_FORMAT(aPrecision, aRange));
     else if (this.m_operatingPoints.size === 0) return '--';
     else return '?';
   }

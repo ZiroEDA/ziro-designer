@@ -37,6 +37,18 @@ export class wxAuiNotebook<PAGE> {
     return true;
   }
 
+  DeleteAllPages(): boolean {
+    this.m_pages = [];
+    this.m_selection = -1;
+    this.Refresh();
+    return true;
+  }
+
+  /** `GetCurrentPage()`: null when there is no page. */
+  GetCurrentPage(): PAGE | null {
+    return this.m_pages[this.m_selection]?.page ?? null;
+  }
+
   GetPageCount(): number {
     return this.m_pages.length;
   }

@@ -3,10 +3,14 @@
 // Portions derived from KiCad, copyright The KiCad Developers. See NOTICE.md.
 /**
  * `eeschema/sim/spice_value.{h,cpp}`: `SPICE_VALUE`, a number with a SPICE unit prefix, and
- * `SPICE_VALUE_FORMAT`, how to show one. SPICE_VALIDATOR is the dialogs' (it is a wxValidator).
+ * `SPICE_VALUE_FORMAT`, how to show one. SPICE_VALIDATOR checks a dialog's.
  */
+import { DisplayErrorMessage } from '@ziroeda/common/confirm.js';
 import { formatG } from '@ziroeda/common/plotters/fmt.js';
 import { KiROUND } from '@ziroeda/kimath/src/math/util.js';
+import type { wxTextCtrl } from '@ziroeda/wx/textctrl.js';
+import { _ } from '@ziroeda/wx/translation.js';
+import { wxFormat } from '@ziroeda/wx/wxstring.js';
 
 export enum UNIT_PREFIX {
   PFX_FEMTO = -15,
@@ -346,5 +350,38 @@ export class SPICE_VALUE {
     }
 
     return s;
+  }
+}
+
+/** `SPICE_VALIDATOR`: whether a text control holds a SPICE value, saying so when it does not. */
+export class SPICE_VALIDATOR {
+  /** @param m_emptyAllowed is it valid to get an empty value? */
+  constructor(private readonly m_emptyAllowed = false) {}
+
+  Validate(aText: wxTextCtrl): boolean {
+    const text = aText.GetValue();
+
+    if (text === '') {
+      if (this.m_emptyAllowed) return true;
+
+      DisplayErrorMessage(_('Please, fill required fields'));
+      return false;
+    }
+
+    // In countries where the decimal separator is not a point, if the user
+    // has not used a point, replace the decimal separator by the point, as needed
+    // by spice simulator which uses the "C" decimal separator
+    const value = text.replaceAll(',', '.');
+
+    try {
+      new SPICE_VALUE(value);
+    } catch {
+      DisplayErrorMessage(wxFormat(_("'%s' is not a valid SPICE value."), text));
+      return false;
+    }
+
+    if (value !== text) aText.SetValue(value);
+
+    return true;
   }
 }

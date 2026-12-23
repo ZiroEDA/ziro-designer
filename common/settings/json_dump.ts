@@ -156,10 +156,11 @@ function dumpNumber(
   aKey: string | null,
   aInDoubleArray: boolean,
   aIntObject: boolean,
+  aDoubleKeys: ReadonlySet<string>,
 ): string {
   if (aInDoubleArray) return DumpDouble(aValue);
 
-  if (!aIntObject && aKey !== null && (DOUBLE_KEYS.has(aKey) || MAT4_KEY.test(aKey)))
+  if (!aIntObject && aKey !== null && (aDoubleKeys.has(aKey) || MAT4_KEY.test(aKey)))
     return DumpDouble(aValue);
 
   if (!Number.isFinite(aValue)) return 'null';
@@ -174,10 +175,12 @@ function dumpValue(
   aKey: string | null,
   aInDoubleArray: boolean,
   aIntObject: boolean,
+  aDoubleKeys: ReadonlySet<string>,
 ): string {
   if (aValue === null) return 'null';
   if (typeof aValue === 'boolean') return aValue ? 'true' : 'false';
-  if (typeof aValue === 'number') return dumpNumber(aValue, aKey, aInDoubleArray, aIntObject);
+  if (typeof aValue === 'number')
+    return dumpNumber(aValue, aKey, aInDoubleArray, aIntObject, aDoubleKeys);
   if (typeof aValue === 'string') return JSON.stringify(aValue);
 
   const pad = ' '.repeat(aIndent * (aDepth + 1));
@@ -189,7 +192,7 @@ function dumpValue(
     const inDoubles = aKey !== null && DOUBLE_ARRAYS.has(aKey);
     const intObject = aKey !== null && INT_OBJECTS.has(aKey);
     const items = aValue.map(
-      (v) => pad + dumpValue(v, aIndent, aDepth + 1, null, inDoubles, intObject),
+      (v) => pad + dumpValue(v, aIndent, aDepth + 1, null, inDoubles, intObject, aDoubleKeys),
     );
 
     return `[\n${items.join(',\n')}\n${close}]`;
@@ -201,7 +204,7 @@ function dumpValue(
 
   const items = keys.map(
     (k) =>
-      `${pad}${JSON.stringify(k)}: ${dumpValue(aValue[k]!, aIndent, aDepth + 1, k, false, aIntObject)}`,
+      `${pad}${JSON.stringify(k)}: ${dumpValue(aValue[k]!, aIndent, aDepth + 1, k, false, aIntObject, aDoubleKeys)}`,
   );
 
   return `{\n${items.join(',\n')}\n${close}}`;
@@ -212,7 +215,13 @@ function codepointCompare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** `json.dump( 2 )` + the `std::endl`. */
-export function DumpJson(aValue: JsonValue): string {
-  return `${dumpValue(aValue, 2, 0, null, false, false)}\n`;
+/**
+ * `json.dump( 2 )` + the `std::endl`. \a aDoubleKeys names the keys that hold a C++ `double` in
+ * this file; the default is a project's.
+ */
+export function DumpJson(
+  aValue: JsonValue,
+  aDoubleKeys: ReadonlySet<string> = DOUBLE_KEYS,
+): string {
+  return `${dumpValue(aValue, 2, 0, null, false, false, aDoubleKeys)}\n`;
 }

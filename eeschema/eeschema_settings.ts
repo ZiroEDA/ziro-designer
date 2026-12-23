@@ -255,6 +255,13 @@ export interface EeschemaSettings {
    * `SIM_WHEEL_ACTIONS` below names them.
    */
   simulator: {
+    /** `m_Simulator.view`: the splitters' sash positions (0: not set yet), and the plot's colours. */
+    plot_panel_width: number;
+    plot_panel_height: number;
+    signal_panel_height: number;
+    cursors_panel_height: number;
+    measurements_panel_height: number;
+    white_background: boolean;
     mouse_wheel_actions: {
       vertical_unmodified: number;
       vertical_with_ctrl: number;
@@ -555,6 +562,12 @@ export const EESCHEMA_DEFAULTS: EeschemaSettings = {
   // own defaults, which happen to equal `GetMouseDefaults()`; the panel's
   // "Reset to Mouse Defaults" button goes to that function, not to these.
   simulator: {
+    plot_panel_width: 0,
+    plot_panel_height: 0,
+    signal_panel_height: 0,
+    cursors_panel_height: 0,
+    measurements_panel_height: 0,
+    white_background: false,
     mouse_wheel_actions: {
       vertical_unmodified: 4,
       vertical_with_ctrl: 1,

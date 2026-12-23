@@ -12,6 +12,51 @@
 import type { JSX, MouseEvent } from 'react';
 import { CheckBox } from './controls.js';
 
+/** `wxCheckListBox`, the model half: the rows and which are checked. */
+export class wxCheckListBox {
+  private m_items: string[] = [];
+  private readonly m_checked = new Set<number>();
+  private m_onChange: (() => void) | null = null;
+
+  SetChangeListener(aListener: (() => void) | null): void {
+    this.m_onChange = aListener;
+  }
+
+  GetCount(): number {
+    return this.m_items.length;
+  }
+
+  GetString(aN: number): string {
+    return this.m_items[aN] ?? '';
+  }
+
+  GetStrings(): readonly string[] {
+    return this.m_items;
+  }
+
+  Append(aItem: string): void {
+    this.m_items = [...this.m_items, aItem];
+    this.m_onChange?.();
+  }
+
+  Clear(): void {
+    this.m_items = [];
+    this.m_checked.clear();
+    this.m_onChange?.();
+  }
+
+  IsChecked(aN: number): boolean {
+    return this.m_checked.has(aN);
+  }
+
+  Check(aN: number, aCheck = true): void {
+    if (aCheck) this.m_checked.add(aN);
+    else this.m_checked.delete(aN);
+
+    this.m_onChange?.();
+  }
+}
+
 export interface CheckListBoxProps {
   /** The rows' labels, in display order. */
   items: readonly string[];

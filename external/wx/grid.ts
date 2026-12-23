@@ -857,6 +857,32 @@ export class wxGridStringTable extends wxGridTableBase {
     return true;
   }
 
+  override InsertCols(aPos = 0, aNumCols = 1): boolean {
+    if (aPos >= this.m_numCols) return this.AppendCols(aNumCols);
+
+    for (const row of this.m_data) row.splice(aPos, 0, ...new Array<string>(aNumCols).fill(''));
+
+    if (this.m_colLabels.length > aPos)
+      this.m_colLabels.splice(aPos, 0, ...new Array<string>(aNumCols));
+
+    this.m_numCols += aNumCols;
+    this.notify(wxGridTableRequest.wxGRIDTABLE_NOTIFY_COLS_INSERTED, aPos, aNumCols);
+    return true;
+  }
+
+  override DeleteCols(aPos = 0, aNumCols = 1): boolean {
+    if (aPos >= this.m_numCols) return false;
+
+    const num = Math.min(aNumCols, this.m_numCols - aPos);
+
+    for (const row of this.m_data) row.splice(aPos, num);
+
+    this.m_colLabels.splice(aPos, num);
+    this.m_numCols -= num;
+    this.notify(wxGridTableRequest.wxGRIDTABLE_NOTIFY_COLS_DELETED, aPos, num);
+    return true;
+  }
+
   override GetRowLabelValue(aRow: number): string {
     return this.m_rowLabels[aRow] ?? super.GetRowLabelValue(aRow);
   }
@@ -1498,6 +1524,21 @@ export class wxGrid extends wxEvtHandler {
 
     this.DisableCellEditControl();
     return this.m_table.DeleteRows(aPos, aNumRows);
+  }
+
+  /** `InsertCols( pos, numCols )`; past the last column it appends. */
+  InsertCols(aPos = 0, aNumCols = 1): boolean {
+    if (!this.m_table) return false;
+
+    this.DisableCellEditControl();
+    return this.m_table.InsertCols(aPos, aNumCols);
+  }
+
+  DeleteCols(aPos = 0, aNumCols = 1): boolean {
+    if (!this.m_table) return false;
+
+    this.DisableCellEditControl();
+    return this.m_table.DeleteCols(aPos, aNumCols);
   }
 
   ClearGrid(): void {

@@ -135,8 +135,8 @@ export function CheckBox({
 }: {
   /** Its text; a wxDataViewListCtrl toggle row puts its icon-text cell here. */
   label: ReactNode;
-  /** `SetFont( KIUI::GetInfoFont( this ) )`. */
-  font?: 'info';
+  /** `SetFont( KIUI::GetInfoFont( this ) )`, or the normal font with wxFONTWEIGHT_BOLD. */
+  font?: 'info' | 'bold';
   /** The accessible name of a box whose label is wxEmptyString. */
   ariaLabel?: string;
   /** wxEVT_RIGHT_DOWN on the box. */
@@ -156,7 +156,7 @@ export function CheckBox({
 
   return (
     <label
-      className={`ze-check${font === 'info' ? ' info' : ''}${className ? ` ${className}` : ''}`}
+      className={`ze-check${font ? ` ${font}` : ''}${className ? ` ${className}` : ''}`}
       title={title === undefined ? undefined : _(title)}
       onContextMenu={
         onContextMenu
@@ -448,8 +448,11 @@ export function StaticText({
   /** `Wrap( width )`, in pixels; -1 or absent never wraps. */
   wrap?: number;
   title?: string;
-  /** `SetFont( KIUI::GetInfoFont( this ) )` or `KIUI::GetSmallInfoFont( this )`. */
-  font?: 'info' | 'smallInfo';
+  /**
+   * `SetFont( KIUI::GetInfoFont( this ) )`, `KIUI::GetSmallInfoFont( this )`, or the normal font
+   * with wxFONTWEIGHT_BOLD.
+   */
+  font?: 'info' | 'smallInfo' | 'bold';
   /** `.Italic()` on the font. */
   italic?: boolean;
   /** `wxST_ELLIPSIZE_END`: a label too long for its cell ends in "…". */
@@ -458,7 +461,7 @@ export function StaticText({
   useTranslations();
   return (
     <span
-      className={`ze-statictext${disabled ? ' disabled' : ''}${wrap && wrap > 0 ? ' wrapped' : ''}${font === 'info' ? ' info' : font === 'smallInfo' ? ' small-info' : ''}${italic ? ' italic' : ''}${ellipsize ? ' ellipsize' : ''}`}
+      className={`ze-statictext${disabled ? ' disabled' : ''}${wrap && wrap > 0 ? ' wrapped' : ''}${font === 'info' ? ' info' : font === 'smallInfo' ? ' small-info' : font === 'bold' ? ' bold' : ''}${italic ? ' italic' : ''}${ellipsize ? ' ellipsize' : ''}`}
       style={wrap && wrap > 0 ? { maxWidth: wrap } : undefined}
       title={title === undefined ? undefined : _(title)}
     >

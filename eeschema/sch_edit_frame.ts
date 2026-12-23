@@ -18,8 +18,10 @@ import { IsOK } from '@ziroeda/common/confirm.js';
 import { IS_MOVING, SKIP_STRUCT, STRUCT_DELETED } from '@ziroeda/common/eda_item_flags.js';
 import { IsPointOnSegment } from '@ziroeda/kimath/src/trigo.js';
 import type { VECTOR2I } from '@ziroeda/kimath/src/math/vector2.js';
-import type { SCH_LINE } from './sch_line.js';
-import type { SCH_SYMBOL } from './sch_symbol.js';
+import { SCH_LINE } from './sch_line.js';
+import { SCH_SYMBOL } from './sch_symbol.js';
+import { SIM_LIB_MGR } from './sim/sim_lib_mgr.js';
+import { makeSpiceItem } from './sim/spice_generator.js';
 import type { SCH_PIN } from './sch_pin.js';
 import { FindSymbolByRefAndUnit } from './tools/sch_tool_utils.js';
 import { SCH_LINE_WIRE_BUS_TOOL } from './tools/sch_line_wire_bus_tool.js';
@@ -99,8 +101,9 @@ import type {
   APP_SETTINGS_BASE,
   CROSS_PROBING_SETTINGS,
 } from '@ziroeda/common/settings/app_settings.js';
-import type { EDA_ITEM } from '@ziroeda/common/eda_item.js';
-import { SELECTION } from '@ziroeda/common/tool/selection.js';
+import { type EDA_ITEM, RECURSE_MODE } from '@ziroeda/common/eda_item.js';
+import { EDA_TEXT } from '@ziroeda/common/eda_text.js';
+import type { SELECTION } from '@ziroeda/common/tool/selection.js';
 import { ACTIONS } from '@ziroeda/common/tool/actions.js';
 import { SCH_ACTIONS } from './tools/sch_actions.js';
 import type { SCH_CONNECTION } from './sch_connection.js';
@@ -113,7 +116,7 @@ import { PICKER_TOOL } from '@ziroeda/common/tool/picker_tool.js';
 import { SCH_SELECTION_TOOL } from './tools/sch_selection_tool.js';
 import { findItemsFromSyncSelection } from './cross-probing.js';
 import { type KIID, kiidFromString, niluuid } from '@ziroeda/common/kiid.js';
-import type { Severity } from '@ziroeda/common/reporter.js';
+import { NULL_REPORTER, type Severity } from '@ziroeda/common/reporter.js';
 import { wxID_CANCEL, wxID_OK } from '@ziroeda/wx/menu.js';
 import { EVENTS } from '@ziroeda/common/tool/tool_event.js';
 import { VIEW_UPDATE_FLAGS } from '@ziroeda/common/view/view_item.js';
@@ -126,7 +129,7 @@ import { wxSearchCtrl } from '@ziroeda/wx/wx_search_ctrl.js';
 export { NET_NAVIGATOR_ITEM_DATA };
 import { SCH_BASE_FRAME } from './sch_base_frame.js';
 import { SCH_COMMIT } from './sch_commit.js';
-import { AUTOPLACE_ALGO, type SCH_ITEM } from './sch_item.js';
+import { AUTOPLACE_ALGO, SCH_ITEM } from './sch_item.js';
 import { SCH_SCREEN } from './sch_screen.js';
 import type { SYMBOL_LIBRARY_FILTER } from './symbol_library_common.js';
 import type { PICKED_SYMBOL } from './sch_screen.js';
@@ -1448,9 +1451,136 @@ export class SCH_EDIT_FRAME extends SCH_BASE_FRAME implements SCHEMATIC_HOLDER {
       if (oldAliasesKey !== JSON.stringify([...newAliases]))
         this.RecalculateConnections(null, SCH_CLEANUP_FLAGS.GLOBAL_CLEANUP);
 
-      // RefreshOperatingPointDisplay(): the simulator is not ported, so there is no operating
-      // point to show.
+      this.RefreshOperatingPointDisplay();
       this.GetCanvas()?.Refresh();
+    }
+  }
+
+  /** Refresh the display of any operating points: the overlays, and texts with an ${OP} variable. */
+  RefreshOperatingPointDisplay(): void {
+    const schematic = this.Schematic();
+    const settings = schematic.Settings();
+    const sheetPath = this.GetCurrentSheet();
+    const variant = schematic.GetCurrentVariant();
+    const view = this.GetCanvas()?.GetView() ?? null;
+    const known = (aOp: string): boolean => aOp !== '' && aOp !== '--' && aOp !== '?';
+
+    // Patch for bug early in V7.99 dev
+    settings.m_OPO_VRange = settings.m_OPO_VRange.replace(/A$/, 'V');
+
+    // Update items which may have ${OP} text variables
+    //
+    view?.UpdateAllItemsConditionally((aItem) => {
+      let flags = 0;
+
+      const invalidateTextVars = (aText: unknown): void => {
+        if (aText instanceof EDA_TEXT && aText.HasTextVars()) {
+          aText.ClearRenderCache();
+          aText.ClearBoundingBoxCache();
+          flags |= VIEW_UPDATE_FLAGS.GEOMETRY | VIEW_UPDATE_FLAGS.REPAINT;
+        }
+      };
+
+      if (aItem instanceof SCH_ITEM)
+        aItem.RunOnChildren(invalidateTextVars, RECURSE_MODE.NO_RECURSE);
+
+      invalidateTextVars(aItem);
+
+      return flags;
+    });
+
+    // Update OP overlay items
+    //
+    for (const item of sheetPath.GetExcludedFromSim(variant) ? [] : this.GetScreen()!.Items()) {
+      if (item instanceof SCH_LINE) {
+        if (item.GetOperatingPoint() !== '') view?.Update(item);
+
+        item.SetOperatingPoint(''); // update value from netlist, below
+      } else if (item instanceof SCH_SYMBOL) {
+        const ref = item.GetRef(sheetPath);
+        const pins = item.GetPins(sheetPath);
+
+        // Power symbols and other symbols which have the reference starting with "#" are
+        // not included in simulation
+        if (ref.startsWith('#') || item.ResolveExcludedFromSim(sheetPath, variant)) continue;
+
+        for (const pin of pins) {
+          if (pin.GetOperatingPoint() !== '') view?.Update(pin);
+
+          pin.SetOperatingPoint('');
+        }
+
+        const show = (aPin: SCH_PIN | null | undefined, aSignal: string): void => {
+          const op = schematic.GetOperatingPoint(
+            aSignal,
+            settings.m_OPO_IPrecision,
+            settings.m_OPO_IRange,
+          );
+
+          if (aPin && known(op)) {
+            aPin.SetOperatingPoint(op);
+            view?.Update(item);
+          }
+        };
+
+        if (pins.length === 2) {
+          show(pins[0], ref);
+        } else if (schematic.HasOperatingPoints()) {
+          // Upstream makes the model whether or not there is anything to look up with it
+          const simLibMgr = new SIM_LIB_MGR(this.Prj());
+          const embeddedFilesStack = [schematic.GetEmbeddedFiles()];
+          const symbolEmbeddedFiles = item.GetEmbeddedFiles();
+
+          if (symbolEmbeddedFiles) {
+            embeddedFilesStack.push(symbolEmbeddedFiles);
+            item.GetLibSymbolRef()?.AppendParentEmbeddedFiles(embeddedFilesStack);
+          }
+
+          simLibMgr.SetFilesStack(embeddedFilesStack);
+
+          const { model } = simLibMgr.CreateModel(
+            sheetPath,
+            item,
+            true,
+            0,
+            variant,
+            new NULL_REPORTER(),
+          );
+          const itemName = model.SpiceGenerator().ItemName(makeSpiceItem({ refName: ref }));
+
+          for (const modelPin of model.GetPins())
+            show(item.GetPin(modelPin.symbolPinNumber), `${itemName}:${modelPin.modelPinName}`);
+        }
+      }
+    }
+
+    for (const [key, subgraphList] of schematic.ConnectionGraph().GetNetMap()) {
+      const op = schematic.GetOperatingPoint(
+        key.Name,
+        settings.m_OPO_VPrecision,
+        settings.m_OPO_VRange,
+      );
+
+      if (!known(op)) continue;
+
+      for (const subgraph of subgraphList) {
+        if (subgraph.GetSheet().GetExcludedFromSim(variant)) continue;
+
+        let longestWire: SCH_LINE | null = null;
+        let length = 0.0;
+
+        for (const item of subgraph.GetItems()) {
+          if (item instanceof SCH_LINE && item.IsWire() && item.GetLength() > length) {
+            longestWire = item;
+            length = item.GetLength();
+          }
+        }
+
+        if (longestWire) {
+          longestWire.SetOperatingPoint(op);
+          view?.Update(longestWire);
+        }
+      }
     }
   }
 
@@ -1817,7 +1947,10 @@ export class SCH_EDIT_FRAME extends SCH_BASE_FRAME implements SCHEMATIC_HOLDER {
 
     this.Schematic().RecordERCExclusions();
 
-    // `Kiway().Player( FRAME_SIMULATOR )`'s ngspice settings: the simulator is not ported.
+    if (this.KiwayPlayer(FRAME_T.FRAME_SIMULATOR))
+      (
+        this.Prj().GetProjectFile().m_SchematicSettings as unknown as SCHEMATIC_SETTINGS | null
+      )?.m_NgspiceSettings.SaveToFile();
 
     // Save the page layout file if doesn't exist yet (e.g. if we opened a non-kicad schematic)
 

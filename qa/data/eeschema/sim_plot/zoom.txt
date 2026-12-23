@@ -67,6 +67,115 @@ wheel 120 300 201 ctrl 0
 wheel 120 300 201 ctrl 0
 wheel 120 300 201 ctrl 0
 plot
+menu 0
+wheel 120 300 200 ctrl 0
+wheel 120 300 200 ctrl 0
+wheel 120 300 200 ctrl 0
+wheel -120 300 200 none 0
+plot
+wheel 120 300 200 none 0
+plot
+locky 1
+wheel -120 300 200 none 0
+plot
+locky 0
+menu 0
+plot
+down 80 50
+drag 560 60
+up 560 60
+plot
+menu 0
+down 300 50
+drag 310 380
+up 310 380
+plot
+menu 0
+down 590 340
+drag 75 48
+up 75 48
+plot
+menu 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+plot
+size 640 480
+plot
+size 640 640
+plot
 tab .noise V(o) I1 dec 10 1 100k
 size 640 352
 trace inoise_spectrum 1026 geom 1 1.2589254117941673 decay 2 40 51 1 -1 0

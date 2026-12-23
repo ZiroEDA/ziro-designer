@@ -17,4 +17,4 @@ export enum SIM_MOUSE_WHEEL_ACTION {
 }
 
 /** As eeschema.json keeps it. */
-export type SIM_PREFERENCES = EeschemaSettings['simulator'];
+export type SIM_PREFERENCES = Pick<EeschemaSettings['simulator'], 'mouse_wheel_actions'>;

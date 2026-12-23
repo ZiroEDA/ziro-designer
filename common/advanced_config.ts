@@ -258,6 +258,12 @@ export class ADVANCED_CFG {
    */
   m_ExcludeFromSimulationLineWidth = 25;
 
+  /**
+   * The most runs a simulator multi-run sweep makes of its tuners' values together.
+   * Setting name: "SimulatorMultiRunCombinationLimit"; default 12 (advanced_config.cpp:327).
+   */
+  m_SimulatorMultiRunCombinationLimit = 12;
+
   private static s_cfg: ADVANCED_CFG | null = null;
 
   /** Get the singleton instance's config, which is shared by all consumers. */

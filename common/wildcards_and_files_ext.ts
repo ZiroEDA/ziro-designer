@@ -159,6 +159,13 @@ export const csvFileWildcard = (): ChooserFilter => fileFilter('CSV Files', [Csv
 export const csvTsvFileWildcard = (): ChooserFilter =>
   fileFilter('CSV/TSV Files', [CsvFileExtension, TsvFileExtension]);
 
+/** `FILEEXT::WorkbookFileExtension` */
+export const WorkbookFileExtension = 'wbk';
+
+/** `FILEEXT::WorkbookFileWildcard()` (`:566-570`): the simulator's workbook. */
+export const workbookFileWildcard = (): ChooserFilter =>
+  fileFilter('Workbook file', [WorkbookFileExtension]);
+
 /** `FILEEXT::JsonFileWildcard()`: "Json files" on `JsonFileExtension`, json. */
 export const jsonFileWildcard = (): ChooserFilter => fileFilter('Json files', ['json']);
 

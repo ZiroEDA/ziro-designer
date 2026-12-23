@@ -3,6 +3,8 @@
 // Portions derived from KiCad, copyright The KiCad Developers. See NOTICE.md.
 /** `eeschema/sim/sim_types.h`: the simulation and trace types. */
 
+import { wxEvent, wxNewEventType } from '@ziroeda/wx/wx_event.js';
+
 /** Possible simulation types. */
 export enum SIM_TYPE {
   ST_UNKNOWN,
@@ -47,3 +49,14 @@ export function MagnitudeToDb(aMagnitude: number): number {
 
   return 20.0 * Math.log10(aMagnitude);
 }
+
+/**
+ * `EVT_SIM_UPDATE`, `EVT_SIM_STARTED`, `EVT_SIM_FINISHED` (simulator_frame.h): here because the
+ * window, its panel and the tuners all send them.
+ */
+export const EVT_SIM_UPDATE = wxNewEventType();
+export const EVT_SIM_STARTED = wxNewEventType();
+export const EVT_SIM_FINISHED = wxNewEventType();
+
+/** `new wxCommandEvent( EVT_SIM_UPDATE )` */
+export const simUpdateEvent = (): wxEvent => new wxEvent(EVT_SIM_UPDATE, true);

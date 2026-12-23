@@ -11073,6 +11073,11 @@ fieldset.ze-sbox-sizer > .ze-sizer {
 .ze-statictext.small-info {
   font-size: var(--ui-font-size-small);
 }
+/* wxFont( wxNORMAL_FONT->GetPointSize(), ..., wxFONTWEIGHT_BOLD ): bold at the normal size. */
+.ze-statictext.bold,
+.ze-check.bold {
+  font-weight: bold;
+}
 .ze-statictext.italic {
   font-style: italic;
 }
