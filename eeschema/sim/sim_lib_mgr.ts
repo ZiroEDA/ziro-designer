@@ -7,6 +7,7 @@
  *
  * `SetForceFullParse` is left out: nothing upstream reads the flag it sets.
  */
+import { MountStockSimModels } from './simulation_spice_sp.js';
 import { stdSort } from '@ziroeda/clipper2/clipper.core.js';
 import { ExpandEnvVarSubstitutions } from '@ziroeda/common/common.js';
 import type { EMBEDDED_FILES } from '@ziroeda/common/embedded_files.js';
@@ -50,7 +51,9 @@ export class SIM_LIB_MGR {
   private readonly m_libraries = new Map<string, SIM_LIBRARY>();
   private m_models: SIM_MODEL[] = [];
 
-  constructor(private readonly m_project: PROJECT | null) {}
+  constructor(private readonly m_project: PROJECT | null) {
+    MountStockSimModels();
+  }
 
   Clear(): void {
     this.m_libraries.clear();

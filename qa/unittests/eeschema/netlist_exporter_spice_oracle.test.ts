@@ -10,14 +10,22 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { PGM_BASE, SETTINGS_MANAGER, SetPgm } from '@ziroeda/common/pgm_base.js';
+import {
+  type COMMON_SETTINGS_LIKE,
+  PGM_BASE,
+  SETTINGS_MANAGER,
+  SetPgm,
+} from '@ziroeda/common/pgm_base.js';
 import { PROJECT } from '@ziroeda/common/project.js';
 import { PROJECT_FILE } from '@ziroeda/common/project/project_file.js';
 import { WX_STRING_REPORTER } from '@ziroeda/common/reporter.js';
+import { InitializeEnvironment } from '@ziroeda/common/settings/common_settings.js';
+import { ENV_VAR_MAP } from '@ziroeda/common/settings/environment.js';
 import { LoadSchematic } from '@ziroeda/eeschema/eeschema_helpers.js';
 import { OPTION_SIM_COMMAND } from '@ziroeda/eeschema/netlist_exporters/netlist_exporter_spice.js';
 import { WriteNetListText } from '@ziroeda/eeschema/netlist_exporters/netlist_generator.js';
-import { MEMORY_FILESYSTEM, wxMountFileSystem } from '@ziroeda/wx/filefn.js';
+import { MountStockSimModels } from '@ziroeda/eeschema/sim/simulation_spice_sp.js';
+import { MEMORY_FILESYSTEM, wxMountFileSystem, wxReadFileSync } from '@ziroeda/wx/filefn.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const DIR = resolve(__dirname, '../../data/eeschema/spice_netlists');
@@ -29,7 +37,15 @@ const walk = (aDir: string): string[] =>
   );
 
 beforeAll(() => {
-  SetPgm(new PGM_BASE(null, new SETTINGS_MANAGER()));
+  // KiCad's variables as the program sets them at startup: a library is named through one.
+  const env = { vars: new ENV_VAR_MAP() };
+  const pgm = new PGM_BASE(
+    { m_Env: env } as unknown as COMMON_SETTINGS_LIKE,
+    new SETTINGS_MANAGER(),
+  );
+  InitializeEnvironment(env);
+  pgm.loadCommonSettings();
+  SetPgm(pgm);
   const fs = new MEMORY_FILESYSTEM();
   for (const f of walk(DIR)) fs.Write(relative(DIR, f), readFileSync(f));
   unmount = wxMountFileSystem('/spice_netlists', fs);
@@ -78,3 +94,15 @@ describe.each(['spice', 'spicemodel'] as const)('kicad-cli --format %s', (format
     );
   });
 });
+
+// generic_opamp_bip names ${KICAD7_SYMBOL_DIR}/Simulation_SPICE.sp, which KiCad installs with its
+// symbol libraries: nothing mounts it here, so it is the copy the simulator brings.
+it.runIf(existsSync('/usr/share/kicad/symbols/Simulation_SPICE.sp'))(
+  "the stock simulation models are the installed KiCad's, byte for byte",
+  () => {
+    MountStockSimModels();
+    expect(
+      Buffer.from(wxReadFileSync('/usr/share/kicad/symbols/Simulation_SPICE.sp')!).toString(),
+    ).toBe(readFileSync('/usr/share/kicad/symbols/Simulation_SPICE.sp', 'utf8'));
+  },
+);

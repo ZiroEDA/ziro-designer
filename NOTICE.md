@@ -52,6 +52,8 @@ This applies to:
 
 - the symbol libraries bundled in `designer/src/pcm/defaultRepo.ts`, which are
   reproduced verbatim from KiCad's official libraries;
+- the simulation models in `eeschema/sim/simulation_spice_sp.ts`, KiCad's
+  `Simulation_SPICE.sp` verbatim;
 - the symbol, footprint and 3D model libraries the application downloads at
   runtime from ZiroEDA's library host.
 

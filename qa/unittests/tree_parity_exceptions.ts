@@ -324,6 +324,8 @@ export const TREE_EXCEPTIONS: Record<string, string> = {
     'SIM_MODEL::Create, apart from sim_model.ts because an ES module cannot import its own subclasses before it has run',
   'eeschema/sim/sim_model_migrate.ts':
     'SIM_MODEL::MigrateSimModel, apart from sim_model.ts because it needs SIM_LIB_MGR, which needs SIM_MODEL first',
+  'eeschema/sim/simulation_spice_sp.ts':
+    "KiCad's installed symbols/Simulation_SPICE.sp, embedded: a netlist reads it synchronously",
   'eeschema/sim/sim_model_types.ts':
     "UNAUDITED: no KiCad file of this name - port it under KiCad's name, fold it into its owner, or justify it here",
   'eeschema/symbol_editor/symbol_edit_frame_app.ts':
