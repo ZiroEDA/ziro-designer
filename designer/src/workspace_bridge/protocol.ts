@@ -49,6 +49,8 @@ export interface BridgeProject {
   onDevice: boolean;
   /** Whether the account holds a copy: false for work made signed out and never synced. */
   inCloud: boolean;
+  /** Locked by its owner: the account takes no change to it until it is unlocked. */
+  locked?: boolean;
   fileCount?: number;
   /** Compressed size on this device. */
   bytes?: number;
@@ -163,6 +165,7 @@ export type BridgeRequest =
   | { op: 'binned' }
   | { op: 'restore'; uid: string }
   | { op: 'purge'; uid: string }
+  | { op: 'lock'; uid: string; locked: boolean }
   | { op: 'signOut' };
 
 export type BridgeOp = BridgeRequest['op'];
@@ -296,6 +299,10 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
       return isUid(r.uid) && isStr(r.name, 200) ? { op: 'rename', uid: r.uid, name: r.name } : null;
     case 'create':
       return isStr(r.name, 200) ? { op: 'create', name: r.name } : null;
+    case 'lock':
+      return isUid(r.uid) && typeof r.locked === 'boolean'
+        ? { op: 'lock', uid: r.uid, locked: r.locked }
+        : null;
     default:
       return null;
   }

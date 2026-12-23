@@ -60,7 +60,8 @@ import {
   markSynced,
   hasContentToPush,
 } from '../home/projectStore.js';
-import { isManifestEntry, type ProjectRow } from './backend.js';
+import { isManifestEntry, LockedProjectError, type ProjectRow } from './backend.js';
+import { anyProjectLocked, setProjectLocked } from './project_lock.js';
 import { sessionUnlocked } from './session_keys.js';
 import type { SyncableProject } from '../home/projectStore.js';
 import {
@@ -389,6 +390,9 @@ export async function syncAllProjects(
     // against the bin's copy as a conflict - for a project its owner has thrown away. Kept here,
     // they are not lost: restored, it syncs as any concurrent edit; deleted for good, the row is
     // gone and this copy goes up as the project it now is.
+    // Locked by its owner, or no longer: what the editor says about this project follows the row.
+    if (there?.uid) setProjectLocked(there.uid, !!there.locked);
+
     if (there?.deleted) {
       if (!here.diverged) {
         try {
@@ -429,8 +433,12 @@ export async function syncAllProjects(
       // is the migration rule, and a project that never changes never pushes,
       // so the library folders and any untouched board would have stayed in
       // the clear for good. The browser check found exactly that.
+      //
+      // Nor is a locked one: the database refuses every change to it until its owner unlocks it.
+      // The edits stay on this device, and the first pass that finds it unlocked pushes them -
+      // nobody could have moved the cloud copy meanwhile, so it is still the version they are on.
       const stillPlaintext = sessionUnlocked() && ref.role === 'owner' && there.encrypted === false;
-      if ((here.diverged || stillPlaintext) && ref.role !== 'viewer') {
+      if ((here.diverged || stillPlaintext) && ref.role !== 'viewer' && !there.locked) {
         track(here.id, 'push', () => pushFallingBackToPull(userId, ref));
       }
     } else {
@@ -446,6 +454,7 @@ export async function syncAllProjects(
     if (matched.has(there)) continue;
     // Binned: nothing to bring down until its owner restores it.
     if (there.deleted) continue;
+    if (there.uid) setProjectLocked(there.uid, !!there.locked);
     const role = roleOf(there);
     // A shared project is filed under its `uid`, never under the id its owner's
     // browser gave it: that id may already name a project of this user's, and
@@ -917,7 +926,19 @@ export async function pushProject(
   if (opts.onlyIfChanged && !(await hasContentToPush(id))) return;
   try {
     await pushOne(userId, id);
+    // Through, so not locked: a lock lifted since this tab last heard is lifted here too.
+    if (anyProjectLocked()) {
+      const uid = (await exportManifest(id))?.cloudUid;
+      if (uid) setProjectLocked(uid, false);
+    }
   } catch (e) {
+    // Refused because its owner locked it: said once, by the editor, and not retried - the
+    // caller hears it as LockedProjectError, which is not a failure to back off from.
+    if (e instanceof LockedProjectError) {
+      const uid = (await exportManifest(id))?.cloudUid;
+      if (uid) setProjectLocked(uid, true);
+      throw e;
+    }
     if (!(e instanceof StaleBaseError)) throw e;
     // Read back from the record rather than assuming the local id names the
     // row: for a shared project it does not, and pulling by it would fetch

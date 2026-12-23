@@ -115,6 +115,23 @@ describe('what counts as a request', () => {
     }
   });
 
+  it('locks or unlocks one real uid, and says which as a boolean', () => {
+    expect(parseEnvelope(env({ op: 'lock', uid: UID, locked: true, extra: 1 }))?.request).toEqual({
+      op: 'lock',
+      uid: UID,
+      locked: true,
+    });
+    expect(parseEnvelope(env({ op: 'lock', uid: UID, locked: false }))?.request).toEqual({
+      op: 'lock',
+      uid: UID,
+      locked: false,
+    });
+    // "false" as text would be truthy to anything that tested it loosely
+    expect(parseEnvelope(env({ op: 'lock', uid: UID, locked: 'false' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'lock', uid: UID }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'lock', uid: 'nope', locked: true }))).toBeNull();
+  });
+
   it("lists one of the account's four library folders, and not Templates", () => {
     for (const kind of ['symbols', 'footprints', 'models3d', 'designBlocks']) {
       expect(parseEnvelope(env({ op: 'library', kind, extra: 1 }))?.request).toEqual({

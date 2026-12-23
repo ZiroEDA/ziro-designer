@@ -155,6 +155,25 @@ export interface CatalogRow {
   updated_at?: string | null;
   /** When its owner binned it; null or absent while it is not in the Recycle Bin. */
   deleted_at?: string | null;
+  /** When its owner locked it; null or absent while it is unlocked. */
+  locked_at?: string | null;
+}
+
+/**
+ * A write the database refused because the project is locked (`projects_freeze_identity`,
+ * 20261223100000_project_lock.sql): "Project locked. Please unlock before operation." Not a
+ * failure to retry - nothing changes until its owner unlocks it.
+ */
+export class LockedProjectError extends Error {
+  constructor(message = 'Project locked. Please unlock before operation.') {
+    super(message);
+    this.name = 'LockedProjectError';
+  }
+}
+
+/** Whether a database error is the lock's refusal, by the trigger's own words. */
+export function isLockRefusal(message: string | undefined): boolean {
+  return !!message && /project locked/i.test(message);
 }
 
 export interface CloudBackend {
@@ -175,6 +194,8 @@ export interface CloudBackend {
       encrypted?: boolean;
       /** In its owner's Recycle Bin: every device drops its copy, none pulls it. */
       deleted?: boolean;
+      /** Locked by its owner: pulled as ever, never pushed until it is unlocked. */
+      locked?: boolean;
     }[]
   >;
 
@@ -295,6 +316,12 @@ export interface CloudBackend {
    * `projects_freeze_identity` trigger.
    */
   setDeleted?(uid: string, at: string | null): Promise<void>;
+
+  /**
+   * Lock a project the caller owns (`at`, when) or unlock it (null). While it is locked the
+   * database refuses every change to it. Owner-only, by the same trigger.
+   */
+  setLocked?(uid: string, at: string | null): Promise<void>;
 
   /**
    * Who is on a project: the owner and every member, by address.

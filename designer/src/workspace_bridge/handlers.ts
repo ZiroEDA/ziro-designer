@@ -17,6 +17,7 @@ import {
   cloudCatalog,
   cloudMemberships,
   cloudSetDeleted,
+  cloudSetLocked,
 } from '../cloud/cloudStore.js';
 import { shareUrlFor } from '../cloud/invites.js';
 import {
@@ -72,6 +73,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
     ? await Promise.all([cloudCatalog(), cloudMemberships()])
     : [[], new Map<string, 'owner' | 'editor' | 'viewer'>()];
   const binned = new Set(rows.filter((r) => r.deletedAt !== undefined).map((r) => r.uid));
+  const locked = new Set(rows.filter((r) => r.lockedAt !== undefined).map((r) => r.uid));
   const metaById = new Map(meta.map((m) => [m.id, m]));
   const out: BridgeProject[] = [];
   for (const p of local) {
@@ -89,6 +91,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
       ...(p.lastOpenedAt !== undefined ? { lastOpenedAt: p.lastOpenedAt } : {}),
       onDevice: true,
       inCloud: m.baseVersion !== undefined,
+      ...(locked.has(m.cloudUid) ? { locked: true } : {}),
       fileCount: p.fileCount,
       bytes: p.bytes,
     });
@@ -104,6 +107,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
         updatedAt: c.updatedAt,
         onDevice: false,
         inCloud: true,
+        ...(locked.has(c.uid) ? { locked: true } : {}),
       });
     }
   }
@@ -329,6 +333,13 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
       if (!row) throw new Error('That project is not in your Recycle Bin.');
       await deleteCloudProject(r.uid, userId);
       await deleteProjectHistory(row.id);
+      return null;
+    }
+
+    case 'lock': {
+      needCloud(ctx);
+      // Owner-only, and refused by the database otherwise; the list says it at once.
+      await cloudSetLocked(r.uid, r.locked);
       return null;
     }
 

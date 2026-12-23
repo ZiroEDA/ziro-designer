@@ -17,7 +17,15 @@
  */
 
 import { supabase } from '../auth/supabaseClient.js';
-import type { CatalogRow, CloudBackend, ProjectRow, RowFile, SettingsRow } from './backend.js';
+import {
+  type CatalogRow,
+  type CloudBackend,
+  isLockRefusal,
+  LockedProjectError,
+  type ProjectRow,
+  type RowFile,
+  type SettingsRow,
+} from './backend.js';
 import { base64ToBytes } from './crypto.js';
 
 /**
@@ -92,7 +100,12 @@ export function supabaseBackend(): CloudBackend {
       // user alongside their own, and `id` alone cannot tell them apart.
       let withIdentity = await db
         .from('projects')
-        .select('id, uid, user_id, version, enc_meta, deleted_at');
+        .select('id, uid, user_id, version, enc_meta, deleted_at, locked_at');
+      // A database without the lock migration has no `locked_at`, and nothing is locked there.
+      if (withIdentity.error && isMissingColumn(withIdentity.error))
+        withIdentity = await db
+          .from('projects')
+          .select('id, uid, user_id, version, enc_meta, deleted_at');
       // A database without the Recycle Bin migration has no `deleted_at`, and nothing is binned
       // there: ask again without it rather than fall all the way to the legacy listing below,
       // which drops `uid` and `user_id` and would read every shared row as the user's own.
@@ -107,11 +120,13 @@ export function supabaseBackend(): CloudBackend {
             user_id?: string;
             enc_meta?: string | null;
             deleted_at?: string | null;
+            locked_at?: string | null;
           }[]
-        ).map(({ enc_meta, deleted_at, ...r }) => ({
+        ).map(({ enc_meta, deleted_at, locked_at, ...r }) => ({
           ...r,
           encrypted: enc_meta != null,
           ...(deleted_at ? { deleted: true } : {}),
+          ...(locked_at ? { locked: true } : {}),
         }));
       }
 
@@ -141,7 +156,12 @@ export function supabaseBackend(): CloudBackend {
       // then lists what is on the device, as it did before this existed.
       let res = await db
         .from('projects')
-        .select('id, uid, user_id, version, name, enc_meta, updated_at, deleted_at');
+        .select('id, uid, user_id, version, name, enc_meta, updated_at, deleted_at, locked_at');
+      // Before the lock migration: nothing is locked, so the rows without that column.
+      if (res.error && isMissingColumn(res.error))
+        res = await db
+          .from('projects')
+          .select('id, uid, user_id, version, name, enc_meta, updated_at, deleted_at');
       // Before the Recycle Bin migration: nothing is binned, so the rows without the column.
       if (res.error && isMissingColumn(res.error))
         res = await db
@@ -200,6 +220,8 @@ export function supabaseBackend(): CloudBackend {
         // The encrypted name and manifest. Null keeps a plaintext row plaintext.
         p_enc_meta: row.enc_meta ?? null,
       });
+      // Locked by its owner: refused by the database, and nothing to retry until it is unlocked.
+      if (error && isLockRefusal(error.message)) throw new LockedProjectError();
       if (error) throw new Error(`commit project ${row.id}: ${error.message}`);
       // Null is the contract's "you are stale", not a failure to write.
       return data === null || data === undefined ? null : Number(data);
@@ -218,8 +240,21 @@ export function supabaseBackend(): CloudBackend {
         .update({ deleted_at: at })
         .eq('uid', uid)
         .select('uid');
+      if (error && isLockRefusal(error.message)) throw new LockedProjectError();
       if (error) throw new Error(`${at ? 'bin' : 'restore'} ${uid}: ${error.message}`);
       if (!data?.length) throw new Error('Only the owner of a project can delete or restore it.');
+    },
+
+    async setLocked(uid, at) {
+      // Asks for the row back, as setDeleted does: an UPDATE that row-level security filters to
+      // nothing is not an error, and a project this user cannot write would "lock" in silence.
+      const { data, error } = await db
+        .from('projects')
+        .update({ locked_at: at })
+        .eq('uid', uid)
+        .select('uid');
+      if (error) throw new Error(`${at ? 'lock' : 'unlock'} ${uid}: ${error.message}`);
+      if (!data?.length) throw new Error('Only the owner of a project can lock or unlock it.');
     },
 
     async setLinkAccess(uid, role) {

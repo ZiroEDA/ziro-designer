@@ -52,6 +52,12 @@ import { setRecoveryProvider } from './home/recovery.js';
 import { recoverySnapshotFrom } from './home/recovery_source.js';
 import { formatTitle, useDocumentTitle } from '@ziroeda/common/use_document_title.js';
 import { pushProject } from './cloud/sync.js';
+import { LockedProjectError } from './cloud/backend.js';
+import {
+  isProjectLocked,
+  projectLocksGeneration,
+  subscribeProjectLocks,
+} from './cloud/project_lock.js';
 import { stampActiveView } from './nav/active_view.js';
 import { TileDividers, tileBox, WindowDock } from './nav/WindowDock.js';
 import {
@@ -1262,6 +1268,12 @@ export function App(): JSX.Element {
         reportCloudOk();
       },
       (e: unknown) => {
+        // Locked by its owner: not a failure, and nothing to retry until it is unlocked. The
+        // editor's strip says why; the next save after an unlock pushes everything.
+        if (e instanceof LockedProjectError) {
+          reportCloudPending(false);
+          return;
+        }
         reportCloudFailed();
         console.warn('Cloud push failed:', e);
         // Try again by itself rather than wait for the next edit (U-12): a newer edit's push,
@@ -1820,7 +1832,18 @@ export function App(): JSX.Element {
     demoSource && isGithubId(demoSource.id)
       ? `${demoSource.title} from GitHub. Edits are not being saved.`
       : 'Demo project. Edits are not being saved.';
-  const demoNotice = !demoProject ? null : (
+  // Locked by its owner in the Workspace (cloud/project_lock.ts): the database takes no change to
+  // it, so edits stay on this device until it is unlocked. Said on the demo's strip, which is the
+  // editor's own WX_INFOBAR - a project that takes no edits is the same fact to the person.
+  useSyncExternalStore(subscribeProjectLocks, projectLocksGeneration);
+  const lockedOpen = !demoProject && isProjectLocked(openUid);
+  const demoNotice = lockedOpen ? (
+    <ReadOnlyNotice
+      message={_(
+        'Project locked. Edits stay on this device until the owner unlocks it in the Workspace.',
+      )}
+    />
+  ) : !demoProject ? null : (
     <ReadOnlyNotice message={demoMessage} actionLabel={_('Save a copy')} onAction={saveDemoCopy} />
   );
 
@@ -2592,7 +2615,7 @@ export function App(): JSX.Element {
                  editable symbol in a project that still is not saved would be
                  a worse answer than upstream's - so this is the project's own
                  strip, the same call pl_editor makes just above. */
-                readOnlyNotice={updateNotice ?? (demoProject ? demoNotice : null)}
+                readOnlyNotice={updateNotice ?? (demoProject || lockedOpen ? demoNotice : null)}
               />
             </Suspense>
           </Frozen>
@@ -2673,7 +2696,9 @@ export function App(): JSX.Element {
                  words, close button and nothing else. */
                 readOnlyNotice={
                   updateNotice ??
-                  (!demoProject ? null : projectFiles ? (
+                  (lockedOpen ? (
+                    demoNotice
+                  ) : !demoProject ? null : projectFiles ? (
                     demoNotice
                   ) : (
                     <ReadOnlyNotice message={_('Layout file is read only.')} />

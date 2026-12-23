@@ -70,6 +70,7 @@ import { bytesToBase64, createProjectKey, encryptSecret } from './crypto.js';
 import { syncUserTemplates, type TemplateSyncResult } from './templateSync.js';
 import { mapLimit } from '../map_limit.js';
 import { isToolingPath } from '../home/project_picker.js';
+import { setProjectLocked } from './project_lock.js';
 
 /**
  * How many of a project's files are encrypted and uploaded at once.
@@ -199,6 +200,7 @@ export async function cloudListMeta(): Promise<
     ownerId?: string;
     encrypted?: boolean;
     deleted?: boolean;
+    locked?: boolean;
   }[]
 > {
   const rows = await need().listProjects();
@@ -213,6 +215,7 @@ export async function cloudListMeta(): Promise<
     // Whether the row carries enc_meta; absent from a backend that does not say.
     ...(r.encrypted !== undefined ? { encrypted: r.encrypted } : {}),
     ...(r.deleted ? { deleted: true } : {}),
+    ...(r.locked ? { locked: true } : {}),
   }));
 }
 
@@ -226,6 +229,18 @@ export async function cloudSetDeleted(uid: string, deleted: boolean): Promise<vo
   const be = need();
   if (!be.setDeleted) throw new Error('This server has no Recycle Bin.');
   await be.setDeleted(uid, deleted ? new Date().toISOString() : null);
+}
+
+/**
+ * Lock a project the signed-in user owns, or unlock it. Locked, the database refuses every change
+ * to it until it is unlocked, from any device or member; the sync stops pushing it, and an open
+ * editor says why (project_lock.ts).
+ */
+export async function cloudSetLocked(uid: string, locked: boolean): Promise<void> {
+  const be = need();
+  if (!be.setLocked) throw new Error('This server cannot lock a project.');
+  await be.setLocked(uid, locked ? new Date().toISOString() : null);
+  setProjectLocked(uid, locked);
 }
 
 /**
@@ -251,6 +266,8 @@ export async function cloudCatalog(): Promise<
     updatedAt: number | null;
     /** When it was binned; absent while it is not in the Recycle Bin. */
     deletedAt?: number;
+    /** When its owner locked it; absent while it is unlocked. */
+    lockedAt?: number;
   }[]
 > {
   const be = need();
@@ -267,6 +284,7 @@ export async function cloudCatalog(): Promise<
     }
     const at = r.updated_at ? Date.parse(r.updated_at) : Number.NaN;
     const binned = r.deleted_at ? Date.parse(r.deleted_at) : Number.NaN;
+    const lockedAt = r.locked_at ? Date.parse(r.locked_at) : Number.NaN;
     return {
       id: r.id,
       ...(r.uid ? { uid: r.uid } : {}),
@@ -274,6 +292,7 @@ export async function cloudCatalog(): Promise<
       name,
       updatedAt: Number.isFinite(at) ? at : null,
       ...(Number.isFinite(binned) ? { deletedAt: binned } : {}),
+      ...(Number.isFinite(lockedAt) ? { lockedAt } : {}),
     };
   });
   return named.filter((r) => r.name !== '');
