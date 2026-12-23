@@ -237,6 +237,12 @@ export type BridgeRequest =
   | { op: 'create'; name: string }
   | { op: 'prepareOpen'; uid: string }
   | { op: 'preview'; uid: string }
+  /**
+   * The board as the 3D viewer draws it, tilted, `width` x `height` px: a project's picture. On
+   * `background` (`#rrggbb`), the colour of the page it sits on, when the page gives one; on the
+   * 3D frame's own background otherwise.
+   */
+  | { op: 'thumbnail'; uid: string; width: number; height: number; background?: string }
   | { op: 'download'; uid: string }
   | { op: 'library'; kind: LibraryKind }
   | { op: 'binned' }
@@ -375,6 +381,11 @@ const isFolderName = isTeamName;
  * nothing in it can run - or null to take it away.
  */
 export const AVATAR_MAX = 60000;
+/** A picture's side: whole pixels, and small - a page asks for a thumbnail, not a poster. */
+export const THUMB_SIDE_MAX = 1200;
+const isHexColour = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const isSide = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 16 && v <= THUMB_SIDE_MAX;
 const isAvatar = (v: unknown): v is string | null =>
   v === null ||
   (typeof v === 'string' &&
@@ -426,6 +437,19 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
     case 'restore':
     case 'purge':
       return isUid(r.uid) ? { op: r.op, uid: r.uid } : null;
+    case 'thumbnail':
+      return isUid(r.uid) &&
+        isSide(r.width) &&
+        isSide(r.height) &&
+        (r.background === undefined || isHexColour(r.background))
+        ? {
+            op: 'thumbnail',
+            uid: r.uid,
+            width: r.width,
+            height: r.height,
+            ...(r.background === undefined ? {} : { background: r.background }),
+          }
+        : null;
     case 'library':
       return (LIBRARY_KINDS as readonly unknown[]).includes(r.kind)
         ? { op: 'library', kind: r.kind as LibraryKind }

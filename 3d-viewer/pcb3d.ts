@@ -1344,6 +1344,10 @@ export function mount3DViewer(
     return null;
   }
   let cur: BoardScene = first;
+  /** The last reload's scene, models and all, on screen: what `ready` waits on. */
+  let settled: Promise<void> = layersOffThread(board)
+    ? Promise.resolve()
+    : first.ready.catch(() => undefined);
   setBackground(cur.bgTop, cur.bgBot);
   /**
    * The ray tracer's Reload, the part the OpenGL view depends on: the zoom
@@ -2185,26 +2189,39 @@ export function mount3DViewer(
     // EDA_3D_CANVAS::ReloadRequest: m_mouse_was_moved = false (eda_3d_canvas.cpp:1440).
     mouseWasMoved = false;
     const generation = ++reloadGeneration;
+    let done = (): void => {};
+    settled = new Promise<void>((resolve) => {
+      done = resolve;
+    });
     const show = (next: BoardScene | null): void => {
-      if (!next) return;
+      if (!next) {
+        done();
+        return;
+      }
       pending?.dispose();
       pending = next;
       // `load3dModels` is part of the reload; only then does the display change.
-      void next.ready.then(() => {
-        if (pending !== next) {
-          next.dispose();
-          return;
-        }
-        pending = null;
-        cur.dispose();
-        cur = next;
-        camera.setBoardLookAtPos(cur.adapter.boardCenter);
-        applyZoomLimits(cur);
-        setBackground(cur.bgTop, cur.bgBot);
-        setGrid(currentGrid);
-        applyHighlights();
-        needsRender = true;
-      });
+      void next.ready.then(
+        () => {
+          if (pending !== next) {
+            next.dispose();
+            done();
+            return;
+          }
+          pending = null;
+          cur.dispose();
+          cur = next;
+          camera.setBoardLookAtPos(cur.adapter.boardCenter);
+          applyZoomLimits(cur);
+          setBackground(cur.bgTop, cur.bgBot);
+          setGrid(currentGrid);
+          applyHighlights();
+          needsRender = true;
+          done();
+        },
+        // A scene whose models failed is not shown, as before; nothing is left to wait for.
+        () => done(),
+      );
     };
 
     if (!layersOffThread(nextBoard)) {
@@ -2213,7 +2230,10 @@ export function mount3DViewer(
     }
 
     void buildLayersOffThread(nextBoard, nextRender, generation).then((prebuilt) => {
-      if (generation !== reloadGeneration || disposed) return;
+      if (generation !== reloadGeneration || disposed) {
+        done();
+        return;
+      }
       // A job that failed: build here, as without a worker.
       show(buildBoardScene(nextBoard, nextStackup, nextRender, nextFiles, prebuilt ?? undefined));
     });
@@ -2297,6 +2317,13 @@ export function mount3DViewer(
         canvas.toBlob((b) => resolve(b), 'image/png');
         raf = requestAnimationFrame(animate);
       }),
+    ready: async () => {
+      for (;;) {
+        const waiting = settled;
+        await waiting;
+        if (waiting === settled || disposed) return;
+      }
+    },
   };
 
   resize();

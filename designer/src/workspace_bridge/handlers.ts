@@ -459,6 +459,15 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
       return previewProject(id);
     }
 
+    case 'thumbnail': {
+      // A picture is for a project on this device: one only in the account shows the default
+      // board in the workspace rather than being brought down for a thumbnail.
+      const id = await localIdForCloudUid(r.uid);
+      if (!id) return { image: null };
+      const { projectThumbnail } = await import('./thumbnail.js');
+      return { image: await projectThumbnail(id, r.width, r.height, r.background) };
+    }
+
     case 'download': {
       const id = await ensureLocal(ctx, r.uid);
       const p = await projectOf(ctx, r.uid);

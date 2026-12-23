@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BRIDGE_PROTOCOL,
   AVATAR_MAX,
+  THUMB_SIDE_MAX,
   originAllowed,
   parseEnvelope,
   parseOrigins,
@@ -352,6 +353,33 @@ describe('what counts as a request', () => {
     ).toEqual({ op: 'invite', uid: UID, email: 'a@b.c', role: 'editor' });
     expect(
       parseEnvelope(env({ op: 'invite', uid: UID, email: 'nobody', role: 'editor' })),
+    ).toBeNull();
+  });
+
+  it("asks for a project's picture in whole pixels, of a thumbnail's size", () => {
+    const req = (r: unknown) => parseEnvelope(env(r))?.request ?? null;
+    expect(req({ op: 'thumbnail', uid: UID, width: 345, height: 240 })).toEqual({
+      op: 'thumbnail',
+      uid: UID,
+      width: 345,
+      height: 240,
+    });
+    expect(req({ op: 'thumbnail', uid: UID, width: THUMB_SIDE_MAX, height: 16 })).not.toBeNull();
+    // A canvas the page could make the designer allocate without bound, or no picture at all.
+    expect(req({ op: 'thumbnail', uid: UID, width: THUMB_SIDE_MAX + 1, height: 240 })).toBeNull();
+    expect(req({ op: 'thumbnail', uid: UID, width: 345, height: 15 })).toBeNull();
+    expect(req({ op: 'thumbnail', uid: UID, width: 345.5, height: 240 })).toBeNull();
+    expect(req({ op: 'thumbnail', uid: UID, width: '345', height: 240 })).toBeNull();
+    expect(req({ op: 'thumbnail', uid: 'x', width: 345, height: 240 })).toBeNull();
+    // The page's own colour behind the board, as a hex colour and nothing else.
+    expect(
+      req({ op: 'thumbnail', uid: UID, width: 345, height: 240, background: '#1d1d1d' }),
+    ).toEqual({ op: 'thumbnail', uid: UID, width: 345, height: 240, background: '#1d1d1d' });
+    expect(
+      req({ op: 'thumbnail', uid: UID, width: 345, height: 240, background: 'red' }),
+    ).toBeNull();
+    expect(
+      req({ op: 'thumbnail', uid: UID, width: 345, height: 240, background: '#1d1d1d;x' }),
     ).toBeNull();
   });
 

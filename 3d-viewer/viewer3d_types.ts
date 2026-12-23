@@ -108,6 +108,11 @@ export interface Viewer3D {
   // -- File / Edit menu ----------------------------------------------------
   /** `EDA_3D_ACTIONS::exportImage` — the current view as a PNG blob. */
   snapshot: () => Promise<Blob | null>;
+  /**
+   * Resolves once the board on screen is the last one asked for, with its models in - the
+   * moment `snapshot` shows the whole board. A reload begun while waiting is waited for too.
+   */
+  ready: () => Promise<void>;
 
   /** Called on pointer move / camera change to feed the status bar. */
   onStatus?: (s: Viewer3DStatus) => void;
