@@ -57,7 +57,8 @@ const BASELINE: Record<string, number> = {
   // 14 -> 17 (10-23), a reclassification and not new CSS: .ze-props-grid, .ze-label-dialog and
   // .ze-label-dialog-body were shared with the record Symbol Editor's dialogs and window; with
   // those deleted, each has one dialog user left.
-  eeschema: 17,
+  // 17 -> 16 (12-23): the simulator's window is a second user of a class one dialog had alone.
+  eeschema: 16,
   // 31 -> 27 (10-12): Print on DIALOG_PRINT_GENERIC_BASE.
   // 27 -> 28 (10-12): not new CSS. ze-pref-help was also named in Mask & Paste; with that page on
   // its _base pair, the Excellon panel is its only user.

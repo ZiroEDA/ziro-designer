@@ -646,6 +646,7 @@ export function WxGridView({
                 grid.IsInSelection(r, c)
                   ? 'selected'
                   : '',
+                r === cursorRow && c === cursorCol && !cellSelected ? 'ze-grid-cursor' : '',
               ]
                 .filter(Boolean)
                 .join(' ');

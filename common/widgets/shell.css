@@ -5703,7 +5703,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 }
 /* wxSP_3DSASH | wxSP_LIVE_UPDATE. */
 /* wxFONTFAMILY_TELETYPE: a wxTextCtrl given the system monospace (m_textOutput's preview). */
-.ze-mono {
+.ze-mono,
+.ze-app .ze-mono {
   font-family: monospace;
 }
 /* wxTE_DONTWRAP */
@@ -5728,6 +5729,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
+  overflow: hidden; /* a wxWindow's children are clipped to it */
 }
 .ze-wxsplitter-pane.grow {
   flex: 1;
@@ -5735,7 +5737,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 /* [data] wxSplitterWindow's GTK sash: wxRendererGTK::GetSplitterParams' 5 px. */
 .ze-wxsplitter-sash {
   flex: 0 0 5px;
-  background: transparent;
+  background: var(--splitter-sash);
 }
 .ze-wxsplitter.vertical > .ze-wxsplitter-sash {
   cursor: col-resize;
@@ -6854,6 +6856,10 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   flex: 1 1 auto;
   min-width: 0;
 }
+/* A row is a line of text high whether or not a cell of it has any (GetDefaultRowSize). */
+.ze-grid td > .ze-grid-text:empty::before {
+  content: "\200b";
+}
 /* `wxGrid::EnableGridLines( false )` — the rules between cells, not the
    dialog's own outer border. `sel_layer.cpp`'s `PCB_ONE_LAYER_SELECTOR` is
    the first caller; any future grid that turns lines off gets this instead
@@ -7081,6 +7087,12 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 .ze-grid:focus-within tr.selected td,
 .ze-grid:focus-within td.selected {
   background: var(--grid-selection-idle-bg);
+}
+/* `wxGrid::DrawCellHighlight`: the cursor's cell, when the selection does not already show it, is
+   outlined while the grid has the focus. */
+.ze-grid:focus-within td.ze-grid-cursor {
+  outline: 1px solid var(--view-fg);
+  outline-offset: -1px;
 }
 .ze-grid tr.selected td.ze-grid-rowlabel {
   background: var(--grid-label-bg);
@@ -13486,9 +13498,45 @@ td.ze-grid-bool {
 .ze-wxsplitter-pane > textarea {
   flex: 1;
   resize: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
 }
-.ze-wxsplitter-pane > .ze-grid {
-  flex: 0 0 auto;
+/* `Add( m_filter, 0, wxEXPAND )` */
+.ze-wxsplitter-pane > .ze-libtree-entry {
+  flex: none;
+}
+/* A wxGrid is a scrolled window under a label window that stays. */
+.ze-wxsplitter-pane > .ze-grid-window {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+/* `SetColLabelSize( -1 )`: the label row is a line of the label font high. [px] 25. */
+.ze-wxsplitter-pane > .ze-grid-window > .ze-grid > thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 25px;
+  padding-block: 0;
+  padding-right: 0;
+}
+.ze-wxsplitter-pane > .ze-grid-window > .ze-grid > thead th:not(:first-child) {
+  padding-left: 0;
+}
+/* `SetDefaultRowSize( GetDefaultRowSize() + FromDIP( 4 ) )` (common/widgets/wx_grid.cpp:212).
+   [px] 31 with the rule. */
+.ze-wxsplitter-pane > .ze-grid-window td > .ze-grid-text {
+  padding: 5px 2px;
+}
+/* GRID_CELL_COLOR_RENDERER of wxDefaultSize: the swatch is the whole cell. */
+.ze-wxsplitter-pane > .ze-grid-window td .ze-swatch {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
 }
 /* A wxAuiNotebook whose page fills it. */
 .ze-aui-notebook {
@@ -13496,6 +13544,76 @@ td.ze-grid-bool {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+/* The page is a window in a 1px frame, dark outside the bottom and sides. */
+.ze-aui-notebook > .ze-tabbar + * {
+  border: 1px solid var(--sys-windowframe);
+}
+/* Its tabs in wx's own art (wxAuiGenericTabArt: KiCad gives the simulator's notebook no art of its
+   own). [px] read off KiCad 10.0.6's simulator window: a 27px strip, tabs 22px high that slant over
+   20px on the left and slide 13px under their neighbour, the selected one white with bold black
+   text. The face and the text colour are the art's, the same in every theme. */
+.ze-aui-notebook > .ze-tabbar {
+  flex: 0 0 27px;
+  align-items: flex-end;
+  gap: 0;
+  padding-left: 1px;
+  background: var(--sys-windowframe);
+  border-bottom: 1px solid var(--odcombo-grey);
+}
+.ze-aui-notebook > .ze-tabbar .ze-tab {
+  position: relative;
+  z-index: 0;
+  height: 22px;
+  margin: 0;
+  padding: 0 4px 0 30px;
+  gap: 6px;
+  font-size: inherit;
+  background: none;
+  border: 0;
+  white-space: nowrap;
+}
+.ze-aui-notebook > .ze-tabbar .ze-tab + .ze-tab {
+  margin-left: -13px;
+}
+.ze-aui-notebook > .ze-tabbar .ze-tab::before,
+.ze-aui-notebook > .ze-tabbar .ze-tab::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--odcombo-grey);
+  clip-path: polygon(0 100%, 20px 2px, 25px 0, calc(100% - 1px) 0, 100% 1px, 100% 100%);
+}
+.ze-aui-notebook > .ze-tabbar .ze-tab::after {
+  inset: 1px 1px 0 1px;
+  background: var(--sys-windowframe);
+}
+.ze-aui-notebook > .ze-tabbar .ze-tab.active {
+  z-index: 1;
+  color: #000; /* [data] wxAuiGenericTabArt: black on the white of the active tab */
+  font-weight: bold;
+}
+.ze-aui-notebook > .ze-tabbar .ze-tab.active::after {
+  background: #fff; /* [data] the art's active face */
+}
+/* The art's 16px close bitmap: a cross in a rounded box, 11px of it drawn. */
+.ze-aui-notebook > .ze-tabbar .ze-tab-close {
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: 0;
+  background:
+    linear-gradient(45deg, transparent 42%, currentColor 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, currentColor 42% 58%, transparent 58%);
+  background-size: 7px 7px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.ze-aui-notebook > .ze-tabbar .ze-tab:not(.active) .ze-tab-close {
+  opacity: 0.45; /* [px] the disabled bitmap's grey */
 }
 /* `mpWindow` (common/widgets/mathplot_ui.tsx): the canvas is the window's whole client area. */
 .ze-mpwindow {

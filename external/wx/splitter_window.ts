@@ -59,6 +59,11 @@ export class wxSplitterWindow {
     return this.m_shown[aWindow - 1]!;
   }
 
+  /** Whether `OnSize` has come: until then there is nothing to lay the panes out in. */
+  HasSize(): boolean {
+    return this.m_size > 0;
+  }
+
   /** `OnSize`: a window that grows gives its first pane the gravity's share. */
   OnSize(aSize: number): void {
     if (aSize <= 0 || aSize === this.m_size) return;

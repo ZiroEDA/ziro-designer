@@ -316,7 +316,7 @@ describe('the manager raises an open project; it does not re-open it', () => {
     const sites = [...APP.matchAll(/<Suspense fallback=\{([^}]*)\}>/g)]
       .map((m) => m[1])
       .filter((f) => f !== 'null');
-    expect(sites).toHaveLength(10);
+    expect(sites).toHaveLength(11);
     for (const f of sites) expect(f).toMatch(/^frameLoading\('[A-Z][A-Za-z ]+'\)$/);
     // ...and what it shows is WX_PROGRESS_REPORTER's dialog.
     expect(APP).toMatch(
@@ -343,7 +343,7 @@ describe('the manager raises an open project; it does not re-open it', () => {
     expect(
       (APP.match(/<Frozen shown=\{onScreen\('[a-z]+'\)\}>/g)?.length ?? 0) +
         (APP.match(/<Frozen shown=\{pcbLive\}>/g)?.length ?? 0),
-    ).toBe(10);
+    ).toBe(11);
   });
 
   it('the library editors re-sync the project on the frame that exists, keyed on identity', () => {

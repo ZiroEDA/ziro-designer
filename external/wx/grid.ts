@@ -1393,13 +1393,22 @@ export class wxGrid extends wxEvtHandler {
 
   // ---- creation --------------------------------------------------------
 
-  /** `CreateGrid( numRows, numCols, selmode )`: a string table of our own. */
+  /**
+   * `CreateGrid( numRows, numCols, selmode )`: a string table of our own. wxGrid::SetTable is not
+   * virtual, so a WX_GRID made this way does not get what WX_GRID::SetTable adds: a cell the cursor
+   * moves to is not selected.
+   */
   CreateGrid(
     aNumRows: number,
     aNumCols: number,
     aSelmode = wxGridSelectionModes.wxGridSelectCells,
   ): boolean {
-    return this.SetTable(new wxGridStringTable(aNumRows, aNumCols), true, aSelmode);
+    return wxGrid.prototype.SetTable.call(
+      this,
+      new wxGridStringTable(aNumRows, aNumCols),
+      true,
+      aSelmode,
+    );
   }
 
   /** `SetTable( table, takeOwnership, selmode )`. */
@@ -1589,8 +1598,9 @@ export class wxGrid extends wxEvtHandler {
 
   // ---- columns -----------------------------------------------------------
 
+  /** A column of no width is not shown, whether HideCol or SetColSize( n, 0 ) made it so. */
   IsColShown(aCol: number): boolean {
-    return !this.m_hiddenCols.has(aCol);
+    return !this.m_hiddenCols.has(aCol) && this.m_colWidths.get(aCol) !== 0;
   }
   ShowCol(aCol: number): void {
     this.m_hiddenCols.delete(aCol);

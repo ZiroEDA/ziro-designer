@@ -111,6 +111,9 @@ export function SplitterWindowView({
   const both = splitter.IsWindowShown(1) && splitter.IsWindowShown(2);
   const position = splitter.GetSashPosition();
 
+  // A splitter within a pane is sized after the one around it, as wx lays windows out from the top
+  if (!splitter.HasSize()) return <div ref={ref} className={`ze-wxsplitter ${splitter.m_split}`} />;
+
   return (
     <div ref={ref} className={`ze-wxsplitter ${splitter.m_split}`}>
       {splitter.IsWindowShown(1) && (

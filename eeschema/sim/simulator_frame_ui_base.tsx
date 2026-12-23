@@ -127,6 +127,7 @@ function FilterView({ ui }: { ui: SIMULATOR_FRAME_UI }): JSX.Element {
     <WxSearchCtrl
       value={filter.GetValue()}
       onChange={(v) => filter.SetValue(v)}
+      onCancel={() => filter.SetValue('')}
       descriptiveText={filter.GetDescriptiveText()}
     />
   );
