@@ -214,13 +214,13 @@ async function highlightNet(aToolMgr: TOOL_MANAGER, aPosition: VECTOR2D): Promis
   return retVal;
 }
 
+/** sch_editor_control.cpp's own `HITTEST_THRESHOLD_PIXELS`. */
+const HITTEST_THRESHOLD_PIXELS = 5;
+
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: TS multiple inheritance (SCH_ASSIGN_FOOTPRINTS_MIXIN, see libs/core/mixins.ts)
 export interface SCH_EDITOR_CONTROL extends SCH_ASSIGN_FOOTPRINTS_MIXIN {}
 
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: TS multiple inheritance (SCH_ASSIGN_FOOTPRINTS_MIXIN, see libs/core/mixins.ts)
-/** sch_editor_control.cpp's own `HITTEST_THRESHOLD_PIXELS`. */
-const HITTEST_THRESHOLD_PIXELS = 5;
-
 export class SCH_EDITOR_CONTROL extends SCH_TOOL_BASE<SCH_EDIT_FRAME> {
   private m_probingPcbToSch = false; // Recursion guard for PCB to schematic cross-probing
   private m_duplicateClipboard = ''; // Temporary storage for Duplicate action

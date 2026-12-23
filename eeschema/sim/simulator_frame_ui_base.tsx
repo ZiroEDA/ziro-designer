@@ -405,9 +405,37 @@ export function SimulatorFrame({
   const frameSink = useRef(onFrame);
   frameSink.current = onFrame;
 
+  // The window's life is the frame's: the constructor's second half, and Destroy().
+  const started = useRef<Promise<void> | null>(null);
+  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
-    kiway.SetPlayerFrame(FRAME_T.FRAME_SIMULATOR, frame);
+    // StrictMode takes every effect back once and runs it again: the frame has not gone
+    clearTimeout(closing.current);
     frameSink.current?.(frame);
+    started.current ??= frame.Start().finally(repaint);
+
+    return () => {
+      frameSink.current?.(null);
+      closing.current = setTimeout(() => {
+        // Taken off the page with its schematic: there is no window left to ask from, or to close
+        closeRef.current = () => {};
+        void frame.Close(true);
+      });
+    };
+  }, [frame]);
+
+  // KIWAY::Player() stores the frame. The program may make its KIWAY anew while the frame lives.
+  useEffect(() => {
+    frame.SetKiway(kiway);
+    kiway.SetPlayerFrame(FRAME_T.FRAME_SIMULATOR, frame);
+
+    return () => {
+      kiway.PlayerDidClose(FRAME_T.FRAME_SIMULATOR, frame);
+      frame.SetKiway(null);
+    };
+  }, [kiway, frame]);
+
+  useEffect(() => {
     frame.SetPreferencesPresenter(() =>
       setModals((all) => [
         ...all,
@@ -426,19 +454,12 @@ export function SimulatorFrame({
         },
       ]),
     );
-    void frame.Start().then(repaint);
 
     return () => {
-      kiway.PlayerDidClose(FRAME_T.FRAME_SIMULATOR, frame);
-      frameSink.current?.(null);
-      // Taken off the page with its schematic: there is no window left to ask from, or to close
-      closeRef.current = () => {};
-      void frame.Close(true);
       frame.SetPreferencesPresenter(null);
       frame.SetAboutPresenter(null);
-      frame.SetKiway(null);
     };
-  }, [kiway, frame, app]);
+  }, [frame, app]);
 
   // `GetWindowSize()` for SaveWindowSettings
   const rootRef = useRef<HTMLDivElement>(null);
@@ -464,9 +485,13 @@ export function SimulatorFrame({
   // wxEVT_UPDATE_UI: asked again at idle, which here is after the events that can change an answer
   useEffect(() => ui.OnUpdateUI());
 
+  // Upstream the constructor is over before a command can reach the frame; here one may come while
+  // the simulator still loads, and waits for it.
   const run = (aAction: TOOL_ACTION): void => {
-    frame.GetToolManager()?.RunAction(aAction);
-    repaint();
+    void started.current?.then(() => {
+      frame.GetToolManager()?.RunAction(aAction);
+      repaint();
+    });
   };
   const update = (aAction: TOOL_ACTION): wxUpdateUIEvent => {
     const event = new wxUpdateUIEvent(aAction.GetUIId());

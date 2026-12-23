@@ -13482,6 +13482,14 @@ td.ze-grid-bool {
   min-height: 0;
   overflow: auto;
 }
+/* A window that is the whole of a splitter's pane fills it, as a wxWindow of the splitter does. */
+.ze-wxsplitter-pane > textarea {
+  flex: 1;
+  resize: none;
+}
+.ze-wxsplitter-pane > .ze-grid {
+  flex: 0 0 auto;
+}
 /* A wxAuiNotebook whose page fills it. */
 .ze-aui-notebook {
   flex: 1;

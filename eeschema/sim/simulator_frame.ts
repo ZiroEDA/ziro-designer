@@ -148,15 +148,6 @@ export class SIMULATOR_FRAME extends KIWAY_PLAYER {
     if (cfg.GetWorkbookFilename() === '')
       cfg.SetCompatibilityMode(NGSPICE_COMPATIBILITY_MODE.LT_PSPICE);
 
-    this.m_simulator.SetReporter(this.m_consoleReporter);
-    this.m_simulator.SetSimStateListener({
-      OnSimStateChange: (_aObject, aNewState) =>
-        wxQueueEvent(
-          this.GetEventHandler(),
-          new wxEvent(aNewState === SIM_STATE.SIM_IDLE ? EVT_SIM_FINISHED : EVT_SIM_STARTED, true),
-        ),
-    });
-
     this.m_circuitModel = new SPICE_CIRCUIT_MODEL(m_schematicFrame.Schematic());
 
     this.setupTools();
@@ -167,8 +158,20 @@ export class SIMULATOR_FRAME extends KIWAY_PLAYER {
     this.GetEventHandler().Connect(EVT_SIM_FINISHED, () => void this.onSimFinished());
   }
 
-  /** The constructor's half that needs the simulator: it loads, and so does the workbook. */
+  /**
+   * The constructor's half that needs the simulator: it reports to this frame from here on, it
+   * loads, and so does the workbook.
+   */
   async Start(): Promise<void> {
+    this.m_simulator.SetReporter(this.m_consoleReporter);
+    this.m_simulator.SetSimStateListener({
+      OnSimStateChange: (_aObject, aNewState) =>
+        wxQueueEvent(
+          this.GetEventHandler(),
+          new wxEvent(aNewState === SIM_STATE.SIM_IDLE ? EVT_SIM_FINISHED : EVT_SIM_STARTED, true),
+        ),
+    });
+
     await this.Serialize(async () => {
       await this.m_simulator.Init();
       await this.m_ui.InitWorkbook();
