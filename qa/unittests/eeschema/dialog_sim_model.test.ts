@@ -145,6 +145,7 @@ describe('a built-in model', () => {
       'Phase (phase)',
       'AC',
     ]);
+    expect(rows.some((label) => label.endsWith('(ac)'))).toBe(true);
     const cells = (name: string) =>
       [PARAM_COLUMN.UNIT, PARAM_COLUMN.DEFAULT, PARAM_COLUMN.TYPE].map((column) =>
         prop(dlg, name).GetCellText(column),
@@ -195,6 +196,7 @@ describe('a built-in model', () => {
       ['1', '2 ("-")'],
       ['2', 'Not Connected'],
     ]);
+    expect([0, 1].map((pin) => dlg.curModel().GetPin(pin).symbolPinNumber)).toEqual(['', '1']);
   });
 });
 

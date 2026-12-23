@@ -55,6 +55,8 @@ describe('NUMERIC_EVALUATOR in millimetres', () => {
     ['10/2in', '127'],
     ['1+2in', '51.8'],
     ['-2*3', '-6'],
+    ['x = 1', 'NaN'], // an assignment has no value
+    ['5ps', '0'], // a unit that does not convert
     ['x = 1; 1 + x', '2'],
     ['x = 1; y = 2; 10 + x - y', '9'],
   ])('%j is %s', (input, want) => {
