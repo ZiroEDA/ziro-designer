@@ -11,7 +11,7 @@
  * the body, non-logic pins both ways, a size-0 name and a size-0 number, and a dashed outline
  * drawn before the pins (the pen must be back to solid for them); `golden_hidden/` adds `--include-hidden-pins
  * --include-hidden-fields` for two of them. This replays `EESCHEMA_JOBS_HANDLER::doSymExportSvg`
- * (eeschema_jobs_handler.cpp:967) - eeschema/sym_export_svg.ts - and compares the documents byte for byte, the
+ * (eeschema_jobs_handler.cpp:967) - eeschema/eeschema_jobs_handler.ts - and compares the documents byte for byte, the
  * date in `<title>` taken from the golden.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { LIB_SYMBOL } from '@ziroeda/eeschema/lib_symbol.js';
 import { SCH_IO_KICAD_SEXPR_PARSER } from '@ziroeda/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_parser.js';
-import { symbolUnitSvg } from '@ziroeda/eeschema/sym_export_svg.js';
+import { symbolUnitSvg } from '@ziroeda/eeschema/eeschema_jobs_handler.js';
 
 const DIR = fileURLToPath(new URL('../../data/eeschema/plot_symbol_svg/', import.meta.url));
 

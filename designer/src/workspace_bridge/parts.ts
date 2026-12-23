@@ -10,14 +10,12 @@
  * other byte of the file stays as it was - nothing is re-serialised, so a library written by
  * another KiCad version is not rewritten in ours.
  */
-import { LSET } from '@ziroeda/common/lset.js';
-import type { PCB_LAYER_ID } from '@ziroeda/common/layer_id.js';
 import { readSchematic } from '@ziroeda/eeschema';
 import type { LIB_SYMBOL } from '@ziroeda/eeschema/lib_symbol.js';
 import { SCH_IO_KICAD_SEXPR_PARSER } from '@ziroeda/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_parser.js';
 import { sheetToSvg } from '@ziroeda/eeschema/sch_plotter.js';
 import { KICAD_DEFAULT } from '@ziroeda/eeschema/sch_render_settings.js';
-import { symbolUnitSvg } from '@ziroeda/eeschema/sym_export_svg.js';
+import { symbolUnitSvg } from '@ziroeda/eeschema/eeschema_jobs_handler.js';
 import { BOARD } from '@ziroeda/pcbnew/board.js';
 import { ADD_MODE } from '@ziroeda/pcbnew/board_item_container.js';
 import {
