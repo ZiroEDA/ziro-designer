@@ -1,9 +1,16 @@
 # Cloudflare Pages response headers (the same rules vercel.json gives Vercel).
-# Hashed build output never changes under its name: cache it for a year.
+# Hashed build output never changes under its name: cache it for a year. That is only safe
+# because assets/404.html makes an address under /assets/ that is not there a real 404, which
+# Pages sends no-store. Without it Pages answers with the app's page (200, text/html) under this
+# rule, and a browser that asks while a deploy is spreading keeps that page in place of a chunk
+# for a year, and the service worker can precache it. Do not remove assets/404.html.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+# workbox-*.js sits at the top level, where a missing file still gets the app's page; kept for a
+# year, one bad answer would fail every service-worker update after it. It is fetched only when
+# the worker updates, so it is checked each time instead.
 /workbox-*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=0, must-revalidate
 # The service worker, its loader, the manifest and the page must be checked on every load,
 # or a new deploy never reaches anyone.
 /sw.js
