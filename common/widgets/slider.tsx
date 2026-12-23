@@ -37,6 +37,8 @@ export interface SliderProps {
    */
   labels?: boolean;
   title?: string;
+  /** `wxEVT_SCROLL_THUMBRELEASE`, and the key let go: where the thumb was left. */
+  onRelease?: (value: number) => void;
   ariaLabel?: string;
   className?: string;
   /** `wxWindow::Enable( false )` — `m_zoomSpeed->Enable( !automatic )` is this
@@ -49,6 +51,7 @@ export function Slider({
   min,
   max,
   onChange,
+  onRelease,
   vertical = false,
   labels = false,
   title,
@@ -90,6 +93,11 @@ export function Slider({
         disabled={disabled}
         aria-label={ariaLabel}
         onChange={(e) => onChange(Number(e.target.value))}
+        onPointerUp={(e) => onRelease?.(Number(e.currentTarget.value))}
+        onKeyUp={(e) => {
+          // Tab arriving here moved nothing.
+          if (e.key !== 'Tab') onRelease?.(Number(e.currentTarget.value));
+        }}
       />
       {labels && (
         <span className="ze-slider-ends">

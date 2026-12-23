@@ -13458,6 +13458,19 @@ td.ze-grid-bool {
 
 /* PANEL_SETUP_RULES (`pcbnew/dialogs/panel_setup_rules_base.cpp`): a title row
    with the Syntax-help link at its right, then the rule editor. */
+/* `mpWindow` (common/widgets/mathplot_ui.tsx): the canvas is the window's whole client area. */
+.ze-mpwindow {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.ze-mpwindow > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 /* wxStyledTextCtrl with a line-number margin (external/wx/stc.tsx), the code-editor form. */
 .ze-stc {
   flex: 1;
@@ -13491,6 +13504,10 @@ td.ze-grid-bool {
   color: var(--view-fg);
   white-space: pre;
   overflow: auto;
+}
+/* `SetWrapMode( wxSTC_WRAP_WORD )`. */
+.ze-stc-text.wrap {
+  white-space: pre-wrap;
 }
 /* Scintilla: a fixed-pitch face and a 4-column tab. */
 .ze-stc-margin,

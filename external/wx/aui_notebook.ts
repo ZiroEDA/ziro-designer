@@ -20,6 +20,20 @@ export class wxAuiNotebook<PAGE> {
     return true;
   }
 
+  /** A tab dragged to the place of another (`wxAuiTabContainer::MovePage`): the selection goes along. */
+  MovePage(aPage: number, aTo: number): void {
+    const [page] = aPage === aTo ? [] : this.m_pages.splice(aPage, 1);
+
+    if (!page) return;
+
+    const selected = this.m_selection === aPage ? page : null;
+    const rest = this.m_selection - (this.m_selection > aPage ? 1 : 0);
+
+    this.m_pages.splice(aTo, 0, page);
+    this.m_selection = selected ? aTo : rest + (rest >= aTo ? 1 : 0);
+    this.Refresh();
+  }
+
   /**
    * `DeletePage( page )`. The selected page going, `RemovePage` keeps the same tab index - the
    * page that slid into it - or the last one when it was the last.

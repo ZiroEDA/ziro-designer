@@ -20,9 +20,12 @@ export function StyledTextCtrl({
   ariaLabel,
   lineNumbers,
   inputRef,
+  readOnly,
+  wrap,
 }: {
   value: string;
-  onChange: (aText: string) => void;
+  /** Absent on a read-only control. */
+  onChange?: (aText: string) => void;
   autoFocus?: boolean;
   ariaLabel: string;
   /**
@@ -33,6 +36,10 @@ export function StyledTextCtrl({
   lineNumbers?: boolean;
   /** The text area, for `GotoPos()` / `SetFocus()`. */
   inputRef?: RefObject<HTMLTextAreaElement>;
+  /** `SetEditable( false )`, with `lineNumbers`. */
+  readOnly?: boolean;
+  /** `SetWrapMode( wxSTC_WRAP_WORD )`: a wrapped line keeps the one number. */
+  wrap?: boolean;
 }): JSX.Element {
   const gutterRef = useRef<HTMLDivElement>(null);
   if (!lineNumbers)
@@ -54,7 +61,8 @@ export function StyledTextCtrl({
       </div>
       <textarea
         ref={inputRef}
-        className="ze-stc-text"
+        className={`ze-stc-text${wrap ? ' wrap' : ''}`}
+        readOnly={readOnly}
         aria-label={ariaLabel}
         spellCheck={false}
         autoFocus={autoFocus}
@@ -64,7 +72,7 @@ export function StyledTextCtrl({
         onScroll={(e) => {
           if (gutterRef.current) gutterRef.current.scrollTop = e.currentTarget.scrollTop;
         }}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange?.(e.target.value)}
       />
     </div>
   );

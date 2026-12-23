@@ -7,7 +7,9 @@
  * other; Unsplit( window1 ) shows window2 alone. The sash never lets a pane fall below
  * SetMinimumPaneSize.
  */
-import type { JSX, ReactNode } from 'react';
+import { type JSX, type ReactNode, useLayoutEffect, useRef } from 'react';
+import { useControl } from './controls_ui.js';
+import type { wxSplitterWindow } from './splitter_window.js';
 
 export function SplitterWindow({
   split,
@@ -67,6 +69,77 @@ export function SplitterWindow({
         </>
       )}
       <div className="ze-wxsplitter-pane grow">{window2}</div>
+    </div>
+  );
+}
+
+/**
+ * A `wxSplitterWindow` model, drawn: it is told the size it gets (`OnSize`), and the drag moves its
+ * sash. A pane whose window is hidden leaves the splitter to the other.
+ */
+export function SplitterWindowView({
+  splitter,
+  window1,
+  window2,
+}: {
+  splitter: wxSplitterWindow;
+  window1: ReactNode;
+  window2: ReactNode;
+}): JSX.Element {
+  useControl(splitter);
+
+  const ref = useRef<HTMLDivElement>(null);
+  const vertical = splitter.m_split === 'vertical';
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+
+    if (!el) return;
+
+    const measure = (): void => splitter.OnSize(vertical ? el.clientWidth : el.clientHeight);
+
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return;
+
+    const ro = new ResizeObserver(measure);
+
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [splitter, vertical]);
+
+  const both = splitter.IsWindowShown(1) && splitter.IsWindowShown(2);
+  const position = splitter.GetSashPosition();
+
+  return (
+    <div ref={ref} className={`ze-wxsplitter ${splitter.m_split}`}>
+      {splitter.IsWindowShown(1) && (
+        <div
+          className={`ze-wxsplitter-pane${both ? '' : ' grow'}`}
+          style={both ? { [vertical ? 'width' : 'height']: position } : undefined}
+        >
+          {window1}
+        </div>
+      )}
+      {both && (
+        <div
+          className="ze-wxsplitter-sash"
+          role="separator"
+          aria-orientation={splitter.m_split}
+          onPointerDown={(e) => {
+            const from = (vertical ? e.clientX : e.clientY) - splitter.GetSashPosition();
+
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            e.currentTarget.onpointermove = (ev) =>
+              splitter.SetSashPosition(Math.max(1, (vertical ? ev.clientX : ev.clientY) - from));
+          }}
+          onLostPointerCapture={(e) => {
+            e.currentTarget.onpointermove = null;
+          }}
+        />
+      )}
+      {splitter.IsWindowShown(2) && <div className="ze-wxsplitter-pane grow">{window2}</div>}
     </div>
   );
 }

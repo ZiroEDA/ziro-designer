@@ -8,7 +8,7 @@
  * `wxEVT_AUINOTEBOOK_PAGE_CLOSE` is `onPageClose`, which deletes the page itself or vetoes by
  * doing nothing.
  */
-import { type JSX, type ReactNode, useLayoutEffect, useReducer } from 'react';
+import { type JSX, type ReactNode, useLayoutEffect, useReducer, useRef } from 'react';
 import type { wxAuiNotebook } from './aui_notebook.js';
 import { wxGetTranslation } from './translation.js';
 import { wxFormat } from './wxstring.js';
@@ -18,6 +18,8 @@ export function AuiNotebookView<PAGE>({
   closable,
   onPageChanging,
   onPageClose,
+  middleClickClose,
+  tabMove,
   children,
   className,
   ariaLabel,
@@ -29,6 +31,10 @@ export function AuiNotebookView<PAGE>({
   onPageChanging?: (aPage: number) => void;
   /** `wxEVT_AUINOTEBOOK_PAGE_CLOSE` on page \a aPage. */
   onPageClose?: (aPage: number) => void;
+  /** `wxAUI_NB_MIDDLE_CLICK_CLOSE`. */
+  middleClickClose?: boolean;
+  /** `wxAUI_NB_TAB_MOVE`: a tab dragged onto another takes its place. */
+  tabMove?: boolean;
   /** The selected page. */
   children: ReactNode;
   className?: string;
@@ -38,6 +44,7 @@ export function AuiNotebookView<PAGE>({
 
   useLayoutEffect(() => notebook.AddRefreshListener(bump), [notebook]);
 
+  const dragged = useRef(-1);
   const selection = notebook.GetSelection();
 
   return (
@@ -45,7 +52,24 @@ export function AuiNotebookView<PAGE>({
       <div className="ze-tabbar" role="tablist" aria-label={ariaLabel}>
         {Array.from({ length: notebook.GetPageCount() }, (_, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: a page is its index in the notebook
-          <span key={i} className={`ze-tab${i === selection ? ' active' : ''}`}>
+          <span
+            key={i}
+            className={`ze-tab${i === selection ? ' active' : ''}`}
+            onAuxClick={(e) => {
+              if (middleClickClose && e.button === 1) onPageClose?.(i);
+            }}
+            draggable={tabMove}
+            onDragStart={() => {
+              dragged.current = i;
+            }}
+            onDragOver={(e) => {
+              if (dragged.current >= 0) e.preventDefault();
+            }}
+            onDrop={() => notebook.MovePage(dragged.current, i)}
+            onDragEnd={() => {
+              dragged.current = -1;
+            }}
+          >
             <button
               type="button"
               role="tab"

@@ -526,7 +526,6 @@ function member(aJson: JsonValue | undefined, aKey: string, aType: 'boolean'): b
 function member(aJson: JsonValue | undefined, aKey: string, aType: string): unknown {
   const value = (aJson as JsonObject | undefined)?.[aKey];
 
-  // biome-ignore lint/suspicious/useValidTypeof: one of the three names above
   if (typeof value !== aType) throw new TypeError(`workbook: ${aKey} is not a ${aType}`);
 
   return value;
@@ -1003,7 +1002,7 @@ export class SIMULATOR_FRAME_UI extends wxEvtHandler {
     // Add .SAVE and .PROBE directives
     for (const directive of model.GetDirectives()) {
       for (const line of tokenize(directive, /[\r\n]+/)) {
-        const params = /^\.(?:SAVE|PROBE)([^]*)$/.exec(line.toUpperCase());
+        const params = /^\.(?:SAVE|PROBE)([\s\S]*)$/.exec(line.toUpperCase());
 
         for (const signal of tokenize(params?.[1] ?? '', /[ \t]+/)) addSignal(signal);
       }
