@@ -20,6 +20,7 @@ import { supabase } from '../auth/supabaseClient.js';
 import {
   type CatalogRow,
   type CloudBackend,
+  type FolderRow,
   isLockRefusal,
   LockedProjectError,
   type ProjectRow,
@@ -54,6 +55,15 @@ function unwrap<T>(r: { data: T; error: { message?: string } | null }, what: str
  */
 function isMissingColumn(error: { code?: string; message?: string }): boolean {
   return error.code === '42703' || /column .* does not exist/i.test(error.message ?? '');
+}
+
+/** A database without the table yet: PostgREST's "not in the schema cache", or Postgres's own. */
+function isMissingTable(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    /relation .* does not exist|could not find the table/i.test(error.message ?? '')
+  );
 }
 
 function isAlreadyExists(error: { message?: string; statusCode?: string } | null): boolean {
@@ -464,12 +474,13 @@ export function supabaseBackend(): CloudBackend {
       if (error) throw new Error(`project key ${projectUid}: ${error.message}`);
     },
     async listTeams() {
-      const { data, error } = await db
-        .from('teams')
-        .select('id, name, intro, owner_id, created_at')
-        .order('created_at');
+      const read = (columns: string) => db.from('teams').select(columns).order('created_at');
+      let { data, error } = await read('id, name, intro, owner_id, created_at, avatar');
+      // A database without team pictures yet: the teams, without.
+      if (error && isMissingColumn(error))
+        ({ data, error } = await read('id, name, intro, owner_id, created_at'));
       if (error) throw new Error(`read your teams: ${error.message}`);
-      const teams = (data ?? []) as Omit<TeamRow, 'people'>[];
+      const teams = (data ?? []) as unknown as Omit<TeamRow, 'people'>[];
       return Promise.all(
         teams.map(async (t) => {
           const r = await db.rpc('team_roster', { p_team: t.id });
@@ -565,10 +576,12 @@ export function supabaseBackend(): CloudBackend {
       if (error) throw new Error(error.message);
     },
 
-    async setProjectTeam(uid, teamId) {
+    async setProjectTeam(uid, teamId, folderId) {
       const { data, error } = await db
         .from('projects')
-        .update({ team_id: teamId })
+        .update(
+          folderId === undefined ? { team_id: teamId } : { team_id: teamId, folder_id: folderId },
+        )
         .eq('uid', uid)
         .select('uid');
       if (error)
@@ -579,6 +592,18 @@ export function supabaseBackend(): CloudBackend {
     },
 
     async projectTeams() {
+      const placed = await db
+        .from('projects')
+        .select('uid, team_id, folder_id')
+        .or('team_id.not.is.null,folder_id.not.is.null');
+      if (!placed.error)
+        return (placed.data ?? []) as {
+          uid: string;
+          team_id: string | null;
+          folder_id: string | null;
+        }[];
+      if (!isMissingColumn(placed.error)) throw new Error(placed.error.message);
+      // A database without folders yet: the teams alone.
       const { data, error } = await db
         .from('projects')
         .select('uid, team_id')
@@ -586,6 +611,62 @@ export function supabaseBackend(): CloudBackend {
       // A database without the teams migration: nothing is in a team.
       if (error) return isMissingColumn(error) ? [] : Promise.reject(new Error(error.message));
       return (data ?? []) as { uid: string; team_id: string }[];
+    },
+
+    async listFolders() {
+      const { data, error } = await db
+        .from('project_folders')
+        .select('id, owner_id, team_id, name, description, created_at, updated_at')
+        .order('created_at');
+      // A database without folders yet: there are none.
+      if (error)
+        return isMissingTable(error)
+          ? []
+          : Promise.reject(new Error(`read your folders: ${error.message}`));
+      return (data ?? []) as FolderRow[];
+    },
+
+    async createFolder(f) {
+      const { data, error } = await db
+        .from('project_folders')
+        .insert({ name: f.name, description: f.description, team_id: f.teamId })
+        .select('id')
+        .single();
+      if (error)
+        throw new Error(
+          /row-level security/i.test(error.message)
+            ? 'Only the people who work on a team can make it a folder.'
+            : error.message,
+        );
+      return (data as { id: string }).id;
+    },
+
+    async updateFolder(id, patch) {
+      const { data, error } = await db
+        .from('project_folders')
+        .update(patch)
+        .eq('id', id)
+        .select('id');
+      if (error) throw new Error(error.message);
+      if (!data?.length)
+        throw new Error("Only the folder's maker, or the team's owner, can change it.");
+    },
+
+    async deleteFolder(id) {
+      const { data, error } = await db.from('project_folders').delete().eq('id', id).select('id');
+      if (error) throw new Error(error.message);
+      if (!data?.length)
+        throw new Error("Only the folder's maker, or the team's owner, can delete it.");
+    },
+
+    async setProjectFolder(uid, folderId) {
+      const { data, error } = await db
+        .from('projects')
+        .update({ folder_id: folderId })
+        .eq('uid', uid)
+        .select('uid');
+      if (error) throw new Error(error.message);
+      if (!data?.length) throw new Error('Only the owner of a project can move it into a folder.');
     },
 
     async teamKeyWork() {

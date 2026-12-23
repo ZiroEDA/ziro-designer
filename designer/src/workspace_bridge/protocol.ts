@@ -55,6 +55,8 @@ export interface BridgeProject {
   archived?: boolean;
   /** The team it is in: every member of the team is a member of it. */
   team?: string;
+  /** The folder it is in: one of its owner's, or of its team's. */
+  folder?: string;
   fileCount?: number;
   /** Compressed size on this device. */
   bytes?: number;
@@ -177,12 +179,32 @@ export interface BridgeTeam {
   /** The signed-in user's role on it. */
   role: 'owner' | 'editor' | 'viewer';
   createdAt: number;
+  /** Its picture, a png, jpeg or webp data address; null for none. */
+  avatar: string | null;
   people: {
     userId: string;
     email: string;
     role: 'owner' | 'editor' | 'viewer';
     joinedAt: number;
   }[];
+}
+
+/**
+ * A folder: EasyEDA's Personal Folders (team null, the signed-in user's own) and Team Folders,
+ * one level deep, holding projects.
+ */
+export interface BridgeFolder {
+  id: string;
+  name: string;
+  description: string;
+  /** The team it is in; null for a personal folder. */
+  team: string | null;
+  /** Who made it. */
+  ownerId: string;
+  /** Whether the signed-in user may rename or delete it: its maker, or the team's owner. */
+  canEdit: boolean;
+  createdAt: number;
+  updatedAt: number;
 }
 
 /** An invitation to a team, addressed to the signed-in account. */
@@ -231,7 +253,7 @@ export type BridgeRequest =
       intro: string;
       invites: { email: string; role: MemberRole }[];
     }
-  | { op: 'teamUpdate'; id: string; name: string; intro: string }
+  | { op: 'teamUpdate'; id: string; name: string; intro: string; avatar?: string | null }
   | { op: 'teamDelete'; id: string }
   | { op: 'teamInvites'; id: string }
   | { op: 'teamInvite'; id: string; email: string; role: MemberRole }
@@ -240,7 +262,12 @@ export type BridgeRequest =
   | { op: 'teamRemove'; id: string; userId: string }
   | { op: 'teamAccept'; id: string }
   | { op: 'teamDecline'; id: string }
-  | { op: 'projectTeam'; uids: string[]; team: string | null }
+  | { op: 'projectTeam'; uids: string[]; team: string | null; folder?: string | null }
+  | { op: 'folders' }
+  | { op: 'folderCreate'; name: string; description: string; team: string | null }
+  | { op: 'folderUpdate'; id: string; name: string; description: string }
+  | { op: 'folderDelete'; id: string }
+  | { op: 'projectFolder'; uids: string[]; folder: string | null }
   | { op: 'teamSync' }
   | { op: 'parts'; kind: LibraryKind }
   | { op: 'partImage'; kind: LibraryKind; part: BridgePartRef }
@@ -341,6 +368,20 @@ const isTeamName = (v: unknown): v is string =>
   typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 64;
 /** EasyEDA's Team Introduction: up to 200 characters, and may be empty. */
 const isIntro = (v: unknown): v is string => typeof v === 'string' && v.length <= 200;
+/** A folder's name, held to 64 like a team's; its description to 200, like an introduction. */
+const isFolderName = isTeamName;
+/**
+ * A team's picture: what the page scaled down, as the database takes it - png, jpeg or webp, so
+ * nothing in it can run - or null to take it away.
+ */
+export const AVATAR_MAX = 60000;
+const isAvatar = (v: unknown): v is string | null =>
+  v === null ||
+  (typeof v === 'string' &&
+    v.length <= AVATAR_MAX &&
+    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(v));
+const isUids = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length > 0 && v.length <= 200 && v.every(isUid);
 const isInviteEntry = (v: unknown): boolean => {
   if (typeof v !== 'object' || v === null) return false;
   const { email, role } = v as Record<string, unknown>;
@@ -441,8 +482,17 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
           }
         : null;
     case 'teamUpdate':
-      return isUid(r.id) && isTeamName(r.name) && isIntro(r.intro)
-        ? { op: 'teamUpdate', id: r.id, name: r.name.trim(), intro: r.intro }
+      return isUid(r.id) &&
+        isTeamName(r.name) &&
+        isIntro(r.intro) &&
+        (r.avatar === undefined || isAvatar(r.avatar))
+        ? {
+            op: 'teamUpdate',
+            id: r.id,
+            name: r.name.trim(),
+            intro: r.intro,
+            ...(r.avatar !== undefined ? { avatar: r.avatar as string | null } : {}),
+          }
         : null;
     case 'teamDelete':
     case 'teamInvites':
@@ -471,12 +521,36 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
         ? { op: 'teamRemove', id: r.id, userId: r.userId }
         : null;
     case 'projectTeam':
-      return Array.isArray(r.uids) &&
-        r.uids.length > 0 &&
-        r.uids.length <= 200 &&
-        r.uids.every(isUid) &&
-        (r.team === null || isUid(r.team))
-        ? { op: 'projectTeam', uids: [...(r.uids as string[])], team: r.team as string | null }
+      return isUids(r.uids) &&
+        (r.team === null || isUid(r.team)) &&
+        (r.folder === undefined || r.folder === null || (r.team !== null && isUid(r.folder)))
+        ? {
+            op: 'projectTeam',
+            uids: [...r.uids],
+            team: r.team as string | null,
+            ...(r.folder !== undefined ? { folder: r.folder as string | null } : {}),
+          }
+        : null;
+    case 'folders':
+      return { op: 'folders' };
+    case 'folderCreate':
+      return isFolderName(r.name) && isIntro(r.description) && (r.team === null || isUid(r.team))
+        ? {
+            op: 'folderCreate',
+            name: r.name.trim(),
+            description: r.description,
+            team: r.team as string | null,
+          }
+        : null;
+    case 'folderUpdate':
+      return isUid(r.id) && isFolderName(r.name) && isIntro(r.description)
+        ? { op: 'folderUpdate', id: r.id, name: r.name.trim(), description: r.description }
+        : null;
+    case 'folderDelete':
+      return isUid(r.id) ? { op: 'folderDelete', id: r.id } : null;
+    case 'projectFolder':
+      return isUids(r.uids) && (r.folder === null || isUid(r.folder))
+        ? { op: 'projectFolder', uids: [...r.uids], folder: r.folder as string | null }
         : null;
     case 'parts':
       return isKind(r.kind) ? { op: 'parts', kind: r.kind } : null;

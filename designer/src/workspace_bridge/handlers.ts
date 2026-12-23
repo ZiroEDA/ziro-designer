@@ -60,6 +60,7 @@ import type {
   BridgeRequest,
   BridgeSession,
   BridgeSharing,
+  BridgeFolder,
   BridgeTeam,
 } from './protocol.js';
 
@@ -99,6 +100,13 @@ function teamBackend(ctx: BridgeContext): CloudBackend {
   return be;
 }
 
+function folderBackend(ctx: BridgeContext): CloudBackend {
+  const be = cloudBackend();
+  if (!userIdOf(ctx) || !be) throw new Error('Sign in to use folders.');
+  if (!be.listFolders) throw new Error('Folders are not available here yet.');
+  return be;
+}
+
 /** A team as the workspace shows it. */
 function teamOut(t: TeamRow, me: string): BridgeTeam {
   const role = (r: string): 'owner' | 'editor' | 'viewer' =>
@@ -111,6 +119,7 @@ function teamOut(t: TeamRow, me: string): BridgeTeam {
     ownerEmail: t.people.find((p) => p.user_id === t.owner_id)?.email ?? '',
     role: role(t.people.find((p) => p.user_id === me)?.role ?? 'viewer'),
     createdAt: Date.parse(t.created_at),
+    avatar: t.avatar ?? null,
     people: t.people.map((p) => ({
       userId: p.user_id,
       email: p.email,
@@ -140,7 +149,10 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
         (cloudBackend()?.projectTeams?.() ?? Promise.resolve([])).catch(() => []),
       ])
     : [[], new Map<string, 'owner' | 'editor' | 'viewer'>(), []];
-  const teamOf = new Map(teamRows.map((t) => [t.uid, t.team_id]));
+  const teamOf = new Map(teamRows.flatMap((t) => (t.team_id ? [[t.uid, t.team_id] as const] : [])));
+  const folderOf = new Map(
+    teamRows.flatMap((t) => (t.folder_id ? [[t.uid, t.folder_id] as const] : [])),
+  );
   const binned = new Set(rows.filter((r) => r.deletedAt !== undefined).map((r) => r.uid));
   const locked = new Set(rows.filter((r) => r.lockedAt !== undefined).map((r) => r.uid));
   const archived = new Set(rows.filter((r) => r.archivedAt !== undefined).map((r) => r.uid));
@@ -164,6 +176,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
       ...(locked.has(m.cloudUid) ? { locked: true } : {}),
       ...(archived.has(m.cloudUid) ? { archived: true } : {}),
       ...(teamOf.has(m.cloudUid) ? { team: teamOf.get(m.cloudUid)! } : {}),
+      ...(folderOf.has(m.cloudUid) ? { folder: folderOf.get(m.cloudUid)! } : {}),
       fileCount: p.fileCount,
       bytes: p.bytes,
     });
@@ -182,6 +195,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
         ...(locked.has(c.uid) ? { locked: true } : {}),
         ...(archived.has(c.uid) ? { archived: true } : {}),
         ...(teamOf.has(c.uid) ? { team: teamOf.get(c.uid)! } : {}),
+        ...(folderOf.has(c.uid) ? { folder: folderOf.get(c.uid)! } : {}),
       });
     }
   }
@@ -483,7 +497,11 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
     }
 
     case 'teamUpdate':
-      await teamBackend(ctx).updateTeam!(r.id, { name: r.name, intro: r.intro });
+      await teamBackend(ctx).updateTeam!(r.id, {
+        name: r.name,
+        intro: r.intro,
+        ...(r.avatar !== undefined ? { avatar: r.avatar } : {}),
+      });
       return null;
 
     case 'teamDelete': {
@@ -531,7 +549,7 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
       let moved = 0;
       for (const uid of r.uids) {
         try {
-          await be.setProjectTeam!(uid, r.team);
+          await be.setProjectTeam!(uid, r.team, r.folder);
           moved++;
         } catch (e) {
           errors.push(e instanceof Error ? e.message : String(e));
@@ -544,6 +562,61 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
 
     case 'teamSync':
       return syncTeamKeys();
+
+    case 'folders': {
+      const userId = userIdOf(ctx);
+      const be = cloudBackend();
+      if (!userId || !be?.listFolders) return [];
+      const rows = await be.listFolders();
+      // A team's folders may be changed by the team's owner as well as their maker.
+      const owned = rows.some((f) => f.team_id && f.owner_id !== userId)
+        ? new Set(
+            (await (be.listTeams?.() ?? [])).filter((t) => t.owner_id === userId).map((t) => t.id),
+          )
+        : new Set<string>();
+      return rows.map(
+        (f): BridgeFolder => ({
+          id: f.id,
+          name: f.name,
+          description: f.description,
+          team: f.team_id,
+          ownerId: f.owner_id,
+          canEdit: f.owner_id === userId || (f.team_id !== null && owned.has(f.team_id)),
+          createdAt: Date.parse(f.created_at),
+          updatedAt: Date.parse(f.updated_at),
+        }),
+      );
+    }
+
+    case 'folderCreate': {
+      const be = folderBackend(ctx);
+      return {
+        id: await be.createFolder!({ name: r.name, description: r.description, teamId: r.team }),
+      };
+    }
+
+    case 'folderUpdate':
+      await folderBackend(ctx).updateFolder!(r.id, { name: r.name, description: r.description });
+      return null;
+
+    case 'folderDelete':
+      await folderBackend(ctx).deleteFolder!(r.id);
+      return null;
+
+    case 'projectFolder': {
+      const be = folderBackend(ctx);
+      const errors: string[] = [];
+      let moved = 0;
+      for (const uid of r.uids) {
+        try {
+          await be.setProjectFolder!(uid, r.folder);
+          moved++;
+        } catch (e) {
+          errors.push(e instanceof Error ? e.message : String(e));
+        }
+      }
+      return { moved, errors };
+    }
 
     case 'parts': {
       const id = await libraryHere(ctx, r.kind);

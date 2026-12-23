@@ -134,7 +134,20 @@ export interface TeamRow {
   intro: string;
   owner_id: string;
   created_at: string;
+  /** Its picture, a data address; null or absent for none. */
+  avatar?: string | null;
   people: { user_id: string; email: string; role: string; joined_at: string }[];
+}
+
+/** A folder of projects (20261223180000_project_folders.sql): a personal one, or a team's. */
+export interface FolderRow {
+  id: string;
+  owner_id: string;
+  team_id: string | null;
+  name: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
 }
 
 /** A user's copy of a project key, as the `project_keys` table holds it. */
@@ -417,7 +430,10 @@ export interface CloudBackend {
   listTeams?(): Promise<TeamRow[]>;
   /** A new team, its creator its owner. Returns its id. */
   createTeam?(name: string, intro: string): Promise<string>;
-  updateTeam?(id: string, patch: { name: string; intro: string }): Promise<void>;
+  updateTeam?(
+    id: string,
+    patch: { name: string; intro: string; avatar?: string | null },
+  ): Promise<void>;
   /** The owner's. Every membership the team gave goes with it. */
   deleteTeam?(id: string): Promise<void>;
   /** Invitations by address not yet accepted. The team owner's. */
@@ -433,10 +449,26 @@ export interface CloudBackend {
   >;
   acceptTeamInvite?(id: string): Promise<void>;
   declineTeamInvite?(id: string): Promise<void>;
-  /** Into a team, or out of one (null). The project's owner only. */
-  setProjectTeam?(uid: string, teamId: string | null): Promise<void>;
-  /** Which of the visible projects are in a team. */
-  projectTeams?(): Promise<{ uid: string; team_id: string }[]>;
+  /**
+   * Into a team, or out of one (null). The project's owner only. With \a folderId, into that
+   * folder of the team in the same step; without, out of the old team's folder.
+   */
+  setProjectTeam?(uid: string, teamId: string | null, folderId?: string | null): Promise<void>;
+  /** Which of the visible projects are in a team, or in a folder. */
+  projectTeams?(): Promise<{ uid: string; team_id: string | null; folder_id?: string | null }[]>;
+
+  // ---- Folders (20261223180000_project_folders.sql): EasyEDA's Personal and Team Folders.
+
+  /** The signed-in user's own folders and those of every team they are on. */
+  listFolders?(): Promise<FolderRow[]>;
+  /** A new folder, the signed-in user's, or a team's (\a teamId). Returns its id. */
+  createFolder?(f: { name: string; description: string; teamId: string | null }): Promise<string>;
+  /** Its maker's, or the team owner's. */
+  updateFolder?(id: string, patch: { name: string; description: string }): Promise<void>;
+  /** Its maker's, or the team owner's; the projects in it go back to the top of their list. */
+  deleteFolder?(id: string): Promise<void>;
+  /** Into a folder, or out of one (null): the project's owner, or its team's owner. */
+  setProjectFolder?(uid: string, folderId: string | null): Promise<void>;
   /**
    * What the signed-in owner's device has to do: seal project keys to team members who have
    * none, and rotate the keys of projects somebody has left.

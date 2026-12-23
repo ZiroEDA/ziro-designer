@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BRIDGE_PROTOCOL,
+  AVATAR_MAX,
   originAllowed,
   parseEnvelope,
   parseOrigins,
@@ -150,6 +151,87 @@ describe('what counts as a request', () => {
     expect(parseEnvelope(env({ op: 'archive', uid: UID, archived: 'true' }))).toBeNull();
     expect(parseEnvelope(env({ op: 'archive', uid: UID, locked: true }))).toBeNull();
     expect(parseEnvelope(env({ op: 'archive', uid: 'nope', archived: true }))).toBeNull();
+  });
+
+  it('reads folders: a name as a team name is bounded, a description as an introduction', () => {
+    const req = (r: unknown) => parseEnvelope(env(r))?.request ?? null;
+    expect(req({ op: 'folders', x: 1 })).toEqual({ op: 'folders' });
+    expect(req({ op: 'folderCreate', name: '  Boards ', description: 'd', team: null })).toEqual({
+      op: 'folderCreate',
+      name: 'Boards',
+      description: 'd',
+      team: null,
+    });
+    expect(req({ op: 'folderCreate', name: 'T', description: '', team: UID })).toMatchObject({
+      team: UID,
+    });
+    expect(req({ op: 'folderCreate', name: '   ', description: '', team: null })).toBeNull();
+    expect(
+      req({ op: 'folderCreate', name: 'x'.repeat(65), description: '', team: null }),
+    ).toBeNull();
+    expect(
+      req({ op: 'folderCreate', name: 'x'.repeat(64), description: '', team: null }),
+    ).not.toBeNull();
+    expect(
+      req({ op: 'folderCreate', name: 'T', description: 'd'.repeat(201), team: null }),
+    ).toBeNull();
+    expect(req({ op: 'folderCreate', name: 'T', description: '', team: 'my-team' })).toBeNull();
+    expect(req({ op: 'folderCreate', name: 'T', description: '' })).toBeNull();
+    expect(req({ op: 'folderUpdate', id: UID, name: ' N ', description: '' })).toEqual({
+      op: 'folderUpdate',
+      id: UID,
+      name: 'N',
+      description: '',
+    });
+    expect(req({ op: 'folderUpdate', id: 'nope', name: 'N', description: '' })).toBeNull();
+    expect(req({ op: 'folderDelete', id: UID })).toEqual({ op: 'folderDelete', id: UID });
+    expect(req({ op: 'folderDelete', id: '../x' })).toBeNull();
+  });
+
+  it('moves real uids into a folder or back to the top, and a team move may name its folder', () => {
+    const req = (r: unknown) => parseEnvelope(env(r))?.request ?? null;
+    expect(req({ op: 'projectFolder', uids: [UID], folder: USER })).toEqual({
+      op: 'projectFolder',
+      uids: [UID],
+      folder: USER,
+    });
+    expect(req({ op: 'projectFolder', uids: [UID], folder: null })).toMatchObject({ folder: null });
+    expect(req({ op: 'projectFolder', uids: [], folder: null })).toBeNull();
+    expect(req({ op: 'projectFolder', uids: [UID, 'x'], folder: null })).toBeNull();
+    expect(req({ op: 'projectFolder', uids: Array(201).fill(UID), folder: null })).toBeNull();
+    expect(req({ op: 'projectFolder', uids: [UID] })).toBeNull();
+    expect(req({ op: 'projectTeam', uids: [UID], team: USER, folder: UID })).toEqual({
+      op: 'projectTeam',
+      uids: [UID],
+      team: USER,
+      folder: UID,
+    });
+    expect(req({ op: 'projectTeam', uids: [UID], team: USER })).toEqual({
+      op: 'projectTeam',
+      uids: [UID],
+      team: USER,
+    });
+    // Personal: no team, so no team folder to go in.
+    expect(req({ op: 'projectTeam', uids: [UID], team: null, folder: UID })).toBeNull();
+    expect(req({ op: 'projectTeam', uids: [UID], team: USER, folder: 'f' })).toBeNull();
+  });
+
+  it('takes a team picture only as a png, jpeg or webp data address the database would', () => {
+    const req = (r: unknown) => parseEnvelope(env(r))?.request ?? null;
+    const base = { op: 'teamUpdate', id: UID, name: 'T', intro: '' };
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    expect(req({ ...base, avatar: png })).toEqual({ ...base, avatar: png });
+    expect(req({ ...base, avatar: null })).toEqual({ ...base, avatar: null });
+    expect(req(base)).toEqual(base);
+    expect(req({ ...base, avatar: 'data:image/jpeg;base64,/9j/4AAQ' })).not.toBeNull();
+    expect(req({ ...base, avatar: 'data:image/webp;base64,UklGRg==' })).not.toBeNull();
+    expect(req({ ...base, avatar: 'data:image/svg+xml;base64,PHN2Zz4=' })).toBeNull();
+    expect(req({ ...base, avatar: 'https://example.com/a.png' })).toBeNull();
+    expect(req({ ...base, avatar: 'data:image/png;base64,<script>' })).toBeNull();
+    expect(req({ ...base, avatar: `data:image/png;base64,${'A'.repeat(AVATAR_MAX)}` })).toBeNull();
+    expect(
+      req({ ...base, avatar: `data:image/png;base64,${'A'.repeat(AVATAR_MAX - 22)}` }),
+    ).not.toBeNull();
   });
 
   it("reads a team's name and introduction as EasyEDA bounds them, and its invitations", () => {
