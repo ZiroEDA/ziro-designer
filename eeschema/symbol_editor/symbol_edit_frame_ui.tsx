@@ -64,7 +64,7 @@ import type { TOOL_ACTION } from '@ziroeda/common/tool/tool_action.js';
 import { formatTitle, useDocumentTitle } from '@ziroeda/common/use_document_title.js';
 import { useUnsavedGuard } from '@ziroeda/common/use_unsaved_guard.js';
 import { type FocusLike, wasBrowserSuppressed } from '@ziroeda/common/browser_hotkeys.js';
-import { Infobar } from '@ziroeda/common/widgets/wx_infobar.js';
+import { useFrameInfobar } from '@ziroeda/common/widgets/wx_infobar.js';
 import { KiStatusBar } from '@ziroeda/common/widgets/kistatusbar.js';
 import type { StatusUnits } from '@ziroeda/common/widgets/kistatusbar_format.js';
 import { LibTree } from '@ziroeda/common/widgets/lib_tree.js';
@@ -104,8 +104,6 @@ import {
   DialogFieldProperties,
 } from '../dialogs/dialog_field_properties.js';
 import { DialogImportSymbolSelect } from '../dialogs/dialog_import_symbol_select.js';
-import type { MessageDialogIcon } from '@ziroeda/common/confirm_types.js';
-import type { WX_INFOBAR_HYPERLINK } from '@ziroeda/common/eda_base_frame.js';
 import { SchFindDialogHost } from '../dialogs/dialog_sch_find.js';
 import type { DIALOG_IMPORT_SYMBOL_SELECT_ARG } from './symbol_editor_import_export.js';
 import {
@@ -319,12 +317,6 @@ export function SymbolEditor({
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [selFilter, setSelFilter] = useState<SelectionFilterOptions>(defaultSelectionFilter);
   const [selFilterClosed, setSelFilterClosed] = useState(false);
-  /** The frame's WX_INFOBAR: what it shows, and its hyperlink buttons. */
-  const [infoBar, setInfoBar] = useState<{
-    message: string;
-    icon: MessageDialogIcon;
-    buttons: WX_INFOBAR_HYPERLINK[];
-  } | null>(null);
   const [msgItems, setMsgItems] = useState<MsgPanelItem[]>([]);
   const [modals, setModals] = useState<MODAL[]>([]);
   const modalKey = useRef(0);
@@ -719,41 +711,8 @@ export function SymbolEditor({
   );
   frameRef.current = frame;
 
-  // `WX_INFOBAR`: the frame and its tools post into it (SetCurSymbol's notices, ShowInfoBarMsg).
-  useEffect(() => {
-    let buttons: WX_INFOBAR_HYPERLINK[] = [];
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const clear = (): void => {
-      if (timer) clearTimeout(timer);
-      timer = null;
-    };
-    const show = (aMessage: string, aFlags: MessageDialogIcon = 'information'): void => {
-      clear();
-      setInfoBar({ message: aMessage, icon: aFlags, buttons: [...buttons] });
-    };
-    frame.SetInfoBar({
-      IsLocked: () => false,
-      AddButton: (aButton) => {
-        buttons.push(aButton);
-      },
-      RemoveAllButtons: () => {
-        buttons = [];
-      },
-      ShowMessage: show,
-      ShowMessageFor: (aMessage, aTime, aFlags) => {
-        show(aMessage, aFlags);
-        timer = setTimeout(() => setInfoBar(null), aTime);
-      },
-      Dismiss: () => {
-        clear();
-        setInfoBar(null);
-      },
-    });
-    return () => {
-      clear();
-      frame.SetInfoBar(null);
-    };
-  }, [frame]);
+  // The frame and its tools post into it (SetCurSymbol's notices, ShowInfoBarMsg).
+  const infoBar = useFrameInfobar(frame);
 
   // The frame's status bar, message panel and toolbar selection.
   const statusRefs = useRef<Record<string, HTMLSpanElement | null>>({});
@@ -1453,14 +1412,7 @@ export function SymbolEditor({
           style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
         >
           {readOnlyNotice}
-          {infoBar && (
-            <Infobar
-              message={infoBar.message}
-              icon={infoBar.icon === 'information' ? 'information' : 'warning'}
-              actions={infoBar.buttons.map((b) => ({ label: b.label, onAction: b.onClick }))}
-              closable
-            />
-          )}
+          {infoBar}
           <div className="ze-canvas-wrap" style={{ position: 'relative', flex: 1, minHeight: 0 }}>
             {/* SCH_DRAW_PANEL: it takes the canvas's events itself, through WX_VIEW_CONTROLS
                 and the frame's TOOL_DISPATCHER. */}

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 ZiroEDA and contributors.
 // Portions derived from KiCad, copyright The KiCad Developers. See NOTICE.md.
-import { type JSX, useState } from 'react';
+import { type JSX, useEffect, useState } from 'react';
 // The desktop theme's own files, vendored — see the note below on why these
 // are not KiCad bitmaps.
 import informationIcon from '@ziroeda/bitmaps_png/sources/theme/dialog-information.png';
 import warningIcon from '@ziroeda/bitmaps_png/sources/theme/dialog-warning.png';
 import closeIcon from '@ziroeda/bitmaps_png/sources/theme/window-close.png';
 import { _ } from '@ziroeda/wx/translation.js';
+import type { MessageDialogIcon } from '../confirm_types.js';
+import type { WX_INFOBAR, WX_INFOBAR_HYPERLINK } from '../eda_base_frame.js';
 
 /**
  * `WX_INFOBAR` (common/widgets/wx_infobar.cpp), the strip above the canvas.
@@ -131,4 +133,68 @@ export function ReadOnlyNotice(props: {
   onAction?: () => void;
 }): JSX.Element | null {
   return <Infobar {...props} closable className="ze-readonly-infobar" />;
+}
+
+/**
+ * `m_infoBar = new WX_INFOBAR( this )`: \a aFrame's own bar, which it and its tools post into.
+ *
+ * @return the bar as it stands, for the frame's layout; null while it is hidden.
+ */
+export function useFrameInfobar(aFrame: {
+  SetInfoBar(aInfoBar: WX_INFOBAR | null): void;
+}): JSX.Element | null {
+  const [shown, setShown] = useState<{
+    message: string;
+    icon: MessageDialogIcon;
+    buttons: WX_INFOBAR_HYPERLINK[];
+  } | null>(null);
+
+  useEffect(() => {
+    let buttons: WX_INFOBAR_HYPERLINK[] = [];
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const clear = (): void => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    const show = (aMessage: string, aFlags: MessageDialogIcon = 'information'): void => {
+      clear();
+      setShown({ message: aMessage, icon: aFlags, buttons: [...buttons] });
+    };
+
+    aFrame.SetInfoBar({
+      IsLocked: () => false,
+      AddButton: (aButton) => {
+        buttons.push(aButton);
+      },
+      RemoveAllButtons: () => {
+        buttons = [];
+      },
+      ShowMessage: show,
+      ShowMessageFor: (aMessage, aTime, aFlags) => {
+        show(aMessage, aFlags);
+        timer = setTimeout(() => setShown(null), aTime);
+      },
+      Dismiss: () => {
+        clear();
+        setShown(null);
+      },
+    });
+
+    return () => {
+      clear();
+      aFrame.SetInfoBar(null);
+    };
+  }, [aFrame]);
+
+  return (
+    shown && (
+      <Infobar
+        message={shown.message}
+        icon={shown.icon === 'information' ? 'information' : 'warning'}
+        actions={shown.buttons.map((b) => ({ label: b.label, onAction: b.onClick }))}
+        closable
+        onClose={() => setShown(null)}
+      />
+    )
+  );
 }

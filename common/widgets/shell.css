@@ -5349,6 +5349,11 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   pointer-events: none;
 }
 
+/* `SetCursor( wxCURSOR_ARROWWAIT )` on a frame. */
+.ze-app.ze-busy {
+  cursor: progress;
+}
+
 /* WX_PROGRESS_REPORTER's dialog (ui/ProgressDialog.tsx), a wxProgressDialog:
    the message, a gauge, the elapsed clock, Cancel. Every number is off the
    real dialog on this theme (qa/probes/progress_dialog_probe.py); the face,

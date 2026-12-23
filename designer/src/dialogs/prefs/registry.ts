@@ -305,10 +305,8 @@ export const OMITTED_PAGES: Readonly<Record<string, readonly DeclaredPage[]>> = 
   // likely to have been a directory or a helper application — and turned out
   // to be six file-format controls and no path at all.
   // Both of this heading's absences are now shipped: Data Sources reads the
-  // Plugin and Content Manager we already have, and Simulator is drawn with
-  // every control greyed, because a simulator is a thing this port can have
-  // and has not built — which is the "not implemented" case, not the
-  // "meaningless in a browser" one. Annotation Options is not listed as
+  // Plugin and Content Manager we already have, and Simulator sets the wheel
+  // for the simulator's plots. Annotation Options is not listed as
   // omitted because upstream does not have it here either; it is a Schematic
   // Setup page, which is where ours lives.
   'Schematic Editor': [],

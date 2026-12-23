@@ -11,19 +11,8 @@
  * (`eeschema/sim/sim_preferences.h:37-50`) and they live in
  * `EESCHEMA_SETTINGS::m_Simulator.preferences.mouse_wheel_actions`.
  *
- * The page is LIVE. Nothing reads these values yet — the simulator itself is
- * the piece this port has not built — but the page's own job is to write
- * `m_Simulator.preferences.mouse_wheel_actions`, and it does that completely.
- * Greying it would mean a user who enables the simulator has to come back here
- * and set the page up again, and it would also mean this page is the one place
- * in the dialog whose behaviour is not upstream's: KiCad's controls are live
- * whether or not a plot window is open.
- *
- * That is a narrower rule than "enabled exactly when something reads it", and
- * deliberately so: a control that cannot be honoured by anything, ever — a
- * local socket, a native interpreter — is REMOVED here. One whose reader is
- * merely unbuilt is live, so the setting is already right when the reader
- * arrives.
+ * `SIM_PLOT_TAB::ApplyPreferences` reads them, for each plot when it is made
+ * and for the open ones when the settings change.
  *
  * Note the choice lists are NOT the same on both halves. Vertical offers all
  * seven actions; horizontal offers three, and `horizontalScrollSelectionToAction`

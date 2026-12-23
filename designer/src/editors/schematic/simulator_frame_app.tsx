@@ -16,12 +16,13 @@ import {
 } from '@ziroeda/eeschema/sim/simulator_frame_ui_base.js';
 import { PreferencesDialog } from '../../dialogs/PreferencesDialog.js';
 import { settings } from '../../prefs/settings.js';
-import { useCommonSettings } from '../../prefs/useSettings.js';
+import { useCommonSettings, useSettingsVersion } from '../../prefs/useSettings.js';
 import { HomeLink } from '../../ui/HomeLink.js';
 
 const APP: SIMULATOR_FRAME_APP = {
   HomeLink: ({ onClick }) => <HomeLink onClick={onClick} />,
   PreferencesDialog: (props) => <PreferencesDialog {...props} frameOwner="schematic" />,
+  useSettingsVersion,
   useLanguage: () => [
     useCommonSettings().system.language,
     (aLabel) =>

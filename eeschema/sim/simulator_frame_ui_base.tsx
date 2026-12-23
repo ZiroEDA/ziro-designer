@@ -35,6 +35,7 @@ import { useDocumentTitle } from '@ziroeda/common/use_document_title.js';
 import { ColorSwatch } from '@ziroeda/common/widgets/color_swatch.js';
 import { mpWindowScreenshot, MpWindowView } from '@ziroeda/common/widgets/mathplot_ui.js';
 import type { WX_GRID } from '@ziroeda/common/widgets/wx_grid.js';
+import { useFrameInfobar } from '@ziroeda/common/widgets/wx_infobar.js';
 import { AuiNotebookView } from '@ziroeda/wx/aui_notebook_ui.js';
 import { StaticText, TextCtrl } from '@ziroeda/wx/controls.js';
 import { useControl } from '@ziroeda/wx/controls_ui.js';
@@ -85,6 +86,8 @@ export interface SIMULATOR_FRAME_APP {
   /** The home link in the title bar. */
   HomeLink(props: { onClick?: () => void }): ReactNode;
   PreferencesDialog(props: { onClose: () => void }): ReactNode;
+  /** Another number after every change of the settings, for `CommonSettingsChanged`. */
+  useSettingsVersion(): number;
   /** `COMMON_SETTINGS::m_System.language`, and `PGM_BASE::SetLanguageIdentifier`. */
   useLanguage(): readonly [string, (aLabel: string) => void];
 }
@@ -402,6 +405,7 @@ export function SimulatorFrame({
       }),
   );
   const ui = frame.GetUI();
+  const infoBar = useFrameInfobar(frame);
 
   const frameSink = useRef(onFrame);
   frameSink.current = onFrame;
@@ -461,6 +465,13 @@ export function SimulatorFrame({
       frame.SetAboutPresenter(null);
     };
   }, [frame, app]);
+
+  // `KIWAY::CommonSettingsChanged`, after a Preferences OK
+  const settingsVersion = app.useSettingsVersion();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the version is the trigger; the frame reads the settings
+  useEffect(() => {
+    frame.CommonSettingsChanged();
+  }, [frame, settingsVersion]);
 
   // `GetWindowSize()` for SaveWindowSettings
   const rootRef = useRef<HTMLDivElement>(null);
@@ -556,6 +567,7 @@ export function SimulatorFrame({
       onKeyUp={repaint}
     >
       <MenuBar menus={menus} leftSlot={app.HomeLink({ onClick: onExitToHome })} title={title} />
+      {infoBar}
       <Toolbar
         entries={toolbar}
         orientation="horizontal"
