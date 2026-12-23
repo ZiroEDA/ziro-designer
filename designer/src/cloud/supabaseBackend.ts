@@ -168,8 +168,15 @@ export function supabaseBackend(): CloudBackend {
       let res = await db
         .from('projects')
         .select(
-          'id, uid, user_id, version, name, enc_meta, updated_at, deleted_at, locked_at, archived_at',
+          'id, uid, user_id, version, name, enc_meta, updated_at, deleted_at, locked_at, archived_at, team_id, team_library',
         );
+      // Before the team libraries migration: no row is a team's library.
+      if (res.error && isMissingColumn(res.error))
+        res = await db
+          .from('projects')
+          .select(
+            'id, uid, user_id, version, name, enc_meta, updated_at, deleted_at, locked_at, archived_at',
+          );
       // Before the archive migration: nothing is archived, so the rows without that column.
       if (res.error && isMissingColumn(res.error))
         res = await db
@@ -667,6 +674,36 @@ export function supabaseBackend(): CloudBackend {
         .select('uid');
       if (error) throw new Error(error.message);
       if (!data?.length) throw new Error('Only the owner of a project can move it into a folder.');
+    },
+
+    async teamLibrary(teamId) {
+      const { data, error } = await db
+        .from('projects')
+        .select('id, uid, user_id')
+        .eq('team_id', teamId)
+        .eq('team_library', true)
+        .maybeSingle();
+      // A database without team libraries yet: no team has one, and none can be made.
+      if (error)
+        return isMissingColumn(error)
+          ? undefined
+          : Promise.reject(new Error(`read the team's library: ${error.message}`));
+      return (data as { id: string; uid: string; user_id: string } | null) ?? null;
+    },
+
+    async makeTeamLibrary(uid, teamId) {
+      const { data, error } = await db
+        .from('projects')
+        .update({ team_id: teamId, team_library: true })
+        .eq('uid', uid)
+        .select('uid');
+      if (error)
+        throw new Error(
+          isMissingColumn(error)
+            ? 'Team libraries are not set up on the server yet.'
+            : error.message,
+        );
+      if (!data?.length) throw new Error("Only the team's owner can set up its library.");
     },
 
     async teamKeyWork() {

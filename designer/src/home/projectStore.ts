@@ -607,6 +607,50 @@ export const USER_DIR_IDS: Record<string, string> = {
 const userDirOf = (id: string, local?: { userDir?: string }): string | undefined =>
   Object.entries(USER_DIR_IDS).find(([, v]) => v === id)?.[0] ?? local?.userDir;
 
+/** The folder marker of a team's library: a record of parts, never a project to open. */
+export const teamLibraryDir = (teamId: string): string => `team:${teamId}`;
+const TEAM_LIBRARY_DIR = /^team:/;
+
+/** The teams' libraries on this device: each record, the team it is the library of, its row. */
+export async function listTeamLibraries(): Promise<
+  { id: string; teamId: string; cloudUid?: string }[]
+> {
+  const all = await tx<StoredRecord[]>('readonly', (s) => s.getAll());
+  return all
+    .filter((r) => ownedByCurrent(r) && r.userDir !== undefined && TEAM_LIBRARY_DIR.test(r.userDir))
+    .map((r) => ({
+      id: r.id,
+      teamId: r.userDir!.replace(TEAM_LIBRARY_DIR, ''),
+      ...(r.cloudUid ? { cloudUid: r.cloudUid } : {}),
+    }));
+}
+
+/**
+ * Mark a record as the library of \a teamId, or clear the mark (null) of one that has stopped
+ * being a team's - the marker a pull gives it, for a record its row was read for without one.
+ */
+export async function setTeamLibraryMarker(id: string, teamId: string | null): Promise<void> {
+  await withRecordLock(id, async () => {
+    const r = await tx<StoredRecord | undefined>('readonly', (s) => s.get(id));
+    if (!r) return;
+    if (teamId) r.userDir = teamLibraryDir(teamId);
+    else if (r.userDir !== undefined && TEAM_LIBRARY_DIR.test(r.userDir)) delete r.userDir;
+    else return;
+    await putRecord(r);
+  });
+}
+
+/**
+ * The marker a pulled record keeps: a team's library says so from its row, which is the only
+ * thing a member's device knows it by; a row that has stopped being one - its team deleted - drops
+ * the marker, or the owner's copy would stay hidden from every list.
+ */
+function pulledUserDir(p: SyncableProject, local?: { userDir?: string }): string | undefined {
+  if (p.cloudTeamLibrary) return teamLibraryDir(p.cloudTeamLibrary);
+  const dir = userDirOf(p.id, local);
+  return p.cloudTeamLibrary === null && dir && TEAM_LIBRARY_DIR.test(dir) ? undefined : dir;
+}
+
 /** The ids the first version of this used, before the cloud rejected them. */
 const LEGACY_USER_DIR_ID = (key: string): string => `userdir:${key}`;
 
@@ -1263,6 +1307,13 @@ export interface SyncableProject {
   cloudOwnerId?: string;
   cloudRole?: 'owner' | 'editor' | 'viewer';
   /**
+   * The team whose library this is (20261223200000_team_libraries.sql); null when the row says
+   * it is none, absent when the row is from a database without the column. The record keeps it
+   * as its folder marker ({@link teamLibraryDir}), so a team's library stays out of every
+   * project list on every device it comes down to, as the account's own folders do.
+   */
+  cloudTeamLibrary?: string | null;
+  /**
    * `gzB64` is the file's stored bytes, base64 encoded — and is optional
    * because encoding them is expensive enough to matter. A 10 MB project turns
    * into a 13 MB string and about 400 ms of main-thread work, which a push was
@@ -1413,7 +1464,7 @@ export async function importProject(p: SyncableProject): Promise<void> {
     // from the id — which is exactly why those ids are FIXED. Without this, the
     // first sign-in on a second device would pull Templates, Symbols,
     // Footprints and 3D Models down as four projects to open.
-    ...(userDirOf(p.id, local) ? { userDir: userDirOf(p.id, local)! } : {}),
+    ...(pulledUserDir(p, local) ? { userDir: pulledUserDir(p, local)! } : {}),
     // We have just taken the cloud's copy wholesale, so this is the point the
     // two sides agree — and this is the version they agree on, which the next
     // push must name as the one it replaces.

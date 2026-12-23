@@ -50,6 +50,9 @@ import {
 } from '../home/projectStore.js';
 import type { CloudBackend, TeamRow } from '../cloud/backend.js';
 import { syncTeamKeys } from '../cloud/teams.js';
+import { type TeamRef, teamLibraryHere } from '../cloud/team_libraries.js';
+import type { PartFolder } from './parts.js';
+import { USER_DIRS } from '../fs/chooser_places.js';
 import type {
   BridgeBinned,
   BridgeDeleted,
@@ -292,6 +295,74 @@ async function libraryHere(ctx: BridgeContext, kind: LibraryKind): Promise<strin
   return (await listProjectFiles(id)) !== null ? id : null;
 }
 
+/**
+ * Where a part op works: the account's own `kind` folder, or that folder inside a team's library,
+ * whose subfolders are the account's folder names (USER_DIRS: `Symbols/`, `Footprints/`, ...).
+ */
+interface LibraryPlace {
+  id: string;
+  /** What the folder's paths start with in its record: nothing for the account's own. */
+  prefix: string;
+  /** The signed-in user's role on the team; absent for the account's own folder. */
+  role?: 'owner' | 'editor' | 'viewer';
+}
+
+async function teamRefOf(ctx: BridgeContext, teamId: string): Promise<TeamRef> {
+  const userId = userIdOf(ctx);
+  const be = cloudBackend();
+  if (!userId || !be?.listTeams) throw new Error("Sign in to use a team's library.");
+  const t = (await be.listTeams()).find((x) => x.id === teamId);
+  if (!t) throw new Error('You are not on that team.');
+  return { id: t.id, name: t.name, role: teamOut(t, userId).role };
+}
+
+async function placeOf(
+  ctx: BridgeContext,
+  kind: LibraryKind,
+  team: string | undefined,
+  make: boolean,
+): Promise<LibraryPlace | null> {
+  if (team === undefined) {
+    const id = await libraryHere(ctx, kind);
+    return id ? { id, prefix: '' } : null;
+  }
+  const ref = await teamRefOf(ctx, team);
+  const id = await teamLibraryHere(userIdOf(ctx)!, ref, make);
+  return id ? { id, prefix: `${USER_DIRS[kind].replace(/^\/+/, '')}/`, role: ref.role } : null;
+}
+
+/** The place's folder as the parts code reads it, with the paths inside the folder. */
+async function partFolder(p: LibraryPlace): Promise<PartFolder> {
+  return {
+    files: ((await listProjectFiles(p.id)) ?? [])
+      .filter((f) => f.name.startsWith(p.prefix))
+      .map((f) => ({ ...f, name: f.name.slice(p.prefix.length) })),
+    text: (n) => readText(p.id, p.prefix + n),
+    bytes: (n) => readProjectFile(p.id, p.prefix + n),
+  };
+}
+
+/** The teams whose library this page has made sure of, so a list of teams asks once each. */
+const librariesEnsured = new Set<string>();
+
+/** Make the owner's team's library if it has none, in the background; a failure waits for next time. */
+function ensureLibraryOnce(userId: string, team: TeamRef): void {
+  if (librariesEnsured.has(team.id)) return;
+  librariesEnsured.add(team.id);
+  teamLibraryHere(userId, team, true).catch((e: unknown) => {
+    librariesEnsured.delete(team.id);
+    console.warn(`The library of team ${team.id} was not set up:`, e);
+  });
+}
+
+/** A team's library is changed by its owner and its editors; a viewer reads it. */
+function mayChange(p: LibraryPlace): void {
+  if (p.role === 'viewer') throw new Error("You can view this team's parts, not change them.");
+}
+
+const sameBytes = (a: Uint8Array | null, b: Uint8Array): boolean =>
+  a !== null && a.length === b.length && a.every((v, i) => v === b[i]);
+
 function needCloud(ctx: BridgeContext): void {
   if (!userIdOf(ctx) || !cloudBackend()) throw new Error('Sign in to share projects.');
 }
@@ -487,6 +558,11 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
         be.listTeams(),
         be.myTeamInvites ? be.myTeamInvites() : Promise.resolve([]),
       ]);
+      // A team its owner made before team libraries has none: the owner's device makes it, in the
+      // background, so the team's people can transfer parts into it without waiting.
+      for (const t of teams)
+        if (t.owner_id === userId)
+          ensureLibraryOnce(userId, { id: t.id, name: t.name, role: 'owner' });
       return {
         teams: teams.map((t) => teamOut(t, userId)),
         invites: invites.map((i) => ({
@@ -502,6 +578,8 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
       const be = teamBackend(ctx);
       const id = await be.createTeam!(r.name, r.intro);
       for (const i of r.invites) await be.inviteToTeam!(id, i.email, i.role);
+      const userId = userIdOf(ctx);
+      if (userId) ensureLibraryOnce(userId, { id, name: r.name, role: 'owner' });
       return { id };
     }
 
@@ -628,46 +706,83 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
     }
 
     case 'parts': {
-      const id = await libraryHere(ctx, r.kind);
-      if (!id) return [];
+      const at = await placeOf(ctx, r.kind, r.team, false);
+      if (!at) return [];
       const { listParts } = await import('./parts.js');
-      return listParts(r.kind, (await listProjectFiles(id)) ?? [], (n) => readText(id, n));
+      const f = await partFolder(at);
+      return listParts(r.kind, f.files, f.text);
     }
 
     case 'partImage': {
-      const id = await libraryHere(ctx, r.kind);
-      if (!id) return { svg: null };
+      const at = await placeOf(ctx, r.kind, r.team, false);
+      if (!at) return { svg: null };
       // The plotters load on first use, as a project's preview's do.
       const { partSvg } = await import('./parts.js');
       try {
-        const files = (await listProjectFiles(id)) ?? [];
-        return { svg: await partSvg(r.kind, r.part, files, (n) => readText(id, n)) };
+        const f = await partFolder(at);
+        return { svg: await partSvg(r.kind, r.part, f.files, f.text) };
       } catch (e) {
         return { svg: null, error: e instanceof Error ? e.message : String(e) };
       }
     }
 
     case 'partDownload': {
-      const id = await libraryHere(ctx, r.kind);
-      if (!id) throw new Error('Your library is empty.');
+      const at = await placeOf(ctx, r.kind, r.team, false);
+      if (!at) throw new Error(r.team ? "The team's library is empty." : 'Your library is empty.');
       const { partDownload } = await import('./parts.js');
-      const files = (await listProjectFiles(id)) ?? [];
-      return partDownload(r.kind, r.parts, files, (n) => readProjectFile(id, n), zipArchive);
+      const f = await partFolder(at);
+      return partDownload(r.kind, r.parts, f.files, f.bytes, zipArchive);
     }
 
     case 'partDelete': {
-      const id = await libraryHere(ctx, r.kind);
-      if (!id) throw new Error('Your library is empty.');
+      const at = await placeOf(ctx, r.kind, r.team, false);
+      if (!at) throw new Error(r.team ? "The team's library is empty." : 'Your library is empty.');
+      mayChange(at);
       const { partDeletion } = await import('./parts.js');
-      const files = (await listProjectFiles(id)) ?? [];
+      const f = await partFolder(at);
       // Worked out in full before anything is written: a refusal leaves the library as it was.
-      const { write, remove } = await partDeletion(r.kind, r.parts, files, (n) => readText(id, n));
-      if (write.length) await updateProjectFiles(id, write);
-      for (const path of remove) await deleteProjectPath(id, path);
+      const { write, remove } = await partDeletion(r.kind, r.parts, f.files, f.text);
+      if (write.length)
+        await updateProjectFiles(
+          at.id,
+          write.map((w) => ({ ...w, name: at.prefix + w.name })),
+        );
+      for (const path of remove) await deleteProjectPath(at.id, at.prefix + path);
       // The folder is a row of the account like any project: up it goes, as a save sends it.
       const userId = userIdOf(ctx);
-      if (userId && cloudBackendInstalled()) await pushProject(userId, id);
+      if (userId && cloudBackendInstalled()) await pushProject(userId, at.id);
       return null;
+    }
+
+    case 'partTransfer': {
+      const userId = userIdOf(ctx);
+      if (!userId || !cloudBackendInstalled()) throw new Error("Sign in to use a team's library.");
+      const from = await placeOf(ctx, r.kind, undefined, false);
+      if (!from) throw new Error('Your library is empty.');
+      const to = await placeOf(ctx, r.kind, r.team, true);
+      if (!to)
+        throw new Error(
+          "The team's owner sets up its library the first time they open the Workspace.",
+        );
+      mayChange(to);
+      const { partMove } = await import('./parts.js');
+      // Worked out in full first: a refusal - a part the team already has - moves nothing.
+      const plan = await partMove(r.kind, r.parts, await partFolder(from), await partFolder(to));
+      // The team's copy first, and checked: a push that met somebody else's change to the team's
+      // library takes the cloud's copy instead of failing, and the parts must not leave the
+      // account unless the team's library really has them.
+      const there = plan.to.map((w) => ({ ...w, name: to.prefix + w.name }));
+      await updateProjectFiles(to.id, there);
+      await pushProject(userId, to.id);
+      for (const w of there)
+        if (!sameBytes(await readProjectFile(to.id, w.name), w.bytes))
+          throw new Error(
+            "Somebody changed the team's library at the same moment, so nothing was moved. Try again.",
+          );
+      if (plan.from.write.length) await updateProjectFiles(from.id, plan.from.write);
+      for (const path of plan.from.remove) await deleteProjectPath(from.id, path);
+      await pushProject(userId, from.id);
+      return { moved: r.parts.length };
     }
 
     case 'signOut':

@@ -275,10 +275,13 @@ export type BridgeRequest =
   | { op: 'folderDelete'; id: string }
   | { op: 'projectFolder'; uids: string[]; folder: string | null }
   | { op: 'teamSync' }
-  | { op: 'parts'; kind: LibraryKind }
-  | { op: 'partImage'; kind: LibraryKind; part: BridgePartRef }
-  | { op: 'partDownload'; kind: LibraryKind; parts: BridgePartRef[] }
-  | { op: 'partDelete'; kind: LibraryKind; parts: BridgePartRef[] }
+  // A part op names a team (its id) to work on that team's library rather than the account's.
+  | { op: 'parts'; kind: LibraryKind; team?: string }
+  | { op: 'partImage'; kind: LibraryKind; part: BridgePartRef; team?: string }
+  | { op: 'partDownload'; kind: LibraryKind; parts: BridgePartRef[]; team?: string }
+  | { op: 'partDelete'; kind: LibraryKind; parts: BridgePartRef[]; team?: string }
+  /** EasyEDA's Batch Transfer: parts out of the account's library into the team's. */
+  | { op: 'partTransfer'; kind: LibraryKind; parts: BridgePartRef[]; team: string }
   | { op: 'signOut' };
 
 export type BridgeOp = BridgeRequest['op'];
@@ -405,6 +408,13 @@ const isKind = (v: unknown): v is LibraryKind => (LIBRARY_KINDS as readonly unkn
  * A part named by its library and name: plain names, never a path out of the folder - no
  * `..` segment, no leading slash, and a name without a slash of its own.
  */
+/** One to 500 parts, as a batch names them. */
+const isPartRefs = (v: unknown): boolean =>
+  Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(isPartRef);
+/** A part op's team: absent for the account's own library, else a team's id. */
+const teamOk = (v: unknown): boolean => v === undefined || isUid(v);
+const teamOf = (v: unknown): { team?: string } => (typeof v === 'string' ? { team: v } : {});
+
 function isPartRef(v: unknown): v is BridgePartRef {
   if (typeof v !== 'object' || v === null) return false;
   const { lib, name } = v as Record<string, unknown>;
@@ -577,22 +587,35 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
         ? { op: 'projectFolder', uids: [...r.uids], folder: r.folder as string | null }
         : null;
     case 'parts':
-      return isKind(r.kind) ? { op: 'parts', kind: r.kind } : null;
+      return isKind(r.kind) && teamOk(r.team)
+        ? { op: 'parts', kind: r.kind, ...teamOf(r.team) }
+        : null;
     case 'partImage':
-      return isKind(r.kind) && isPartRef(r.part)
-        ? { op: 'partImage', kind: r.kind, part: { lib: r.part.lib, name: r.part.name } }
+      return isKind(r.kind) && isPartRef(r.part) && teamOk(r.team)
+        ? {
+            op: 'partImage',
+            kind: r.kind,
+            part: { lib: r.part.lib, name: r.part.name },
+            ...teamOf(r.team),
+          }
         : null;
     case 'partDownload':
     case 'partDelete':
-      return isKind(r.kind) &&
-        Array.isArray(r.parts) &&
-        r.parts.length > 0 &&
-        r.parts.length <= 500 &&
-        r.parts.every(isPartRef)
+      return isKind(r.kind) && isPartRefs(r.parts) && teamOk(r.team)
         ? {
             op: r.op,
             kind: r.kind,
             parts: (r.parts as BridgePartRef[]).map((p) => ({ lib: p.lib, name: p.name })),
+            ...teamOf(r.team),
+          }
+        : null;
+    case 'partTransfer':
+      return isKind(r.kind) && isPartRefs(r.parts) && isUid(r.team)
+        ? {
+            op: 'partTransfer',
+            kind: r.kind,
+            parts: (r.parts as BridgePartRef[]).map((p) => ({ lib: p.lib, name: p.name })),
+            team: r.team,
           }
         : null;
     default:

@@ -44,6 +44,7 @@ export function cloudOnlyFrom(
     name: string;
     updatedAt: number | null;
     deletedAt?: number;
+    teamLibrary?: string;
   }[],
   aRoles: ReadonlyMap<string, CloudRole>,
   aLocal: readonly { id: string; cloudUid?: string }[],
@@ -60,6 +61,9 @@ export function cloudOnlyFrom(
     // carries (projectStore.userDirOf). A folder under an owner-derived id - a second account
     // in one browser - cannot be told from its row, and is not filtered.
     if (USER_DIR_ID_SET.has(r.id)) continue;
+    // A team's library is a folder of parts in the same way, and its row says so: on a member's
+    // device nothing else does until it has been brought down.
+    if (r.teamLibrary !== undefined) continue;
     // In its owner's Recycle Bin: not a project of the account until it is restored.
     if (r.deletedAt !== undefined) continue;
     const mine = !r.ownerId || r.ownerId === aUserId;

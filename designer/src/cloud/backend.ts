@@ -125,6 +125,10 @@ export interface ProjectRow {
    * a project use `row.plain ?? row` so a plaintext row reads the same way.
    */
   plain?: { name: string; files: ManifestEntry[] };
+  /** The team it is in; absent on a row from before teams. */
+  team_id?: string | null;
+  /** Whether it is its team's library; absent on a row from before team libraries. */
+  team_library?: boolean;
 }
 
 /** A team, with the people on it, as `listTeams` answers. */
@@ -182,6 +186,10 @@ export interface CatalogRow {
   locked_at?: string | null;
   /** When its owner archived it (20261223160000_project_archive.sql); an archived row is locked. */
   archived_at?: string | null;
+  /** The team it is in (20261223140000_teams.sql). */
+  team_id?: string | null;
+  /** Whether it is its team's library (20261223200000_team_libraries.sql); absent before that. */
+  team_library?: boolean;
 }
 
 /**
@@ -469,6 +477,21 @@ export interface CloudBackend {
   deleteFolder?(id: string): Promise<void>;
   /** Into a folder, or out of one (null): the project's owner, or its team's owner. */
   setProjectFolder?(uid: string, folderId: string | null): Promise<void>;
+
+  // ---- Team libraries (20261223200000_team_libraries.sql): the parts a team shares.
+
+  /**
+   * The team's library row, which everyone on the team can see; null when it has none yet, and
+   * undefined from a database without team libraries, where none can be made.
+   */
+  teamLibrary?(
+    teamId: string,
+  ): Promise<{ id: string; uid: string; user_id: string } | null | undefined>;
+  /**
+   * Make the signed-in team owner's project \a uid the team's library: into the team and marked
+   * in one update. Refused for anyone but the team's owner, and for a team that has one.
+   */
+  makeTeamLibrary?(uid: string, teamId: string): Promise<void>;
   /**
    * What the signed-in owner's device has to do: seal project keys to team members who have
    * none, and rotate the keys of projects somebody has left.

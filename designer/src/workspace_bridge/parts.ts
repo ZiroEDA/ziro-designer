@@ -407,6 +407,108 @@ export async function partDeletion(
   return { write, remove };
 }
 
+/** A library folder as {@link partMove} reads it: its files, and each file's text or bytes. */
+export interface PartFolder {
+  files: readonly PartFile[];
+  text: (name: string) => Promise<string | null>;
+  bytes: (name: string) => Promise<Uint8Array | null>;
+}
+
+/**
+ * Moving `refs` into another library folder of the same kind - Batch Transfer, from the account's
+ * own library into a team's: the files to write there, and what taking the parts out leaves here.
+ *
+ * A symbol of a `.kicad_sym` goes into the library of the same name there, after its symbols,
+ * with the symbol it derives from when that is not there already; a library it does not have is
+ * made, under this one's header. Every other part is its files, under the same paths. A part
+ * already there is refused - nothing is overwritten - and so is a parent whose derived symbols
+ * stay behind, which could not be read without it. The text of everything else is kept byte for
+ * byte, as {@link partDeletion} keeps it.
+ */
+export async function partMove(
+  kind: LibraryKind,
+  refs: readonly { lib: string; name: string }[],
+  from: PartFolder,
+  to: PartFolder,
+): Promise<{
+  to: { name: string; bytes: Uint8Array }[];
+  from: { write: { name: string; bytes: Uint8Array }[]; remove: string[] };
+}> {
+  const enc = new TextEncoder();
+  const out: { name: string; bytes: Uint8Array }[] = [];
+  const has = (folder: PartFolder, path: string): boolean =>
+    folder.files.some((f) => f.name === path || f.name.startsWith(`${path}/`));
+  const taken = (name: string): Error => new Error(`The team's library already has "${name}".`);
+
+  if (kind === 'symbols') {
+    const byFile = new Map<string, string[]>();
+    for (const r of refs) {
+      if (isSymDir(r.lib)) {
+        // A folder library keeps each symbol in a file of its own, named for it.
+        const file = `${r.lib}/${r.name}.kicad_sym`;
+        if (!has(from, file)) throw new Error(`"${r.name}" is not in your library.`);
+        if (has(to, file)) throw taken(r.name);
+        const bytes = await from.bytes(file);
+        if (!bytes) throw new Error(`${file} could not be read.`);
+        out.push({ name: file, bytes });
+        continue;
+      }
+      byFile.set(r.lib, [...(byFile.get(r.lib) ?? []), r.name]);
+    }
+    for (const [file, names] of byFile) {
+      const text = await from.text(file);
+      if (text === null) throw new Error(`${file} could not be read.`);
+      const spans = scanSymbols(text);
+      const moving = new Set(names);
+      for (const n of names) {
+        if (!spans.some((x) => x.name === n)) throw new Error(`"${n}" is not in your library.`);
+        const child = spans.find((x) => x.extends === n && !moving.has(x.name));
+        if (child)
+          throw new Error(
+            `"${child.name}" is derived from "${n}". Transfer "${child.name}" with it.`,
+          );
+      }
+      const there = has(to, file) ? await to.text(file) : null;
+      if (there === null && has(to, file)) throw new Error(`The team's ${file} could not be read.`);
+      const thereNames = new Set(there === null ? [] : scanSymbols(there).map((x) => x.name));
+      for (const n of names) if (thereNames.has(n)) throw taken(n);
+      // The parts and the symbols they derive from, less those the library there already has.
+      const wanted = scanSymbols(symbolsOnly(text, names))
+        .map((x) => x.name)
+        .filter((n) => !thereNames.has(n));
+      if (there === null) {
+        out.push({ name: file, bytes: enc.encode(symbolsOnly(text, wanted)) });
+      } else {
+        const add = spans
+          .filter((x) => wanted.includes(x.name))
+          .map((x) => `\t${text.slice(x.start, x.end)}\n`)
+          .join('');
+        const close = there.lastIndexOf(')');
+        const before = there.slice(0, close);
+        out.push({
+          name: file,
+          bytes: enc.encode(
+            `${before.endsWith('\n') ? before : `${before}\n`}${add}${there.slice(close)}`,
+          ),
+        });
+      }
+    }
+  } else {
+    for (const r of refs) {
+      const path = pathOf(kind, r);
+      const under = from.files.filter((f) => f.name === path || f.name.startsWith(`${path}/`));
+      if (under.length === 0) throw new Error(`"${r.name}" is not in your library.`);
+      if (has(to, path)) throw taken(r.name);
+      for (const f of under) {
+        const bytes = await from.bytes(f.name);
+        if (!bytes) throw new Error(`${f.name} could not be read.`);
+        out.push({ name: f.name, bytes });
+      }
+    }
+  }
+  return { to: out, from: await partDeletion(kind, refs, from.files, from.text) };
+}
+
 /**
  * What downloading `refs` gives: one part as its own file - a symbol as a one-symbol library
  * named for it, a footprint's `.kicad_mod`, a model - and several, or a design block (a folder),

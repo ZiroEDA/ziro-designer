@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 ZiroEDA and contributors.
 /**
- * Folders and team pictures in the Supabase backend (20261223180000_project_folders.sql): what each
- * call asks the database for, the words a refusal comes back in, and that a database without the
- * migration still answers - no folders, teams without pictures, projects in teams as before.
+ * Folders and team pictures in the Supabase backend (20261223180000_project_folders.sql), and team
+ * libraries (20261223200000_team_libraries.sql): what each call asks the database for, the words a
+ * refusal comes back in, and that a database without the migration still answers - no folders,
+ * teams without pictures, projects in teams as before, and no team library, which none can be.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -58,6 +59,9 @@ function builder(table: string) {
       return b;
     },
     single() {
+      return b;
+    },
+    maybeSingle() {
       return b;
     },
     // biome-ignore lint/suspicious/noThenProperty: the query builder is awaited, as supabase-js's is.
@@ -242,5 +246,65 @@ describe('teams, with folders and pictures', () => {
       { name: 'T', intro: '', avatar: 'data:image/jpeg;base64,AAAA' },
       { name: 'T', intro: '', avatar: null },
     ]);
+  });
+});
+
+describe('team libraries', () => {
+  const T = '7e000000-0000-4000-8000-000000000001';
+
+  it('finds a team’s library by the team and the mark, which everyone on it can read', async () => {
+    const row = { id: 'p1', uid: 'u1', user_id: 'owner' };
+    state.answer['projects select'] = () => ({ data: row, error: null });
+    expect(await be().teamLibrary!(T)).toEqual(row);
+    expect(state.calls[0]!.cols).toBe('id, uid, user_id');
+    expect(state.calls[0]!.filters).toEqual([`team_id=${T}`, 'team_library=true']);
+    state.answer['projects select'] = () => ({ data: null, error: null });
+    expect(await be().teamLibrary!(T)).toBeNull();
+  });
+
+  it('says a database without team libraries has none, and none can be made there', async () => {
+    state.answer['projects select'] = () => missingColumn('projects.team_library');
+    expect(await be().teamLibrary!(T)).toBeUndefined();
+    state.answer['projects select'] = () => ({
+      data: null,
+      error: { code: '42501', message: 'permission denied for table projects' },
+    });
+    await expect(be().teamLibrary!(T)).rejects.toThrow(/permission denied/);
+  });
+
+  it('makes one by moving the project into the team and marking it, in one update', async () => {
+    state.answer['projects update'] = () => ({ data: [{ uid: 'u1' }], error: null });
+    await be().makeTeamLibrary!('u1', T);
+    expect(state.calls[0]!.values).toEqual({ team_id: T, team_library: true });
+    expect(state.calls[0]!.filters).toEqual(['uid=u1']);
+  });
+
+  it('says why a library was not made', async () => {
+    state.answer['projects update'] = () => ({ data: [], error: null });
+    await expect(be().makeTeamLibrary!('u1', T)).rejects.toThrow(
+      "Only the team's owner can set up its library.",
+    );
+    state.answer['projects update'] = () => ({
+      data: null,
+      error: { code: 'P0001', message: "Only the team's owner can set up its library." },
+    });
+    await expect(be().makeTeamLibrary!('u1', T)).rejects.toThrow(
+      "Only the team's owner can set up its library.",
+    );
+    state.answer['projects update'] = () => missingColumn('projects.team_library');
+    await expect(be().makeTeamLibrary!('u1', T)).rejects.toThrow(
+      'Team libraries are not set up on the server yet.',
+    );
+  });
+
+  it('lists the catalog with each row’s team and mark, and without them before the migration', async () => {
+    let asked = 0;
+    state.answer['projects select'] = (c) =>
+      asked++ === 0 ? missingColumn('projects.team_library') : { data: [], error: null };
+    await be().listCatalog!();
+    expect(state.calls[0]!.cols).toContain('team_id, team_library');
+    expect(state.calls[1]!.cols).toBe(
+      'id, uid, user_id, version, name, enc_meta, updated_at, deleted_at, locked_at, archived_at',
+    );
   });
 });

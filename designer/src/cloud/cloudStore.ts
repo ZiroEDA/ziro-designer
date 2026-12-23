@@ -278,6 +278,8 @@ export async function cloudCatalog(): Promise<
     lockedAt?: number;
     /** When its owner archived it; absent while it is not archived. */
     archivedAt?: number;
+    /** The team whose library it is; absent for every other row. */
+    teamLibrary?: string;
   }[]
 > {
   const be = need();
@@ -305,6 +307,7 @@ export async function cloudCatalog(): Promise<
       ...(Number.isFinite(binned) ? { deletedAt: binned } : {}),
       ...(Number.isFinite(lockedAt) ? { lockedAt } : {}),
       ...(Number.isFinite(archivedAt) ? { archivedAt } : {}),
+      ...(r.team_library && r.team_id ? { teamLibrary: r.team_id } : {}),
     };
   });
   return named.filter((r) => r.name !== '');
@@ -524,6 +527,13 @@ export async function cloudGet(id: string, uid?: string): Promise<SyncableProjec
     // A legacy row written before the column existed reads as 1, which is what
     // the migration defaulted it to.
     baseVersion: Number(row.version ?? 1),
+    // Whether it is a team's library, which the record keeps as its folder marker: the team's
+    // id, null for a row that says it is not one, absent for a row from before the column.
+    ...(row.team_library === true && row.team_id
+      ? { cloudTeamLibrary: row.team_id }
+      : row.team_library === false
+        ? { cloudTeamLibrary: null }
+        : {}),
     files: await readFiles(be, row, row.user_id ?? ''),
   };
 }
