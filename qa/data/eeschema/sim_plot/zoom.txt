@@ -1,0 +1,74 @@
+# data past the end of the run, the zoom stacks, zooms that leave the limits, a locked Y axis
+tab .tran 10u 10m
+size 640 400
+trace V(b) 257 lin 0 0.00002 tri 5 200 1001 1 -1 0
+trace V(a) 257 lin 0 0.00002 tri 1 120 1001 1 -1 0
+reset 1
+plot
+wheel 120 500 100 none 0
+wheel 120 500 100 none 0
+wheel 120 500 100 none 0
+menu 1
+menu 1
+plot
+wheel 120 300 200 none 0
+plot
+wheel -120 80 60 none 0
+plot
+wheel -120 80 60 none 0
+wheel -120 80 60 none 0
+wheel -120 80 60 none 0
+plot
+down 100 60
+drag 700 500
+up 700 500
+plot
+down 40 10
+drag 635 395
+up 635 395
+plot
+menu 0
+del V(b) 257
+plot
+actions 3 4 5 6 1
+wheel 120 300 200 none 0
+plot
+wheel 120 300 200 ctrl 0
+wheel 120 300 200 none 0
+plot
+locky 1
+wheel 120 300 200 none 0
+wheel -120 300 200 alt 0
+plot
+locky 0
+menu 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+wheel 120 300 201 ctrl 0
+plot
+tab .noise V(o) I1 dec 10 1 100k
+size 640 352
+trace inoise_spectrum 1026 geom 1 1.2589254117941673 decay 2 40 51 1 -1 0
+reset 1
+plot

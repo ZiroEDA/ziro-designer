@@ -537,14 +537,14 @@ export class wxClientDC extends wxDC {
     this.m_ctx.fillText(aText, x, y + line.fontBoundingBoxAscent);
   }
 
-  /** `DrawLabel( text, rect, wxALIGN_CENTER )`. */
+  /** `DrawLabel( text, rect, wxALIGN_CENTER )`: `( left + right + 1 - width ) / 2`, in integers. */
   DrawLabel(aText: string, aRect: { x: number; y: number; width: number; height: number }): void {
     const extent = this.GetTextExtent(aText);
 
     this.DrawText(
       aText,
-      aRect.x + Math.trunc((aRect.width - extent.x) / 2),
-      aRect.y + Math.trunc((aRect.height - extent.y) / 2),
+      Math.trunc((2 * aRect.x + aRect.width - extent.x) / 2),
+      Math.trunc((2 * aRect.y + aRect.height - extent.y) / 2),
     );
   }
 

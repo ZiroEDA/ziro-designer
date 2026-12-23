@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { formatG } from '@ziroeda/common/string_utils.js';
+import { formatF, formatG } from '@ziroeda/common/string_utils.js';
 import { SIM_PLOT_COLORS } from '@ziroeda/eeschema/sim/sim_plot_colors.js';
 import { EVT_SIM_CURSOR_UPDATE, SIM_PLOT_TAB } from '@ziroeda/eeschema/sim/sim_plot_tab.js';
 import type { wxColour } from '@ziroeda/wx/colour.js';
@@ -310,7 +310,7 @@ function run(aScenario: string): string[] {
 }
 
 describe("the plot draws what KiCad's does", () => {
-  it.each(['tran', 'ac', 'cursors', 'dc', 'noise_fft_sp'])('%s', (name) => {
+  it.each(['tran', 'ac', 'cursors', 'dc', 'noise_fft_sp', 'zoom'])('%s', (name) => {
     const read = (ext: string) => readFileSync(join(DATA, `${name}.${ext}`), 'utf8');
     // -nan and nan are one value, and a sign x86 gives it
     const expected = read('out').replaceAll('-nan', 'nan').trimEnd().split('\n');
@@ -320,6 +320,50 @@ describe("the plot draws what KiCad's does", () => {
     const step = ours.slice(0, at + 1).findLast((line) => line.startsWith('>'));
     expect(at === -1 ? null : { step, at, ours: ours[at], KiCad: expected[at] }).toBeNull();
     expect(ours.length).toBe(expected.length);
+  });
+});
+
+describe('the pieces the recordings cannot show', () => {
+  it('centres a label as wxDC does, an odd space rounding down on either side', () => {
+    const out: string[] = [];
+    const dc = new REC_DC(100, 100, out);
+
+    // 14 x 14 text: ( 2 * 10 + 21 - 14 ) / 2 and ( 2 * 10 + 17 - 14 ) / 2
+    dc.DrawLabel('ab', { x: 10, y: 10, width: 21, height: 17 });
+    // wider than its rectangle: ( 20 + 9 - 14 ) / 2
+    dc.DrawLabel('ab', { x: 10, y: 10, width: 9, height: 14 });
+
+    expect(out.map((line) => line.split(' ').slice(0, 3).join(' '))).toEqual([
+      'text 13 11',
+      'text 7 10',
+    ]);
+  });
+
+  it("formats a tie and a zero as C's %f", () => {
+    // printf '%.0f %.0f %.0f %.2f %.2f %.1f %.1f' 0.5 1.5 2.5 0.125 0.375 -0.25 -0
+    expect(
+      [
+        [0.5, 0],
+        [1.5, 0],
+        [2.5, 0],
+        [0.125, 2],
+        [0.375, 2],
+        [-0.25, 1],
+        [-0, 1],
+      ].map(([v, p]) => formatF(v!, p!)),
+    ).toEqual(['0', '2', '2', '0.12', '0.38', '-0.2', '-0.0']);
+  });
+
+  it("lists its traces in std::map's order", () => {
+    const tab = new SIM_PLOT_TAB('.tran 1 10', null);
+
+    for (const name of ['V(b)', 'V(a)', 'I(R1)']) tab.GetOrAddTrace(name, 0x101);
+
+    expect(tab.GetTraces().map(([, trace]) => trace.GetDisplayName())).toEqual([
+      'I(R1)',
+      'V(a)',
+      'V(b)',
+    ]);
   });
 });
 
