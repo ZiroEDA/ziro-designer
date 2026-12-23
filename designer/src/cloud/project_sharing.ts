@@ -55,7 +55,7 @@ export async function readSharing(uid: string): Promise<SharingState> {
  * the project key, re-wrapping the file keys (never the files) and re-sealing it for everyone
  * who stays.
  */
-async function remainingMembers(
+export async function remainingMembers(
   people: readonly SharingPerson[],
   except?: string,
 ): Promise<{ userId: string; publicKey: Uint8Array }[]> {

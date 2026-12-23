@@ -51,6 +51,8 @@ export interface BridgeProject {
   inCloud: boolean;
   /** Locked by its owner: the account takes no change to it until it is unlocked. */
   locked?: boolean;
+  /** The team it is in: every member of the team is a member of it. */
+  team?: string;
   fileCount?: number;
   /** Compressed size on this device. */
   bytes?: number;
@@ -163,6 +165,32 @@ export interface BridgePart {
   board?: boolean;
 }
 
+/** A team the signed-in user is on, with its people. */
+export interface BridgeTeam {
+  id: string;
+  name: string;
+  intro: string;
+  ownerId: string;
+  ownerEmail: string;
+  /** The signed-in user's role on it. */
+  role: 'owner' | 'editor' | 'viewer';
+  createdAt: number;
+  people: {
+    userId: string;
+    email: string;
+    role: 'owner' | 'editor' | 'viewer';
+    joinedAt: number;
+  }[];
+}
+
+/** An invitation to a team, addressed to the signed-in account. */
+export interface BridgeTeamInvite {
+  teamId: string;
+  teamName: string;
+  invitedBy: string | null;
+  role: MemberRole;
+}
+
 /** A part as a request names it. */
 export interface BridgePartRef {
   lib: string;
@@ -191,6 +219,24 @@ export type BridgeRequest =
   | { op: 'restore'; uid: string }
   | { op: 'purge'; uid: string }
   | { op: 'lock'; uid: string; locked: boolean }
+  | { op: 'teams' }
+  | {
+      op: 'teamCreate';
+      name: string;
+      intro: string;
+      invites: { email: string; role: MemberRole }[];
+    }
+  | { op: 'teamUpdate'; id: string; name: string; intro: string }
+  | { op: 'teamDelete'; id: string }
+  | { op: 'teamInvites'; id: string }
+  | { op: 'teamInvite'; id: string; email: string; role: MemberRole }
+  | { op: 'teamRevoke'; id: string; email: string }
+  | { op: 'teamRole'; id: string; userId: string; role: MemberRole }
+  | { op: 'teamRemove'; id: string; userId: string }
+  | { op: 'teamAccept'; id: string }
+  | { op: 'teamDecline'; id: string }
+  | { op: 'projectTeam'; uids: string[]; team: string | null }
+  | { op: 'teamSync' }
   | { op: 'parts'; kind: LibraryKind }
   | { op: 'partImage'; kind: LibraryKind; part: BridgePartRef }
   | { op: 'partDownload'; kind: LibraryKind; parts: BridgePartRef[] }
@@ -284,6 +330,18 @@ export function parseEnvelope(data: unknown): BridgeEnvelope | null {
   return request ? { zw: BRIDGE_PROTOCOL, id: d.id, request } : null;
 }
 
+const isEmail = (v: unknown): v is string => isStr(v, 320) && v.includes('@');
+/** EasyEDA's team name: required, and short - the database holds it to 64. */
+const isTeamName = (v: unknown): v is string =>
+  typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 64;
+/** EasyEDA's Team Introduction: up to 200 characters, and may be empty. */
+const isIntro = (v: unknown): v is string => typeof v === 'string' && v.length <= 200;
+const isInviteEntry = (v: unknown): boolean => {
+  if (typeof v !== 'object' || v === null) return false;
+  const { email, role } = v as Record<string, unknown>;
+  return isEmail(email) && isMemberRole(role);
+};
+
 const isKind = (v: unknown): v is LibraryKind => (LIBRARY_KINDS as readonly unknown[]).includes(v);
 
 /**
@@ -352,6 +410,63 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
     case 'lock':
       return isUid(r.uid) && typeof r.locked === 'boolean'
         ? { op: 'lock', uid: r.uid, locked: r.locked }
+        : null;
+    case 'teams':
+    case 'teamSync':
+      return { op: r.op };
+    case 'teamCreate':
+      return isTeamName(r.name) &&
+        isIntro(r.intro) &&
+        Array.isArray(r.invites) &&
+        r.invites.length <= 50 &&
+        r.invites.every(isInviteEntry)
+        ? {
+            op: 'teamCreate',
+            name: r.name.trim(),
+            intro: r.intro,
+            invites: (r.invites as { email: string; role: MemberRole }[]).map((i) => ({
+              email: i.email.trim(),
+              role: i.role,
+            })),
+          }
+        : null;
+    case 'teamUpdate':
+      return isUid(r.id) && isTeamName(r.name) && isIntro(r.intro)
+        ? { op: 'teamUpdate', id: r.id, name: r.name.trim(), intro: r.intro }
+        : null;
+    case 'teamDelete':
+    case 'teamInvites':
+    case 'teamAccept':
+    case 'teamDecline':
+      return isUid(r.id) ? { op: r.op, id: r.id } : null;
+    case 'teamInvite':
+      return isUid(r.id) && isInviteEntry(r)
+        ? {
+            op: 'teamInvite',
+            id: r.id,
+            email: (r.email as string).trim(),
+            role: r.role as MemberRole,
+          }
+        : null;
+    case 'teamRevoke':
+      return isUid(r.id) && isEmail(r.email)
+        ? { op: 'teamRevoke', id: r.id, email: r.email }
+        : null;
+    case 'teamRole':
+      return isUid(r.id) && isUid(r.userId) && isMemberRole(r.role)
+        ? { op: 'teamRole', id: r.id, userId: r.userId, role: r.role }
+        : null;
+    case 'teamRemove':
+      return isUid(r.id) && isUid(r.userId)
+        ? { op: 'teamRemove', id: r.id, userId: r.userId }
+        : null;
+    case 'projectTeam':
+      return Array.isArray(r.uids) &&
+        r.uids.length > 0 &&
+        r.uids.length <= 200 &&
+        r.uids.every(isUid) &&
+        (r.team === null || isUid(r.team))
+        ? { op: 'projectTeam', uids: [...(r.uids as string[])], team: r.team as string | null }
         : null;
     case 'parts':
       return isKind(r.kind) ? { op: 'parts', kind: r.kind } : null;

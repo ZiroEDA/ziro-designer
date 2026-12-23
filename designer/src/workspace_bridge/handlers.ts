@@ -46,6 +46,8 @@ import {
   updateProjectFiles,
   userDirId,
 } from '../home/projectStore.js';
+import type { CloudBackend, TeamRow } from '../cloud/backend.js';
+import { syncTeamKeys } from '../cloud/teams.js';
 import type {
   BridgeBinned,
   BridgeDeleted,
@@ -56,6 +58,7 @@ import type {
   BridgeRequest,
   BridgeSession,
   BridgeSharing,
+  BridgeTeam,
 } from './protocol.js';
 
 export interface BridgeContext {
@@ -64,6 +67,35 @@ export interface BridgeContext {
 }
 
 const userIdOf = (ctx: BridgeContext): string | null => ctx.session().user?.id ?? null;
+
+/** The account's backend, when it has teams: they are the database's. */
+function teamBackend(ctx: BridgeContext): CloudBackend {
+  const be = cloudBackend();
+  if (!userIdOf(ctx) || !be) throw new Error('Sign in to use teams.');
+  if (!be.listTeams) throw new Error('Teams are not available here yet.');
+  return be;
+}
+
+/** A team as the workspace shows it. */
+function teamOut(t: TeamRow, me: string): BridgeTeam {
+  const role = (r: string): 'owner' | 'editor' | 'viewer' =>
+    r === 'owner' ? 'owner' : r === 'viewer' ? 'viewer' : 'editor';
+  return {
+    id: t.id,
+    name: t.name,
+    intro: t.intro,
+    ownerId: t.owner_id,
+    ownerEmail: t.people.find((p) => p.user_id === t.owner_id)?.email ?? '',
+    role: role(t.people.find((p) => p.user_id === me)?.role ?? 'viewer'),
+    createdAt: Date.parse(t.created_at),
+    people: t.people.map((p) => ({
+      userId: p.user_id,
+      email: p.email,
+      role: role(p.role),
+      joinedAt: Date.parse(p.joined_at),
+    })),
+  };
+}
 
 /** A stored file as text, or null when it is not there. */
 async function readText(id: string, name: string): Promise<string | null> {
@@ -77,9 +109,15 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
   // The account's rows, once: what is only there, and what is in the Recycle Bin - a project
   // binned from another device is still on this one until the sync drops it, and is not listed.
   const cloud = userId && cloudBackendInstalled();
-  const [rows, roles] = cloud
-    ? await Promise.all([cloudCatalog(), cloudMemberships()])
-    : [[], new Map<string, 'owner' | 'editor' | 'viewer'>()];
+  const [rows, roles, teamRows] = cloud
+    ? await Promise.all([
+        cloudCatalog(),
+        cloudMemberships(),
+        // Teams are not what a project list stands on: without them, nothing is in one.
+        (cloudBackend()?.projectTeams?.() ?? Promise.resolve([])).catch(() => []),
+      ])
+    : [[], new Map<string, 'owner' | 'editor' | 'viewer'>(), []];
+  const teamOf = new Map(teamRows.map((t) => [t.uid, t.team_id]));
   const binned = new Set(rows.filter((r) => r.deletedAt !== undefined).map((r) => r.uid));
   const locked = new Set(rows.filter((r) => r.lockedAt !== undefined).map((r) => r.uid));
   const metaById = new Map(meta.map((m) => [m.id, m]));
@@ -100,6 +138,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
       onDevice: true,
       inCloud: m.baseVersion !== undefined,
       ...(locked.has(m.cloudUid) ? { locked: true } : {}),
+      ...(teamOf.has(m.cloudUid) ? { team: teamOf.get(m.cloudUid)! } : {}),
       fileCount: p.fileCount,
       bytes: p.bytes,
     });
@@ -116,6 +155,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
         onDevice: false,
         inCloud: true,
         ...(locked.has(c.uid) ? { locked: true } : {}),
+        ...(teamOf.has(c.uid) ? { team: teamOf.get(c.uid)! } : {}),
       });
     }
   }
@@ -379,6 +419,95 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
       const id = await libraryHere(ctx, r.kind);
       return id ? libraryEntries((await listProjectFiles(id)) ?? []) : [];
     }
+
+    case 'teams': {
+      const userId = userIdOf(ctx);
+      const be = cloudBackend();
+      if (!userId || !be?.listTeams) return { teams: [], invites: [] };
+      const [teams, invites] = await Promise.all([
+        be.listTeams(),
+        be.myTeamInvites ? be.myTeamInvites() : Promise.resolve([]),
+      ]);
+      return {
+        teams: teams.map((t) => teamOut(t, userId)),
+        invites: invites.map((i) => ({
+          teamId: i.team_id,
+          teamName: i.team_name,
+          invitedBy: i.invited_by_email,
+          role: i.role === 'viewer' ? 'viewer' : 'editor',
+        })),
+      };
+    }
+
+    case 'teamCreate': {
+      const be = teamBackend(ctx);
+      const id = await be.createTeam!(r.name, r.intro);
+      for (const i of r.invites) await be.inviteToTeam!(id, i.email, i.role);
+      return { id };
+    }
+
+    case 'teamUpdate':
+      await teamBackend(ctx).updateTeam!(r.id, { name: r.name, intro: r.intro });
+      return null;
+
+    case 'teamDelete': {
+      await teamBackend(ctx).deleteTeam!(r.id);
+      return syncTeamKeys();
+    }
+
+    case 'teamInvites':
+      return (await teamBackend(ctx).teamInvites!(r.id)).map((i) => ({
+        email: i.email,
+        role: i.role,
+        createdAt: Date.parse(i.created_at),
+      }));
+
+    case 'teamInvite':
+      await teamBackend(ctx).inviteToTeam!(r.id, r.email, r.role);
+      return null;
+
+    case 'teamRevoke':
+      await teamBackend(ctx).revokeTeamInvite!(r.id, r.email);
+      return null;
+
+    case 'teamRole':
+      await teamBackend(ctx).setTeamRole!(r.id, r.userId, r.role);
+      return null;
+
+    case 'teamRemove': {
+      await teamBackend(ctx).removeFromTeam!(r.id, r.userId);
+      // This device's own projects the person had through the team get a new key now; the
+      // others' owners do theirs when they are next here.
+      return syncTeamKeys();
+    }
+
+    case 'teamAccept':
+      await teamBackend(ctx).acceptTeamInvite!(r.id);
+      return null;
+
+    case 'teamDecline':
+      await teamBackend(ctx).declineTeamInvite!(r.id);
+      return null;
+
+    case 'projectTeam': {
+      const be = teamBackend(ctx);
+      const errors: string[] = [];
+      let moved = 0;
+      for (const uid of r.uids) {
+        try {
+          await be.setProjectTeam!(uid, r.team);
+          moved++;
+        } catch (e) {
+          errors.push(e instanceof Error ? e.message : String(e));
+        }
+      }
+      // The people the move brought need the key; the move out needs a new one.
+      const keys = await syncTeamKeys();
+      return { moved, errors, keys };
+    }
+
+    case 'teamSync':
+      return syncTeamKeys();
 
     case 'parts': {
       const id = await libraryHere(ctx, r.kind);

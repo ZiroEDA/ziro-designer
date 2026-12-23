@@ -127,6 +127,16 @@ export interface ProjectRow {
   plain?: { name: string; files: ManifestEntry[] };
 }
 
+/** A team, with the people on it, as `listTeams` answers. */
+export interface TeamRow {
+  id: string;
+  name: string;
+  intro: string;
+  owner_id: string;
+  created_at: string;
+  people: { user_id: string; email: string; role: string; joined_at: string }[];
+}
+
 /** A user's copy of a project key, as the `project_keys` table holds it. */
 export interface ProjectKeyRow {
   /** Base64 ciphertext. */
@@ -395,6 +405,41 @@ export interface CloudBackend {
   listObjects?(prefix: string): Promise<string[]>;
   /** Public keys of other users, for sealing a project key to them. */
   publicKeysOf?(userIds: string[]): Promise<Map<string, Uint8Array>>;
+
+  // ---- Teams (20261223140000_teams.sql). A project stays its owner's; putting it in a team
+  // makes every member a member of it, and the owner's device hands them the key.
+
+  /** The teams the signed-in user is on, each with its people. */
+  listTeams?(): Promise<TeamRow[]>;
+  /** A new team, its creator its owner. Returns its id. */
+  createTeam?(name: string, intro: string): Promise<string>;
+  updateTeam?(id: string, patch: { name: string; intro: string }): Promise<void>;
+  /** The owner's. Every membership the team gave goes with it. */
+  deleteTeam?(id: string): Promise<void>;
+  /** Invitations by address not yet accepted. The team owner's. */
+  teamInvites?(id: string): Promise<{ email: string; role: string; created_at: string }[]>;
+  inviteToTeam?(id: string, email: string, role: 'viewer' | 'editor'): Promise<void>;
+  revokeTeamInvite?(id: string, email: string): Promise<void>;
+  setTeamRole?(id: string, userId: string, role: 'viewer' | 'editor'): Promise<void>;
+  /** The owner takes somebody off; anybody else may take themselves off. */
+  removeFromTeam?(id: string, userId: string): Promise<void>;
+  /** Invitations addressed to the signed-in account. */
+  myTeamInvites?(): Promise<
+    { team_id: string; team_name: string; invited_by_email: string | null; role: string }[]
+  >;
+  acceptTeamInvite?(id: string): Promise<void>;
+  declineTeamInvite?(id: string): Promise<void>;
+  /** Into a team, or out of one (null). The project's owner only. */
+  setProjectTeam?(uid: string, teamId: string | null): Promise<void>;
+  /** Which of the visible projects are in a team. */
+  projectTeams?(): Promise<{ uid: string; team_id: string }[]>;
+  /**
+   * What the signed-in owner's device has to do: seal project keys to team members who have
+   * none, and rotate the keys of projects somebody has left.
+   */
+  teamKeyWork?(): Promise<{ project_uid: string; rotate: boolean; missing: string[] }[]>;
+  /** A rotation done. */
+  clearKeyRotation?(uid: string): Promise<void>;
 
   /**
    * What deleting the account would delete, for the confirmation step of

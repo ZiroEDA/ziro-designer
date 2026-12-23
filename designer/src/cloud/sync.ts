@@ -62,6 +62,7 @@ import {
 } from '../home/projectStore.js';
 import { isManifestEntry, LockedProjectError, type ProjectRow } from './backend.js';
 import { anyProjectLocked, setProjectLocked } from './project_lock.js';
+import { syncTeamKeysSoon } from './teams.js';
 import { sessionUnlocked } from './session_keys.js';
 import type { SyncableProject } from '../home/projectStore.js';
 import {
@@ -495,6 +496,10 @@ export async function syncAllProjects(
   // deleted objects. It can also race a push in another tab, removing blobs
   // uploaded but not yet committed (3 current projects, 10-27 to 10-30). It
   // comes back only when it counts histories and spares recent uploads.
+
+  // Team projects this user owns: keys to seal for people who joined, new keys where somebody
+  // left. Rides along, at most once a minute, and never fails the sync (teams.ts).
+  syncTeamKeysSoon();
   return result;
 }
 

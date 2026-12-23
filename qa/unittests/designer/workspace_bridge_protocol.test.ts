@@ -132,6 +132,53 @@ describe('what counts as a request', () => {
     expect(parseEnvelope(env({ op: 'lock', uid: 'nope', locked: true }))).toBeNull();
   });
 
+  it("reads a team's name and introduction as EasyEDA bounds them, and its invitations", () => {
+    const T = '11111111-1111-4111-8111-111111111111';
+    const ok = { op: 'teamCreate', name: '  Power team ', intro: 'x'.repeat(200), invites: [] };
+    expect(parseEnvelope(env(ok))?.request).toEqual({
+      op: 'teamCreate',
+      name: 'Power team',
+      intro: 'x'.repeat(200),
+      invites: [],
+    });
+    expect(parseEnvelope(env({ ...ok, name: '   ' }))).toBeNull();
+    expect(parseEnvelope(env({ ...ok, name: 'n'.repeat(65) }))).toBeNull();
+    expect(parseEnvelope(env({ ...ok, name: 'n'.repeat(64) }))).not.toBeNull();
+    expect(parseEnvelope(env({ ...ok, intro: 'x'.repeat(201) }))).toBeNull();
+    expect(
+      parseEnvelope(env({ ...ok, invites: [{ email: ' a@b.c ', role: 'viewer', extra: 1 }] }))
+        ?.request,
+    ).toMatchObject({ invites: [{ email: 'a@b.c', role: 'viewer' }] });
+    for (const bad of [
+      { email: 'nobody', role: 'editor' },
+      { email: 'a@b.c', role: 'owner' },
+    ])
+      expect(parseEnvelope(env({ ...ok, invites: [bad] }))).toBeNull();
+    expect(
+      parseEnvelope(env({ op: 'teamInvite', id: T, email: 'a@b.c', role: 'owner' })),
+    ).toBeNull();
+    expect(parseEnvelope(env({ op: 'teamRole', id: T, userId: T, role: 'owner' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'teamRemove', id: 'team', userId: T }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'teamAccept', id: T }))?.request).toEqual({
+      op: 'teamAccept',
+      id: T,
+    });
+  });
+
+  it('moves projects by uid into a team, or out of one with null', () => {
+    const T = '11111111-1111-4111-8111-111111111111';
+    expect(parseEnvelope(env({ op: 'projectTeam', uids: [T], team: null }))?.request).toEqual({
+      op: 'projectTeam',
+      uids: [T],
+      team: null,
+    });
+    expect(parseEnvelope(env({ op: 'projectTeam', uids: [T], team: T }))).not.toBeNull();
+    expect(parseEnvelope(env({ op: 'projectTeam', uids: [], team: T }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'projectTeam', uids: ['p1'], team: T }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'projectTeam', uids: [T] }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'projectTeam', uids: [T], team: 'my-team' }))).toBeNull();
+  });
+
   it('names parts by library and name, never by a path out of the folder', () => {
     const part = { lib: 'Mine.kicad_sym', name: 'R' };
     expect(parseEnvelope(env({ op: 'parts', kind: 'symbols' }))?.request).toEqual({

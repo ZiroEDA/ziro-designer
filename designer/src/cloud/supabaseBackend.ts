@@ -25,6 +25,7 @@ import {
   type ProjectRow,
   type RowFile,
   type SettingsRow,
+  type TeamRow,
 } from './backend.js';
 import { base64ToBytes } from './crypto.js';
 
@@ -442,6 +443,142 @@ export function supabaseBackend(): CloudBackend {
         .eq('user_id', userId);
       if (error) throw new Error(`project key ${projectUid}: ${error.message}`);
     },
+    async listTeams() {
+      const { data, error } = await db
+        .from('teams')
+        .select('id, name, intro, owner_id, created_at')
+        .order('created_at');
+      if (error) throw new Error(`read your teams: ${error.message}`);
+      const teams = (data ?? []) as Omit<TeamRow, 'people'>[];
+      return Promise.all(
+        teams.map(async (t) => {
+          const r = await db.rpc('team_roster', { p_team: t.id });
+          if (r.error) throw new Error(`read the people on ${t.name}: ${r.error.message}`);
+          return { ...t, people: (r.data ?? []) as TeamRow['people'] };
+        }),
+      );
+    },
+
+    async createTeam(name, intro) {
+      const { data, error } = await db.rpc('create_team', { p_name: name, p_intro: intro });
+      if (error) throw new Error(error.message);
+      return data as string;
+    },
+
+    async updateTeam(id, patch) {
+      const { data, error } = await db.from('teams').update(patch).eq('id', id).select('id');
+      if (error) throw new Error(error.message);
+      if (!data?.length) throw new Error('Only the owner of a team can change it.');
+    },
+
+    async deleteTeam(id) {
+      const { data, error } = await db.from('teams').delete().eq('id', id).select('id');
+      if (error) throw new Error(error.message);
+      if (!data?.length) throw new Error('Only the owner of a team can delete it.');
+    },
+
+    async teamInvites(id) {
+      const { data, error } = await db
+        .from('team_invites')
+        .select('email, role, created_at')
+        .eq('team_id', id)
+        .order('created_at');
+      if (error) throw new Error(error.message);
+      return (data ?? []) as { email: string; role: string; created_at: string }[];
+    },
+
+    async inviteToTeam(id, email, role) {
+      const { error } = await db
+        .from('team_invites')
+        .upsert(
+          { team_id: id, email: email.trim().toLowerCase(), role },
+          { onConflict: 'team_id,email' },
+        );
+      if (error) throw new Error(error.message);
+    },
+
+    async revokeTeamInvite(id, email) {
+      const { error } = await db.from('team_invites').delete().eq('team_id', id).eq('email', email);
+      if (error) throw new Error(error.message);
+    },
+
+    async setTeamRole(id, userId, role) {
+      const { data, error } = await db
+        .from('team_members')
+        .update({ role })
+        .eq('team_id', id)
+        .eq('user_id', userId)
+        .select('user_id');
+      if (error) throw new Error(error.message);
+      if (!data?.length) throw new Error("Only the team's owner can change roles.");
+    },
+
+    async removeFromTeam(id, userId) {
+      const { data, error } = await db
+        .from('team_members')
+        .delete()
+        .eq('team_id', id)
+        .eq('user_id', userId)
+        .select('user_id');
+      if (error) throw new Error(error.message);
+      if (!data?.length) throw new Error('That person could not be taken off this team.');
+    },
+
+    async myTeamInvites() {
+      const { data, error } = await db.rpc('my_team_invites');
+      if (error) throw new Error(error.message);
+      return (data ?? []) as {
+        team_id: string;
+        team_name: string;
+        invited_by_email: string | null;
+        role: string;
+      }[];
+    },
+
+    async acceptTeamInvite(id) {
+      const { error } = await db.rpc('accept_team_invite', { p_team: id });
+      if (error) throw new Error(error.message);
+    },
+
+    async declineTeamInvite(id) {
+      const { error } = await db.rpc('decline_team_invite', { p_team: id });
+      if (error) throw new Error(error.message);
+    },
+
+    async setProjectTeam(uid, teamId) {
+      const { data, error } = await db
+        .from('projects')
+        .update({ team_id: teamId })
+        .eq('uid', uid)
+        .select('uid');
+      if (error)
+        throw new Error(
+          isLockRefusal(error.message) ? new LockedProjectError().message : error.message,
+        );
+      if (!data?.length) throw new Error('Only the owner of a project can move it to a team.');
+    },
+
+    async projectTeams() {
+      const { data, error } = await db
+        .from('projects')
+        .select('uid, team_id')
+        .not('team_id', 'is', null);
+      // A database without the teams migration: nothing is in a team.
+      if (error) return isMissingColumn(error) ? [] : Promise.reject(new Error(error.message));
+      return (data ?? []) as { uid: string; team_id: string }[];
+    },
+
+    async teamKeyWork() {
+      const { data, error } = await db.rpc('my_team_key_work');
+      if (error) throw new Error(error.message);
+      return (data ?? []) as { project_uid: string; rotate: boolean; missing: string[] }[];
+    },
+
+    async clearKeyRotation(uid) {
+      const { error } = await db.from('project_key_rotations').delete().eq('project_uid', uid);
+      if (error) throw new Error(error.message);
+    },
+
     async publicKeysOf(userIds) {
       const { data, error } = await db.rpc('public_keys_of', { user_ids: userIds });
       if (error) throw new Error(`public keys: ${error.message}`);
