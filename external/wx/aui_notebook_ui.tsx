@@ -17,6 +17,7 @@ export function AuiNotebookView<PAGE>({
   notebook,
   closable,
   onPageChanging,
+  onSelectPage,
   onPageClose,
   middleClickClose,
   tabMove,
@@ -29,6 +30,8 @@ export function AuiNotebookView<PAGE>({
   closable?: (aPage: number) => boolean;
   /** `wxEVT_AUINOTEBOOK_PAGE_CHANGING`, before the selection moves. */
   onPageChanging?: (aPage: number) => void;
+  /** Selects page \a aPage in the notebook's place, between a frame's changing and changed. */
+  onSelectPage?: (aPage: number) => void;
   /** `wxEVT_AUINOTEBOOK_PAGE_CLOSE` on page \a aPage. */
   onPageClose?: (aPage: number) => void;
   /** `wxAUI_NB_MIDDLE_CLICK_CLOSE`. */
@@ -77,7 +80,8 @@ export function AuiNotebookView<PAGE>({
               onClick={() => {
                 if (i === selection) return;
                 onPageChanging?.(i);
-                notebook.SetSelection(i);
+                if (onSelectPage) onSelectPage(i);
+                else notebook.SetSelection(i);
               }}
             >
               {notebook.GetPageText(i)}

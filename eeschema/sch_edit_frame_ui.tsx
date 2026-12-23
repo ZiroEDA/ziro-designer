@@ -5037,6 +5037,8 @@ export function SchematicEditor({
       else if (id === 'editSymbolFields') runLiveAction(SCH_ACTIONS.editSymbolFields);
       // COMMON_CONTROL::ShowPlayer( FRAME_SCH_VIEWER ): the browser is a KIWAY player of its own.
       else if (id === 'symbolBrowser') runLiveAction(ACTIONS.showSymbolBrowser);
+      // SCH_INSPECTION_TOOL::RunSimulation
+      else if (id === 'simulator') runLiveAction(SCH_ACTIONS.showSimulator);
       else if (id === 'assignFootprints') setAssignFpOpen(true);
       else if (id === 'showCalculator') onShowCalculator?.();
       // ACTIONS::selectAll, whose row carries Ctrl+A and dispatches from there.
@@ -5158,6 +5160,10 @@ export function SchematicEditor({
         runLiveAction(attr);
         return;
       }
+      if (id === 'toggleOPVoltages' || id === 'toggleOPCurrents') {
+        runLiveAction(SCH_ACTIONS[id]);
+        return;
+      }
       if (SETTINGS_TOGGLES.has(id)) {
         app.settings.updateEeschema((s) => {
           if (id === 'toggleHiddenPins')
@@ -5244,6 +5250,8 @@ export function SchematicEditor({
           // while the tool is running, the same condition the button uses.
           zoomTool: activeTool === 'zoomTool',
           toggleHiddenPins: es.appearance.show_hidden_pins,
+          toggleOPVoltages: es.appearance.show_op_voltages,
+          toggleOPCurrents: es.appearance.show_op_currents,
           toggleHiddenFields: es.appearance.show_hidden_fields,
           showProperties: toggles.has('showProperties'),
           showSearch: toggles.has('showSearch'),

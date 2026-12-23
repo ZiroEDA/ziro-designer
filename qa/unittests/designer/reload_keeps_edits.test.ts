@@ -276,11 +276,11 @@ describe('the manager raises an open project; it does not re-open it', () => {
     // 240 ms for the board frame on this GPU against 30-50 with this.
     expect(APP).toMatch(/const HIDDEN_FRAME: CSSProperties = \{\s*contentVisibility: 'hidden'/);
     expect(APP).not.toMatch(/display: view === '[a-z]+' \? 'contents' : 'none'/);
-    // Ten frames: a427bf56 added FOOTPRINT_VIEWER_FRAME ('fpviewer'), and SYMBOL_VIEWER_FRAME
+    // Eleven frames: SIMULATOR_FRAME ('simulator') is the last; a427bf56 added FOOTPRINT_VIEWER_FRAME ('fpviewer'), and SYMBOL_VIEWER_FRAME
     // ('symviewer') became a KIWAY player in its own right. Each frame's wrapper comes from
     // frameSlot (the window dock: hidden, the whole tab, or its tile), which hides a frame that
     // is not on screen with frameStyle(false) - the content-visibility box above.
-    expect(APP.match(/<div \{\.\.\.frameSlot\('[a-z]+'\)\}>/g)?.length).toBe(10);
+    expect(APP.match(/<div \{\.\.\.frameSlot\('[a-z]+'\)\}>/g)?.length).toBe(11);
     const slot = APP.slice(
       APP.indexOf('const frameSlot = ('),
       APP.indexOf('const frameSlot = (') + 3000,

@@ -467,6 +467,12 @@ export class SCH_INSPECTION_TOOL extends SCH_TOOL_BASE<SCH_BASE_FRAME> {
     return 0;
   }
 
+  /** `Kiway().Player( FRAME_SIMULATOR, true )`, shown and raised: the program does all three. */
+  RunSimulation(_aEvent: TOOL_EVENT): number {
+    this.m_frame!.Kiway()?.Player(FRAME_T.FRAME_SIMULATOR);
+    return 0;
+  }
+
   protected override setTransitions(): void {
     this.Go(SYNC_HANDLER(this.RunERC), SCH_ACTIONS.runERC.MakeEvent());
     this.Go(SYNC_HANDLER(this.PrevMarker), SCH_ACTIONS.prevMarker.MakeEvent());
@@ -477,7 +483,7 @@ export class SCH_INSPECTION_TOOL extends SCH_TOOL_BASE<SCH_BASE_FRAME> {
     this.Go(SYNC_HANDLER(this.ExcludeMarker), SCH_ACTIONS.excludeMarker.MakeEvent());
 
     this.Go(SYNC_HANDLER(this.CheckSymbol), SCH_ACTIONS.checkSymbol.MakeEvent());
-    // RunSimulation (the simulator frame) comes with its frame.
+    this.Go(SYNC_HANDLER(this.RunSimulation), SCH_ACTIONS.showSimulator.MakeEvent());
     this.Go(this.DiffSymbol, SCH_ACTIONS.diffSymbol.MakeEvent());
     this.Go(SYNC_HANDLER(this.ShowBusSyntaxHelp), SCH_ACTIONS.showBusSyntaxHelp.MakeEvent());
 

@@ -127,6 +127,7 @@ import { isBinaryBytes } from './home/files.js';
 import { isToolingPath } from './home/project_picker.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { learnEnabled } from './learn/learn_flag.js';
+import type { SIMULATOR_FRAME } from '@ziroeda/eeschema/sim/simulator_frame.js';
 import type { LearnView } from './learn/learn_protocol.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
 
@@ -196,6 +197,10 @@ const ImageConverter = lazy(() =>
 );
 const GerberViewer = lazy(() =>
   import('./editors/gerbview/GerberViewer.js').then((m) => ({ default: m.GerberViewer })),
+);
+/** `SIMULATOR_FRAME` (`FRAME_SIMULATOR`), raised by `SCH_ACTIONS::showSimulator`. */
+const Simulator = lazy(() =>
+  import('./editors/schematic/simulator_frame_app.js').then((m) => ({ default: m.Simulator })),
 );
 /**
  * `SYMBOL_VIEWER_FRAME`, the Symbol Library Browser: a KIWAY player of its own (`FRAME_SCH_VIEWER`),
@@ -578,6 +583,7 @@ export function App(): JSX.Element {
     | 'gerber'
     | 'fpviewer'
     | 'symviewer'
+    | 'simulator'
     | '3d'
   >('home');
   /**
@@ -637,10 +643,13 @@ export function App(): JSX.Element {
     bytes: Uint8Array;
     nonce: number;
   } | null>(null);
+  const closeSimulatorRef = useRef<() => void>(() => {});
   /** Open a project: replace the file set, drop the previous one's edits, and
    *  tell the editors this is an open and not just a state change. */
   const openProjectFiles = useCallback((files: PickedFile[] | null) => {
     liveEdits.current.clear();
+    // "Simulator must be closed before loading another schematic" (files-io.cpp:1711)
+    closeSimulatorRef.current();
     setProjectFiles(files);
     setOpenNonce((n) => n + 1);
   }, []);
@@ -781,6 +790,9 @@ export function App(): JSX.Element {
   const [gbMounted, setGbMounted] = useState(false);
   const [fpvMounted, setFpvMounted] = useState(false);
   const [symvMounted, setSymvMounted] = useState(false);
+  const [simMounted, setSimMounted] = useState(false);
+  /** The simulator while it is open: its window closes through `SIMULATOR_FRAME::Close()`. */
+  const simFrameRef = useRef<SIMULATOR_FRAME | null>(null);
   /**
    * [ours] The window manager KiCad leaves to the desktop (nav/window_layout.ts): the frames the
    * user has opened, in the order they were opened, for the dock; how the ones on screen share
@@ -902,6 +914,7 @@ export function App(): JSX.Element {
     else if (v === 'gerber') setGbMounted(true);
     else if (v === 'fpviewer') setFpvMounted(true);
     else if (v === 'symviewer') setSymvMounted(true);
+    else if (v === 'simulator') setSimMounted(true);
     // The 3D viewer is the board editor's child: building it is opening it over that frame.
     else if (v === '3d') {
       setPcbMounted(true);
@@ -1256,9 +1269,17 @@ export function App(): JSX.Element {
         ? fpvOpenerRef.current
         : view === 'symviewer'
           ? symvOpenerRef.current
-          : view;
+          : view === 'simulator'
+            ? 'schematic'
+            : view;
     const restorable =
-      opener === 'fpviewer' || opener === 'symviewer' ? 'home' : opener === '3d' ? 'pcb' : opener;
+      opener === 'fpviewer' || opener === 'symviewer'
+        ? 'home'
+        : opener === '3d'
+          ? 'pcb'
+          : opener === 'simulator'
+            ? 'schematic'
+            : opener;
     saveSession({ view: restorable, startFile });
   }, [view, startFile, restoring]);
 
@@ -2004,6 +2025,7 @@ export function App(): JSX.Element {
       setPickedWindows((p) => p.filter((k) => k !== aKind));
       if (aKind === 'fpviewer') setFpvMounted(false);
       if (aKind === 'symviewer') setSymvMounted(false);
+      if (aKind === 'simulator') setSimMounted(false);
       if (aKind === '3d') setPcb3dOpen(false);
       if (view !== aKind) return;
       const next =
@@ -2013,6 +2035,18 @@ export function App(): JSX.Element {
     },
     [flushSaves, openWindows, windowLayout, view],
   );
+  const onSimulatorFrame = useCallback((aFrame: SIMULATOR_FRAME | null) => {
+    simFrameRef.current = aFrame;
+  }, []);
+  /** `SIMULATOR_FRAME`'s `Destroy()`: the schematic it belongs to is in front again. */
+  const closeSimulator = useCallback(() => {
+    setSimMounted(false);
+    setOpenWindows((o) => o.filter((k) => k !== 'simulator'));
+    setWindowLayout((l) => withoutWindow(l, 'simulator'));
+    setPickedWindows((p) => p.filter((k) => k !== 'simulator'));
+    setView((v) => (v === 'simulator' ? 'schematic' : v));
+  }, []);
+  closeSimulatorRef.current = closeSimulator;
   /**
    * The board editor opening or closing its 3D viewer (View > 3D Viewer, its own Escape and back
    * link). Opened, it is a window of its own: it joins the dock and comes to the front, the whole
@@ -2153,6 +2187,7 @@ export function App(): JSX.Element {
       [FRAME_T.FRAME_CALC]: 'calculator',
       [FRAME_T.FRAME_FOOTPRINT_VIEWER]: 'fpviewer',
       [FRAME_T.FRAME_SCH_VIEWER]: 'symviewer',
+      [FRAME_T.FRAME_SIMULATOR]: 'simulator',
     };
 
     return new KIWAY({
@@ -2515,7 +2550,14 @@ export function App(): JSX.Element {
           layout={windowLayout}
           picked={pickedWindows}
           onShow={showWindow}
-          onClose={closeWindow}
+          onClose={(aKind) => {
+            // `SIMULATOR_FRAME::canCloseWindow` may ask about the workbook; its own `Destroy()`
+            // then takes the window away.
+            if (aKind === 'simulator' && simFrameRef.current) {
+              showWindow(aKind);
+              void simFrameRef.current.Close();
+            } else closeWindow(aKind);
+          }}
           onPick={pickWindow}
           onArrange={arrangeWindows}
           onAddToLayout={addToLayout}
@@ -2793,6 +2835,21 @@ export function App(): JSX.Element {
                   setSymvMounted(false);
                   setView(symvOpenerRef.current === 'symviewer' ? 'home' : symvOpenerRef.current);
                 }}
+              />
+            </Suspense>
+          </Frozen>
+        </div>
+      )}
+      {simMounted && (
+        <div {...frameSlot('simulator')}>
+          <Frozen shown={onScreen('simulator')}>
+            <Suspense fallback={frameLoading(_('Simulator'))}>
+              <Simulator
+                kiway={kiway}
+                projectName={projectName}
+                onFrame={onSimulatorFrame}
+                onClose={closeSimulator}
+                onExitToHome={goHome}
               />
             </Suspense>
           </Frozen>

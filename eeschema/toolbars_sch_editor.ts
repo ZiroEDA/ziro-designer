@@ -69,7 +69,7 @@ export const TOP_TOOLBAR: ToolEntry[] = [
   sep,
   { id: 'annotate', icon: 'annotate' },
   { id: 'erc', icon: 'erc' },
-  { id: 'simulator', icon: 'simulator', disabled: true },
+  { id: 'simulator', icon: 'simulator' },
   { id: 'assignFootprints', icon: 'assignFp' },
   { id: 'editSymbolFields', icon: 'fields' },
   { id: 'bom', icon: 'bom' },

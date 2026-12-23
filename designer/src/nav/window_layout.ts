@@ -24,6 +24,7 @@ export type WindowKind =
   | 'gerber'
   | 'fpviewer'
   | 'symviewer'
+  | 'simulator'
   /**
    * EDA_3D_VIEWER_FRAME: a KIWAY_PLAYER of its own upstream (parented to the board editor), so a
    * window of its own here, though the board editor still owns it and shows it.

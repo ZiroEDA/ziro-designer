@@ -60,6 +60,7 @@ const ICON: Record<WindowKind, string> = {
   drawingsheet: 'icon_pagelayout_editor',
   fpviewer: 'icon_footprint_browser',
   symviewer: 'library_browser',
+  simulator: 'simulator',
   '3d': 'icon_3d',
 };
 
@@ -68,6 +69,7 @@ export function windowName(aKind: WindowKind | 'home'): string {
   if (aKind === 'home') return _('Project Manager');
   if (aKind === 'fpviewer') return _('Footprint Library Browser');
   if (aKind === 'symviewer') return _('Symbol Library Browser');
+  if (aKind === 'simulator') return _('Simulator');
   if (aKind === '3d') return _('3D Viewer');
   const tile = TILES.find((t) => t.id === aKind);
   return tile ? _(tile.name) : aKind;

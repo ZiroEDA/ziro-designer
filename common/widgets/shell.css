@@ -5706,6 +5706,11 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 .ze-mono {
   font-family: monospace;
 }
+/* wxTE_DONTWRAP */
+.ze-dontwrap {
+  white-space: pre;
+  overflow: auto;
+}
 /* wxSplitterWindow (external/wx/splitter.tsx): two panes and the sash between them.
    Not `.ze-splitter`: that is the AUI dock sash, a 5 px bar this rule's `flex: 1`
    stretched across the project manager. */
@@ -13458,6 +13463,32 @@ td.ze-grid-bool {
 
 /* PANEL_SETUP_RULES (`pcbnew/dialogs/panel_setup_rules_base.cpp`): a title row
    with the Syntax-help link at its right, then the rule editor. */
+/* SIM_NOPLOT_TAB (eeschema/sim/sim_tab.cpp:84-97): the text between two spacers of its own
+   proportion, wxSYS_COLOUR_GRAYTEXT. */
+.ze-sim-noplot {
+  flex: 1;
+  display: grid;
+  grid-template-rows: 1fr 1fr 1fr;
+  color: var(--ctl-fg-disabled);
+}
+.ze-sim-noplot > * {
+  grid-row: 2;
+  margin: 5px; /* [css] Add( m_textInfo, 1, wxALL | wxEXPAND, 5 ) */
+}
+/* m_sizerTuners: a horizontal wxBoxSizer; the pane is as wide as the splitter leaves it. */
+.ze-sim-tuners {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: auto;
+}
+/* A wxAuiNotebook whose page fills it. */
+.ze-aui-notebook {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 /* `mpWindow` (common/widgets/mathplot_ui.tsx): the canvas is the window's whole client area. */
 .ze-mpwindow {
   position: relative;

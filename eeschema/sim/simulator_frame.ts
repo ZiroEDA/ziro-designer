@@ -594,10 +594,13 @@ export class SIMULATOR_FRAME extends KIWAY_PLAYER {
 
   // ---- closing -------------------------------------------------------------------------------
 
-  /** `Close()`: whether the window went; the user may keep it to save the workbook. */
-  async Close(): Promise<boolean> {
+  /**
+   * `Close( aForce )`: whether the window went. The user may keep it to save the workbook, unless
+   * the schematic it simulates is going.
+   */
+  async Close(aForce = false): Promise<boolean> {
     if (this.m_isClosing) return true;
-    if (!(await this.canCloseWindow())) return false;
+    if (!aForce && !(await this.canCloseWindow())) return false;
 
     this.m_isClosing = true;
     this.doCloseWindow();

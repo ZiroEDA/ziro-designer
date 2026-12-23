@@ -63,8 +63,8 @@ import {
 import { SHAPE_T } from '@ziroeda/common/eda_shape.js';
 import { KIID_PATH, newKiid } from '@ziroeda/common/kiid.js';
 import { strNumCmp, unescapeString } from '@ziroeda/common/string_utils.js';
-import { INT_MAX } from '@ziroeda/kimath/src/math/util.js';
-import { EuclideanNormI, type VECTOR2I } from '@ziroeda/kimath/src/math/vector2.js';
+import { INT_MAX, KiROUND } from '@ziroeda/kimath/src/math/util.js';
+import { EuclideanNormI, toVECTOR2I, type VECTOR2I } from '@ziroeda/kimath/src/math/vector2.js';
 import { LIB_SYMBOL } from '../lib_symbol.js';
 import { DisplayErrorMessage } from '@ziroeda/common/confirm.js';
 import { IO_ERROR } from '@ziroeda/common/exceptions.js';
@@ -103,7 +103,15 @@ import { SCH_ITEM } from '../sch_item.js';
 import type { SCH_GROUP } from '../sch_group.js';
 import type { SCH_PIN } from '../sch_pin.js';
 import { SCH_SHEET } from '../sch_sheet.js';
-import type { SCH_SYMBOL } from '../sch_symbol.js';
+import type { SCH_FIELD } from '../sch_field.js';
+import { SCH_SYMBOL } from '../sch_symbol.js';
+import { NETLIST_EXPORTER_SPICE } from '../netlist_exporters/netlist_exporter_spice.js';
+import { SCH_COLLECTOR } from '../sch_collectors.js';
+import { SIM_LIB_MGR } from '../sim/sim_lib_mgr.js';
+import { NOT_CONNECTED } from '../sim/sim_model.js';
+import type { SIMULATOR_FRAME } from '../sim/simulator_frame.js';
+import { makeSpiceItem } from '../sim/spice_generator.js';
+import { WX_STRING_REPORTER } from '@ziroeda/common/reporter.js';
 import { SCH_CLEANUP_FLAGS } from '../schematic.js';
 import { ensureFileExtension } from '@ziroeda/common/common.js';
 import { KICTL_REVERT } from '@ziroeda/common/kiway_player.js';
@@ -210,6 +218,9 @@ async function highlightNet(aToolMgr: TOOL_MANAGER, aPosition: VECTOR2D): Promis
 export interface SCH_EDITOR_CONTROL extends SCH_ASSIGN_FOOTPRINTS_MIXIN {}
 
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: TS multiple inheritance (SCH_ASSIGN_FOOTPRINTS_MIXIN, see libs/core/mixins.ts)
+/** sch_editor_control.cpp's own `HITTEST_THRESHOLD_PIXELS`. */
+const HITTEST_THRESHOLD_PIXELS = 5;
+
 export class SCH_EDITOR_CONTROL extends SCH_TOOL_BASE<SCH_EDIT_FRAME> {
   private m_probingPcbToSch = false; // Recursion guard for PCB to schematic cross-probing
   private m_duplicateClipboard = ''; // Temporary storage for Duplicate action
@@ -379,6 +390,241 @@ export class SCH_EDITOR_CONTROL extends SCH_TOOL_BASE<SCH_EDIT_FRAME> {
     });
 
     this.m_toolMgr!.RunAction(ACTIONS.pickerTool, aEvent);
+
+    return 0;
+  }
+
+  /** `Kiway().Player( FRAME_SIMULATOR, false )` */
+  private simulatorFrame(): SIMULATOR_FRAME | null {
+    return this.m_frame!.KiwayPlayer(FRAME_T.FRAME_SIMULATOR) as SIMULATOR_FRAME | null;
+  }
+
+  /** The one item of \a aTypes at \a aPos, when it is one, as the probe and tune pickers look. */
+  private itemUnderPicker(aTypes: readonly KICAD_T[], aPos: VECTOR2D): EDA_ITEM | null {
+    const collector = new SCH_COLLECTOR();
+
+    collector.m_Threshold = KiROUND(this.getView()!.ToWorld(HITTEST_THRESHOLD_PIXELS) as number);
+    collector.Collect(this.m_frame!.GetScreen(), aTypes, toVECTOR2I(aPos));
+    this.selectionTool().GuessSelectionCandidates(collector, aPos);
+
+    return collector.GetCount() === 1 ? collector.At(0) : null;
+  }
+
+  private brightenPickerItem(aItem: EDA_ITEM | null): void {
+    if (this.m_pickerItem === aItem) return;
+
+    if (this.m_pickerItem) this.selectionTool().UnbrightenItem(this.m_pickerItem);
+
+    this.m_pickerItem = aItem;
+
+    if (this.m_pickerItem) this.selectionTool().BrightenItem(this.m_pickerItem);
+  }
+
+  /** A pin probed: the current into it. */
+  private probePin(aPin: SCH_PIN): boolean {
+    const frame = this.m_frame!;
+    const sheet = frame.GetCurrentSheet();
+    const symbol = aPin.GetParentSymbol();
+    const libPin = aPin.GetLibPin();
+
+    if (!(symbol instanceof SCH_SYMBOL) || !libPin) return false;
+
+    try {
+      const reporter = new WX_STRING_REPORTER();
+      const mgr = new SIM_LIB_MGR(frame.Prj());
+      const embeddedFilesStack = [frame.Schematic().GetEmbeddedFiles()];
+      const symbolEmbeddedFile = symbol.GetEmbeddedFiles();
+
+      if (symbolEmbeddedFile) embeddedFilesStack.push(symbolEmbeddedFile);
+
+      mgr.SetFilesStack(embeddedFilesStack);
+
+      const { model } = mgr.CreateModel(
+        sheet,
+        symbol,
+        true,
+        0,
+        frame.Schematic().GetCurrentVariant(),
+        reporter,
+      );
+
+      if (reporter.HasMessage()) throw new IO_ERROR(reporter.GetMessages());
+
+      const currentNames = model
+        .SpiceGenerator()
+        .CurrentNames(makeSpiceItem({ refName: symbol.GetRef(sheet) }));
+
+      if (currentNames.length === 0) return true;
+
+      const pin = currentNames.length === 1 ? 0 : model.FindModelPinIndex(libPin.GetNumber());
+
+      if (pin !== NOT_CONNECTED) void this.simulatorFrame()?.AddCurrentTrace(currentNames[pin]!);
+    } catch (e) {
+      if (!(e instanceof IO_ERROR)) throw e;
+
+      DisplayErrorMessage(e.What());
+    }
+
+    return true;
+  }
+
+  SimProbe(aEvent: TOOL_EVENT): number {
+    const picker = this.m_toolMgr!.GetTool(PICKER_TOOL)!;
+
+    // Defensive coding; shouldn't happen.
+    if (!this.simulatorFrame()) return 0;
+
+    // Deactivate other tools; particularly important if another PICKER is currently running
+    this.Activate();
+
+    picker.SetCursor(KICURSOR.VOLTAGE_PROBE);
+    picker.SetSnapping(false);
+    picker.ClearHandlers();
+
+    picker.SetClickHandler((aPosition: VECTOR2D): boolean => {
+      const selTool = this.selectionTool();
+
+      // We do not really want to keep an item selected in schematic,
+      // so clear the current selection
+      selTool.ClearSelection();
+
+      const item = selTool.GetNode(toVECTOR2I(aPosition));
+
+      if (!item) return false;
+
+      if (item.Type() === KICAD_T.SCH_PIN_T) return this.probePin(item as SCH_PIN);
+
+      if (item.IsType([KICAD_T.SCH_ITEM_LOCATE_WIRE_T, KICAD_T.SCH_JUNCTION_T])) {
+        const conn = (item as SCH_ITEM).Connection();
+
+        if (conn) {
+          const spiceNet = NETLIST_EXPORTER_SPICE.ConvertToSpiceMarkup(unescapeString(conn.Name()));
+
+          void this.simulatorFrame()?.AddVoltageTrace(`V(${spiceNet})`);
+        }
+      }
+
+      return true;
+    });
+
+    picker.SetMotionHandler((aPos: VECTOR2D): void => {
+      const item = this.itemUnderPicker(
+        [KICAD_T.SCH_ITEM_LOCATE_WIRE_T, KICAD_T.SCH_PIN_T, KICAD_T.SCH_SHEET_PIN_T],
+        aPos,
+      );
+      const wire = item?.Type() === KICAD_T.SCH_LINE_T ? (item as SCH_LINE) : null;
+
+      picker.SetCursor(
+        item?.Type() === KICAD_T.SCH_PIN_T ? KICURSOR.CURRENT_PROBE : KICURSOR.VOLTAGE_PROBE,
+      );
+      this.brightenPickerItem(wire ? null : item);
+      this.highlightProbedNet(wire?.Connection()?.Name() ?? '');
+    });
+
+    picker.SetFinalizeHandler((): void => {
+      if (this.m_pickerItem) this.selectionTool().UnbrightenItem(this.m_pickerItem);
+
+      this.highlightProbedNet('');
+      this.wakeSelectionTool();
+    });
+
+    this.m_toolMgr!.RunAction(ACTIONS.pickerTool, aEvent);
+
+    return 0;
+  }
+
+  private highlightProbedNet(aConnectionName: string): void {
+    if (this.m_frame!.GetHighlightedConnection() === aConnectionName) return;
+
+    this.m_frame!.SetHighlightedConnection(aConnectionName);
+    this.UpdateNetHighlighting(new TOOL_EVENT());
+  }
+
+  /**
+   * Wake the selection tool after exiting to ensure the cursor gets updated and deselect previous
+   * selection from simulator to avoid any issue.
+   */
+  private wakeSelectionTool(): void {
+    this.selectionTool().ClearSelection();
+    this.m_toolMgr!.PostAction(ACTIONS.selectionActivate);
+  }
+
+  SimTune(aEvent: TOOL_EVENT): number {
+    const picker = this.m_toolMgr!.GetTool(PICKER_TOOL)!;
+
+    // Deactivate other tools; particularly important if another PICKER is currently running
+    this.Activate();
+
+    picker.SetCursor(KICURSOR.TUNE);
+    picker.SetSnapping(false);
+    picker.ClearHandlers();
+
+    picker.SetClickHandler((aPosition: VECTOR2D): boolean => {
+      const selTool = this.selectionTool();
+      const found: { value: EDA_ITEM | null } = { value: null };
+
+      selTool.SelectPointNow(
+        toVECTOR2I(aPosition),
+        [KICAD_T.SCH_SYMBOL_T, KICAD_T.SCH_FIELD_T],
+        found,
+      );
+
+      const item =
+        found.value?.Type() === KICAD_T.SCH_SYMBOL_T ? found.value : found.value?.GetParent();
+
+      if (!(item instanceof SCH_SYMBOL)) return false;
+
+      this.simulatorFrame()?.AddTuner(this.m_frame!.Schematic().CurrentSheet(), item);
+
+      // We do not really want to keep a symbol selected in schematic,
+      // so clear the current selection
+      selTool.ClearSelection();
+      return true;
+    });
+
+    picker.SetMotionHandler((aPos: VECTOR2D): void => {
+      const item = this.itemUnderPicker([KICAD_T.SCH_SYMBOL_T, KICAD_T.SCH_FIELD_T], aPos);
+
+      this.brightenPickerItem(
+        item?.Type() === KICAD_T.SCH_FIELD_T
+          ? ((item as SCH_FIELD).GetParentSymbol() as EDA_ITEM | null)
+          : item,
+      );
+    });
+
+    picker.SetFinalizeHandler((): void => {
+      if (this.m_pickerItem) this.selectionTool().UnbrightenItem(this.m_pickerItem);
+
+      this.wakeSelectionTool();
+    });
+
+    this.m_toolMgr!.RunAction(ACTIONS.pickerTool, aEvent);
+
+    return 0;
+  }
+
+  ToggleOPVoltages(_aEvent: TOOL_EVENT): number {
+    return this.toggleOperatingPoints('show_op_voltages', SCH_LAYER_ID.LAYER_OP_VOLTAGES);
+  }
+
+  ToggleOPCurrents(_aEvent: TOOL_EVENT): number {
+    return this.toggleOperatingPoints('show_op_currents', SCH_LAYER_ID.LAYER_OP_CURRENTS);
+  }
+
+  private toggleOperatingPoints(
+    aSetting: 'show_op_voltages' | 'show_op_currents',
+    aLayer: SCH_LAYER_ID,
+  ): number {
+    let shown = false;
+
+    updateEeschemaSettings((cfg) => {
+      shown = !cfg.appearance[aSetting];
+      cfg.appearance[aSetting] = shown;
+    });
+
+    this.getView()!.SetLayerVisible(aLayer, shown);
+    this.m_frame!.RefreshOperatingPointDisplay();
+    this.m_frame!.GetCanvas()!.Refresh();
 
     return 0;
   }
@@ -2547,8 +2793,11 @@ export class SCH_EDITOR_CONTROL extends SCH_TOOL_BASE<SCH_EDIT_FRAME> {
     this.Go(this.ImportFPAssignments, SCH_ACTIONS.importFPAssignments.MakeEvent());
 
     // Not ported yet, in KiCad's order:
-    // ImportNonKicadSchematic, DrawSheetOnClipboard. Left out, as the simulator is: SimProbe,
-    // SimTune, MarkSimExclusions, ToggleOPVoltages, ToggleOPCurrents.
+    // ImportNonKicadSchematic, DrawSheetOnClipboard, MarkSimExclusions.
+    this.Go(SYNC_HANDLER(this.SimProbe), SCH_ACTIONS.simProbe.MakeEvent());
+    this.Go(SYNC_HANDLER(this.SimTune), SCH_ACTIONS.simTune.MakeEvent());
+    this.Go(SYNC_HANDLER(this.ToggleOPVoltages), SCH_ACTIONS.toggleOPVoltages.MakeEvent());
+    this.Go(SYNC_HANDLER(this.ToggleOPCurrents), SCH_ACTIONS.toggleOPCurrents.MakeEvent());
     this.Go(this.RescueSymbols, SCH_ACTIONS.rescueSymbols.MakeEvent());
     this.Go(this.ExportSymbolsToLibrary, SCH_ACTIONS.exportSymbolsToLibrary.MakeEvent());
     this.Go(this.ShowSchematicSetup, SCH_ACTIONS.schematicSetup.MakeEvent());

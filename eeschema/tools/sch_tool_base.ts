@@ -262,7 +262,7 @@ export abstract class SCH_TOOL_BASE<T extends SCH_BASE_FRAME> extends TOOL_INTER
   }
 
   /** `m_toolMgr->GetTool<SCH_SELECTION_TOOL>()`. */
-  private selectionTool(): SCH_SELECTION_TOOL {
+  protected selectionTool(): SCH_SELECTION_TOOL {
     return this.m_toolMgr!.FindTool('common.InteractiveSelection') as unknown as SCH_SELECTION_TOOL;
   }
 
