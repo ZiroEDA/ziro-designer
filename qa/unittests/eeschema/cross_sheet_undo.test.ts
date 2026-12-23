@@ -91,6 +91,16 @@ describe('one entry, several sheets', () => {
     expect(uuids(docs.get('sub.kicad_sch'))).toEqual(['z']);
   });
 
+  it('counts what Undo can still take back, one entry however many sheets', () => {
+    const h = new ProjectHistory();
+    const docs = project();
+    expect(h.undoCount).toBe(0);
+    fold(docs, h.execute(docs, moveToSub));
+    expect(h.undoCount).toBe(1);
+    fold(docs, h.undo(docs));
+    expect(h.undoCount).toBe(0);
+  });
+
   it('redoes every half at once', () => {
     const h = new ProjectHistory();
     const docs = project();

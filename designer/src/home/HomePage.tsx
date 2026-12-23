@@ -164,7 +164,8 @@ import { KiStatusBar } from '@ziroeda/common/widgets/kistatusbar.js';
 import { buttonTooltipFor, tooltipFor } from '@ziroeda/common/widgets/tooltip.js';
 import { ProjectTreePane, mgrUrl } from './project_tree_pane.js';
 import { type MgrAction, MGR_TOOLS, TILES, tileIcon } from './launcher_tiles.js';
-import { WelcomeCard } from './WelcomeCard.js';
+import { learnEnabled, setLearn, useLearn } from '../learn/learn_flag.js';
+import { WelcomeBanner } from './WelcomeBanner.js';
 import { LocalHistoryPane } from './LocalHistoryPane.js';
 import {
   deleteProjectHistory,
@@ -224,6 +225,7 @@ const DEFAULT_TEMPLATE_ID = 'default';
 export function HomePage({
   onOpenSchematic,
   onOpenProject,
+  onProjectShown,
   flushEditors,
   onProjectReloaded,
   onOpenPcb,
@@ -250,6 +252,8 @@ export function HomePage({
   flushEditors?: () => Promise<void>;
   /** A project's files changed in the store under the editors (a Git pull): they reload. */
   onProjectReloaded?: (files: PickedHomeFile[]) => void;
+  /** The project the manager shows (its name), or null with none: before any editor opens it. */
+  onProjectShown?: (name: string | null) => void;
   onOpenProject?: (
     files: PickedHomeFile[],
     startFile?: string,
@@ -1854,6 +1858,10 @@ export function HomePage({
     () => (projName ? (saved.find((p) => p.name === projName)?.id ?? null) : null),
     [saved, projName],
   );
+  const shownName = picked ? projName : null;
+  useEffect(() => {
+    onProjectShown?.(shownName);
+  }, [onProjectShown, shownName]);
 
   // Told as soon as it is known, the same shape as `onDemoStateChange`: the
   // address has to name the open project, and this is the only side that knows
@@ -2131,6 +2139,11 @@ export function HomePage({
   };
 
   const common = useCommonSettings();
+  // useCommonSettings re-renders on every settings change, so this one is seen too: closing the banner
+  // here, or on another device once the account's copy arrives.
+  // Only its close button puts it away for good; an open guide just stands in for it.
+  const guideOpen = useLearn().open;
+  const welcome = learnEnabled() && !guideOpen && !settings.learn.bannerClosed;
   /**
    * The Version Control submenu's commands and File > Open Project from GitHub...'s own repositories, over
    * GitHub (designer/src/github/). A demo is not the user's project: it has no submenu.
@@ -2396,6 +2409,7 @@ export function HomePage({
               <button
                 type="button"
                 key={t.icon}
+                data-guide={`manager-${t.action}`}
                 data-tip={buttonTooltipFor(t.name, t.hotkey, t.tip)}
                 aria-label={_(t.name)}
                 disabled={(t.action === 'archive' || t.action === 'refresh') && !picked}
@@ -2483,51 +2497,55 @@ export function HomePage({
         <div className="ze-splitter" onMouseDown={startResize} title={_('Drag to resize')} />
 
         {/* launcher tiles (fixed) with the Recent Projects list scrolling below */}
-        <div className={picked ? 'ze-launchers' : 'ze-launchers ze-launchers-welcome'}>
-          {/* ZiroEDA only: with no project open, the three ways in (WelcomeCard.tsx). */}
-          {!picked && (
-            <WelcomeCard
-              available={new Set(demos.filter(isListedDemo).map((d) => d.id))}
-              onDemo={(id) => void openDemoProject(id, 'pcb')}
-              onOpenProject={() => setOpenPrjOpen(true)}
-              onOpenZip={() => zipInputRef.current?.click()}
-              onOpenGithub={github.openFromGithub}
-              onNewProject={openNewProjectDialog}
+        <div className="ze-home-center">
+          {/* ZiroEDA only: the one line that offers a first board, until closed (WelcomeBanner.tsx).
+          Over the centre pane only, beside the toolbar and the file tree, where the editors' own
+          WX_INFOBAR sits; it moves the launchers down and covers nothing. */}
+          {welcome && (
+            <WelcomeBanner
+              onStart={() => setLearn({ open: true, path: 'project' })}
+              onClose={() =>
+                settings.updateLearn((s) => {
+                  s.bannerClosed = true;
+                })
+              }
             />
           )}
-          <div className="ze-tiles">
-            {TILES.map((t) => {
-              // Every tile is lit, always. `addLauncher`'s `enabled` defaults to
-              // true and only the plugin manager is ever passed otherwise
-              // (panel_kicad_launcher.cpp:104, 171-174), so what a launcher does
-              // without a project is refuse - see show_player.ts - not go grey.
-              const tip = tooltipFor(t.tip, t.hotkey);
-              const launch =
-                t.id === 'pcb'
-                  ? launchPcb
-                  : t.id === 'symbols'
-                    ? (): void => onOpenSymbolEditor?.(picked ?? undefined)
-                    : t.id === 'footprints'
-                      ? (): void => onOpenFootprintEditor?.(picked ?? undefined)
-                      : t.id === 'calculator'
-                        ? (): void => onOpenCalculator?.()
-                        : t.id === 'drawingsheet'
-                          ? (): void => onOpenDrawingSheetEditor?.()
-                          : t.id === 'image'
-                            ? (): void => onOpenImageConverter?.()
-                            : t.id === 'gerber'
-                              ? (): void => onOpenGerberViewer?.()
-                              : (): void => launchSchematic();
-              return (
-                <button
-                  type="button"
-                  key={t.id}
-                  className="ze-launcher"
-                  // The guard runs when the button is pressed, rather than
-                  // deciding whether it can be pressed.
-                  onClick={() => runLauncher(t.id as LauncherId, launch)}
-                >
-                  {/* CreateLaunchers gives the tooltip to the button and to the
+          <div className="ze-launchers">
+            <div className="ze-tiles">
+              {TILES.map((t) => {
+                // Every tile is lit, always. `addLauncher`'s `enabled` defaults to
+                // true and only the plugin manager is ever passed otherwise
+                // (panel_kicad_launcher.cpp:104, 171-174), so what a launcher does
+                // without a project is refuse - see show_player.ts - not go grey.
+                const tip = tooltipFor(t.tip, t.hotkey);
+                const launch =
+                  t.id === 'pcb'
+                    ? launchPcb
+                    : t.id === 'symbols'
+                      ? (): void => onOpenSymbolEditor?.(picked ?? undefined)
+                      : t.id === 'footprints'
+                        ? (): void => onOpenFootprintEditor?.(picked ?? undefined)
+                        : t.id === 'calculator'
+                          ? (): void => onOpenCalculator?.()
+                          : t.id === 'drawingsheet'
+                            ? (): void => onOpenDrawingSheetEditor?.()
+                            : t.id === 'image'
+                              ? (): void => onOpenImageConverter?.()
+                              : t.id === 'gerber'
+                                ? (): void => onOpenGerberViewer?.()
+                                : (): void => launchSchematic();
+                return (
+                  <button
+                    type="button"
+                    key={t.id}
+                    className="ze-launcher"
+                    data-guide={`launcher-${t.id}`}
+                    // The guard runs when the button is pressed, rather than
+                    // deciding whether it can be pressed.
+                    onClick={() => runLauncher(t.id as LauncherId, launch)}
+                  >
+                    {/* CreateLaunchers gives the tooltip to the button and to the
                       title label, and to neither the help line nor the row:
                         btn->SetToolTip( aAction.GetTooltip() );
                         label->SetToolTip( aAction.GetTooltip() );
@@ -2535,18 +2553,19 @@ export function HomePage({
                       box is centred under whatever carries it, so hanging it
                       off the whole 760px row put it half a screen from the
                       icon the pointer was actually on. */}
-                  <span className="ico" data-tip={tip}>
-                    {tileIcon(t.id)}
-                  </span>
-                  <span className="txt">
-                    <span className="name" data-tip={tip}>
-                      {_(t.name)}
+                    <span className="ico" data-tip={tip}>
+                      {tileIcon(t.id)}
                     </span>
-                    <span className="desc">{_(t.desc)}</span>
-                  </span>
-                </button>
-              );
-            })}
+                    <span className="txt">
+                      <span className="name" data-tip={tip}>
+                        {_(t.name)}
+                      </span>
+                      <span className="desc">{_(t.desc)}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

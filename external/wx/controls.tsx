@@ -374,6 +374,7 @@ export function TextCtrl({
     className: multiLine ? className : `ze-textctrl${className ? ` ${className}` : ''}`,
     placeholder: hint,
     autoFocus,
+    'data-initial-focus': autoFocus || undefined,
     // A GtkEntry does not spell-check.
     spellCheck: false,
     'aria-label': ariaLabel,

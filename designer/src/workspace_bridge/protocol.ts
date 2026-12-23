@@ -218,6 +218,8 @@ export type BridgeRequest =
   | { op: 'download'; uid: string }
   | { op: 'library'; kind: LibraryKind }
   | { op: 'binned' }
+  /** The Learn guide's progress: sections finished, by path, as bits. */
+  | { op: 'learning' }
   | { op: 'restore'; uid: string }
   | { op: 'purge'; uid: string }
   | { op: 'lock'; uid: string; locked: boolean }
@@ -371,6 +373,7 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
     case 'session':
     case 'projects':
     case 'binned':
+    case 'learning':
     case 'signOut':
       return { op: r.op };
     case 'files':

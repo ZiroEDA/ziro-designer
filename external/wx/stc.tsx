@@ -58,6 +58,7 @@ export function StyledTextCtrl({
         aria-label={ariaLabel}
         spellCheck={false}
         autoFocus={autoFocus}
+        data-initial-focus={autoFocus || undefined}
         value={value}
         // The margin scrolls with the text.
         onScroll={(e) => {

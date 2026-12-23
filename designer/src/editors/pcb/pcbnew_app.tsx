@@ -10,6 +10,7 @@
  */
 import { registerAiBridge } from '@ziroeda/ai';
 import { pcbBridge } from '@ziroeda/ai/pcb_bridge.js';
+import { registerLearnPcb } from '../../learn/learn_board.js';
 import type { PcbScriptApi } from '@ziroeda/pcbnew/browser/pcb_script_api.js';
 import { type ComponentProps, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -121,7 +122,15 @@ export function usePcbnewApp(): PCBNEW_APP {
  * before the move.
  */
 /** The AI pane drives the board editor while its frame exists. */
-const registerAiScriptApi = (api: PcbScriptApi) => registerAiBridge(pcbBridge(api));
+const registerAiScriptApi = (api: PcbScriptApi) => {
+  const offAi = registerAiBridge(pcbBridge(api));
+  // The Learn guide reads the same frame: what is on the board and which tool is on.
+  const offLearn = registerLearnPcb(api);
+  return () => {
+    offAi();
+    offLearn();
+  };
+};
 
 export function PcbEditorMount(props: Omit<ComponentProps<typeof PcbEditor>, 'app'>): JSX.Element {
   const app = usePcbnewApp();

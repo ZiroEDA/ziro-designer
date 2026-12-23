@@ -185,6 +185,7 @@ export function DIALOG_TEXT_PROPERTIES_BASE(p: DIALOG_TEXT_PROPERTIES_BASE_PROPS
                 onChange={p.onText}
                 textAreaRef={p.textRef}
                 ariaLabel="Text"
+                autoFocus
               />
             </SizerItem>
             <SizerItem

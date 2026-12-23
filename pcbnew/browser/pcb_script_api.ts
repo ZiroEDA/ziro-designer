@@ -11,9 +11,13 @@ export interface PcbScriptApi {
   /** The live board; edit it through a BOARD_COMMIT on `frame()`. */
   board(): BOARD | null;
   frame(): PCB_EDIT_FRAME | null;
+  /** The toolbar id of the tool that is on. */
+  activeTool?(): string;
   /** Tools > Update PCB from Schematic with the dialog's defaults plus
    *  "Delete footprints with no symbols", applied; the updater's report. */
   updateFromSchematic(): Promise<{ ok: boolean; report: string }>;
+  /** Edit > Undo. */
+  undo?(): void;
   /** Fill All Zones (PCB_ACTIONS::zoneFillAll). */
   fillZones(): void;
   /** A library footprint, ready to add (a fresh copy), or null. */

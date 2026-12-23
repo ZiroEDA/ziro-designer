@@ -271,6 +271,8 @@ export function Toolbar({
            was not an item put the cut after the Nth separator instead of the Nth entry (the
            schematic's top toolbar kept 6 of 33 buttons below ~1150px - and in every tile). */
         data-tbi=""
+        /* [ours] The button's toolbar id, for a host that points at it (the Learn guide). */
+        data-tool-id={b.id}
         disabled={disabled}
         onPointerDown={(e) => {
           if (!g || disabled || e.button !== 0) return;

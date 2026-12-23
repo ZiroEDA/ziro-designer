@@ -37,7 +37,8 @@
  * settled: ACTIONS::donate is not carried, because a donation prompt for
  * another project belongs in that project's Help menu rather than ours; and
  * every link points at our own documentation and repository, for the same
- * reason. One row is ours alone: Support Chat, after Report Bug, which brings
+ * reason. Two rows are ours alone: Learn, after Getting Started, which opens the guide
+ * (see `setLearnOpener`), and Support Chat, after Report Bug, which brings
  * back the chat bubble once it has been closed (see `setSupportChatOpener`).
  */
 import { PRODUCT } from './eda_base_frame_about_titles.js';
@@ -74,6 +75,16 @@ let s_showSupportChat: (() => void) | null = null;
 
 export function setSupportChatOpener(aOpen: (() => void) | null): void {
   s_showSupportChat = aOpen;
+}
+
+/**
+ * How to open the Learn guide, registered by the app when its build has one; null, and the Help
+ * menu has no Learn row.
+ */
+let s_showLearn: (() => void) | null = null;
+
+export function setLearnOpener(aOpen: (() => void) | null): void {
+  s_showLearn = aOpen;
 }
 
 const openExternal = (url: string) => (): void => {
@@ -151,6 +162,8 @@ function helpMenu(r: {
         label: wxFormat(_('Getting Started with %s'), PRODUCT),
         action: r.gettingStarted,
       },
+      // Ours, no upstream row: the guide's tour and first project.
+      ...(s_showLearn ? [{ label: wxFormat(_('Learn %s'), PRODUCT), action: s_showLearn }] : []),
       // ACTIONS::listHotKeys, .DefaultHotkey( MD_CTRL + WXK_F1 ).
       { label: _('List Hotkeys...'), shortcut: 'Ctrl+F1', action: r.showHotkeys },
       // ACTIONS::getInvolved.

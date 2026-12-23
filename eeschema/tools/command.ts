@@ -118,6 +118,11 @@ export class ProjectHistory {
   private undoStack: ProjectEdit[] = [];
   private redoStack: ProjectEdit[] = [];
 
+  /** `EDA_BASE_FRAME::GetUndoCommandCount()`. */
+  get undoCount(): number {
+    return this.undoStack.length;
+  }
+
   get canUndo(): boolean {
     return this.undoStack.length > 0;
   }

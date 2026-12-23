@@ -57,6 +57,14 @@ export function bundleOutputs(
   return { name: `${aZipBase || 'outputs'}.zip`, bytes: zipSync(entries), mime: 'application/zip' };
 }
 
+const listeners = new Set<(aName: string) => void>();
+
+/** Be told the name of each file handed to the browser; returns the way to stop. */
+export function onDownload(aListener: (aName: string) => void): () => void {
+  listeners.add(aListener);
+  return () => listeners.delete(aListener);
+}
+
 /** Hand \a aDownload to the browser's download flow. */
 export function startDownload(aDownload: OUTPUT_DOWNLOAD): void {
   const blob = new Blob([aDownload.bytes.slice().buffer], { type: aDownload.mime });
@@ -64,6 +72,7 @@ export function startDownload(aDownload: OUTPUT_DOWNLOAD): void {
   a.href = URL.createObjectURL(blob);
   a.download = aDownload.name;
   a.click();
+  for (const l of listeners) l(aDownload.name);
   // Revoked after the click has been handled, or a large file can be cut off.
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }

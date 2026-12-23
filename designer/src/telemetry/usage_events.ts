@@ -13,8 +13,8 @@
  *    (cores, memory class, connection type, whether WebGL 2 works);
  *  - `phone_gate`: the small-screen card was shown, and which of its two buttons
  *    (copy the link, email it) was used;
- *  - `welcome_card`: the project manager's welcome card was shown, and which way in was
- *    taken (`demo:<id>`, `open`, `zip`, `github`, `new`);
+ *  - `welcome_card`: the project manager's welcome banner was shown, and that the
+ *    first board was started (`project`) or the banner closed (`close`);
  *  - `translate_bar`: the browser was translating the page and the bar offered the
  *    interface's own catalog (`shown`), and whether it was taken (`switch`) or closed
  *    (`close`), with the catalog's code (`th`).

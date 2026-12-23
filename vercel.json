@@ -22,6 +22,7 @@
       "VITE_SYMBOLS_URL": "https://pub-ac941e05e1284f409be2ed74ddb151b3.r2.dev/symbols",
       "VITE_FOOTPRINTS_URL": "https://pub-ac941e05e1284f409be2ed74ddb151b3.r2.dev/footprints",
       "VITE_WORKSPACE_URL": "https://workspace.ziroeda.com",
+      "VITE_LEARN_URL": "https://ziroeda-learn.pages.dev/",
       "VITE_SENTRY_DSN": "https://42aff68d046ec2d4486c43b5a2eb3f3e@o4511797248327680.ingest.de.sentry.io/4511797282406480",
       "SENTRY_ORG": "ziroeda",
       "SENTRY_PROJECT": "javascript-react"

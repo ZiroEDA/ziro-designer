@@ -473,8 +473,15 @@ export function MenuBar({
     const onDown = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null);
     };
+    // A click into another document (a page in an iframe) never reaches this one, but takes the
+    // focus from it; a native menu closes then too.
+    const onBlur = () => setOpen(null);
     window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('blur', onBlur);
+    };
   }, [open]);
 
   return (

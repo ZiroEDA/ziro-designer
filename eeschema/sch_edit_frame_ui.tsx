@@ -449,7 +449,7 @@ import { actionMenuItems } from '@ziroeda/common/tool/action_menu_popup.js';
 import { wxMenuEvent, wxMenuEventType } from '@ziroeda/wx/menu.js';
 import { MEMORY_FILESYSTEM, wxMountFileSystem } from '@ziroeda/wx/filefn.js';
 import { mayApplyRemoteSheet, mayPublishSheet } from './browser/project_sync_guard.js';
-import { schToolbarAction } from './toolbars_sch_editor.js';
+import { schToolbarAction, schToolbarIdOf } from './toolbars_sch_editor.js';
 import { symbolLibraryUri } from './cross-probing.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { _HKI } from '@ziroeda/include/i18n_utility.js';
@@ -2328,7 +2328,15 @@ export function SchematicEditor({
       symbolIndex: () => app.loadIndex(),
       footprintIndex: () => app.loadFootprintIndex(),
       snapshot: () => snapshotRef.current(),
-      undo: () => undoRef.current(),
+      // The frame's own list first: a tool's edit is a commit there. An edit that came as a
+      // record command (runProject) is on the window's history, and it empties the frame's list
+      // when the live model is read again, so whatever the frame holds is the newer.
+      undo: () => {
+        if ((schFrameRef.current?.GetUndoCommandCount() ?? 0) > 0) runLiveAction(ACTIONS.undo);
+        else undoRef.current();
+      },
+      undoCount: () =>
+        (schFrameRef.current?.GetUndoCommandCount() ?? 0) + history.current.undoCount,
       docs: () => {
         const docs = new Map(project.current.docs);
         if (docRef.current) docs.set(currentFileRef.current, docRef.current);
@@ -2338,6 +2346,12 @@ export function SchematicEditor({
       runCommandOn: (file, cmd) => runProjectRef.current(new Map([[file, cmd]])),
       editLive: (aEdit) => editLiveRef.current(aEdit),
       readLive: (aRead) => (syncLiveRef.current() ? aRead(schFrameRef.current!) : null),
+      // A tool on the frame's TOOL_MANAGER is the top of its tool stack
+      // (TOOLS_HOLDER::CurrentToolName); the record tools are activeTool.
+      activeTool: () => {
+        const name = schFrameRef.current?.CurrentToolName();
+        return (name && schToolbarIdOf(name)) || activeToolRef.current;
+      },
     });
   }, [registerScriptApi]);
 

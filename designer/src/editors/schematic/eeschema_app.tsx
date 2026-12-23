@@ -10,6 +10,7 @@
  */
 import { registerAiBridge } from '@ziroeda/ai';
 import { schBridge } from '@ziroeda/ai/sch_bridge.js';
+import { registerLearnSch } from '../../learn/learn_host.js';
 import type { SchScriptApi } from '@ziroeda/eeschema';
 import { useMemo } from 'react';
 import type { EESCHEMA_APP } from '@ziroeda/eeschema/browser/eeschema_app.js';
@@ -124,7 +125,15 @@ export function useEeschemaApp(): EESCHEMA_APP {
 }
 
 /** The AI pane drives whichever schematic frame is shown. */
-const registerAiScriptApi = (api: SchScriptApi) => registerAiBridge(schBridge(api));
+const registerAiScriptApi = (api: SchScriptApi) => {
+  const offAi = registerAiBridge(schBridge(api));
+  // The Learn guide reads the same frame: what is on the sheet and which tool is on.
+  const offLearn = registerLearnSch(api);
+  return () => {
+    offAi();
+    offLearn();
+  };
+};
 
 /**
  * The Schematic Editor's window with the program's own `EESCHEMA_APP` —

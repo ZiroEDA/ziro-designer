@@ -225,6 +225,7 @@ export function Combo({
         style={style}
         // biome-ignore lint/a11y/noAutofocus: wxDialog focuses its first control.
         autoFocus={autoFocus}
+        data-initial-focus={autoFocus || undefined}
         disabled={disabled}
         title={title}
         aria-label={ariaLabel}
@@ -398,6 +399,7 @@ export function TextCombo({
           aria-label={ariaLabel}
           // biome-ignore lint/a11y/noAutofocus: wxDialog focuses its first control.
           autoFocus={autoFocus}
+          data-initial-focus={autoFocus || undefined}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation();

@@ -327,6 +327,7 @@ export function WindowDock({
       >
         <WxBitmapButton
           className="ze-windock-btn"
+          data-guide={`window-${k}`}
           label={name}
           data-tip={isHome ? name : `${name}\n${_('Ctrl+click to pick for arranging')}`}
           aria-pressed={front}

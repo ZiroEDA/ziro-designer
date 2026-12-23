@@ -288,3 +288,9 @@ export function schToolbarAction(aId: string): TOOL_ACTION | null {
 
   return named instanceof TOOL_ACTION ? named : null;
 }
+
+/** The routed toolbar id whose TOOL_ACTION is named \a aActionName, or null. */
+export function schToolbarIdOf(aActionName: string): string | null {
+  for (const id of GAL_ROUTED_IDS) if (schToolbarAction(id)?.GetName() === aActionName) return id;
+  return null;
+}

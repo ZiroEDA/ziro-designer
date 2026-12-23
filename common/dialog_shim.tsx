@@ -309,7 +309,10 @@ export function DialogShim({
           }
         }
 
-        const target = initialFocus?.current;
+        // A control's own `autoFocus` was asked for while the dialog was still hidden for
+        // measuring, and a hidden control takes no focus: give it now.
+        const target =
+          initialFocus?.current ?? aFrame.querySelector<HTMLElement>('[data-initial-focus]');
 
         if (target && target.offsetParent !== null) target.focus();
         else if (!aFrame.contains(document.activeElement)) aFrame.focus();

@@ -19,7 +19,7 @@ import {
   SetPgm,
 } from '@ziroeda/common/pgm_base.js';
 import type { DialogControlValue } from '@ziroeda/common/settings/common_settings.js';
-import { Button, CheckBox } from '@ziroeda/wx/controls.js';
+import { Button, CheckBox, TextCtrl } from '@ziroeda/wx/controls.js';
 
 /** m_dialogControlValues, in memory. */
 let store: Record<string, Record<string, DialogControlValue>>;
@@ -296,5 +296,28 @@ describe('the geometry it remembers (__geometry)', () => {
     store.Sample = { __geometry: { x: -5000, y: 20, w: 300, h: 200 } };
     render(<Form onOk={() => {}} />);
     expect(frameAt().left).toBe(`${cx()}px`);
+  });
+});
+
+describe('a control that asks for the focus itself (autoFocus)', () => {
+  it('gets it, though the dialog is hidden for measuring when it asks', () => {
+    // A browser's focus(): nothing hidden takes it. happy-dom gives it to anything.
+    const focus = HTMLElement.prototype.focus;
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      ...args
+    ) {
+      for (let e: HTMLElement | null = this; e; e = e.parentElement)
+        if (e.style.visibility === 'hidden') return;
+      focus.apply(this, args);
+    });
+    render(
+      <DialogShim title="Text Properties" onClose={() => {}}>
+        <TextCtrl value="" onChange={() => {}} ariaLabel="first" />
+        <TextCtrl multiLine autoFocus value="" onChange={() => {}} ariaLabel="Text" />
+      </DialogShim>,
+    );
+    spy.mockRestore();
+    expect(document.activeElement).toBe(screen.getByLabelText('Text'));
   });
 });

@@ -28,6 +28,7 @@ import { CROSS_PROBING_SETTINGS } from '@ziroeda/common/settings/app_settings.js
 import { AUI_PANELS } from '@ziroeda/pcbnew/pcbnew_settings.js';
 import type { EdaUnits } from '@ziroeda/common/eda_units.js';
 import { setColorPickerTabStore } from '@ziroeda/common/dialogs/dialog_color_picker_tab.js';
+import { type LearnSettings, normalizeLearn } from './learn_settings.js';
 import type { RegulatorData } from '@ziroeda/pcb_calculator';
 import { defaultUnits } from '@ziroeda/common/settings/app_settings_units.js';
 import {
@@ -1889,6 +1890,8 @@ export const SETTINGS_SLICES = [
   'pcb_calculator',
   'bitmap2component',
   'privacy',
+  // [ours] The Learn guide's welcome banner and progress; KiCad has no such thing.
+  'learn',
   '3d_viewer',
   'colors.user',
   // Every theme "New Theme..." made. Upstream these are one `<name>.json` each
@@ -2337,6 +2340,7 @@ interface SliceValues {
   pcb_calculator: PcbCalculatorSettings;
   bitmap2component: Bitmap2CmpSettings;
   privacy: PrivacySettings;
+  learn: LearnSettings;
   '3d_viewer': Viewer3dSettings;
   'colors.user': Record<string, string>;
   'colors.themes': Record<string, UserColorTheme>;
@@ -2393,6 +2397,7 @@ const SLICE_NORMALIZE: { [K in SettingsSlice]: (stored: unknown) => SliceValues[
   pcb_calculator: normalizePcbCalculator,
   bitmap2component: merged(BITMAP2CMP_DEFAULTS),
   privacy: merged(PRIVACY_DEFAULTS),
+  learn: normalizeLearn,
   '3d_viewer': mergeViewer3d,
   'colors.user': normalizeUserColors,
   'colors.themes': normalizeUserThemes,
@@ -2674,6 +2679,12 @@ export class SettingsManager {
   }
   set bitmap2cmp(v: Bitmap2CmpSettings) {
     this.files.bitmap2component.value = v;
+  }
+  get learn(): LearnSettings {
+    return this.files.learn.value;
+  }
+  updateLearn(mutate: (s: LearnSettings) => void): void {
+    this.update('learn', mutate);
   }
   get privacy(): PrivacySettings {
     return this.files.privacy.value;

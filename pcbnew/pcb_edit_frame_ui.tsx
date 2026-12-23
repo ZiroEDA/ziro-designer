@@ -4236,6 +4236,8 @@ export function PcbEditor({
     return registerScriptApi({
       board: () => frameRef.current?.GetBoard() ?? null,
       frame: () => frameRef.current,
+      activeTool: () => activeToolRef.current,
+      undo: () => undo(),
       updateFromSchematic: async () => {
         const sc = scriptRef.current;
         const files = sc.projectFilesNow();
@@ -7131,20 +7133,26 @@ export function PcbEditor({
              that carries those tokens, and GerbView's identical TOP_AUX has
              used it all along; this bar was the one that never got it. */
           [PCB_CONTROL.trackWidth]: (
-            <Combo
-              title={wxGetTranslation(
-                "Select the default width for new tracks. Note that this width can be overridden by the board minimum width, or by the width of an existing track if the 'Use Existing Track Width' feature is enabled.",
-              )}
-              value={String(trackSel)}
-              options={[
-                { value: '0', label: wxGetTranslation('Track: use netclass width') },
-                ...trackWidthList.map((w, i) => ({
-                  value: String(i + 1),
-                  label: wxFormat(wxGetTranslation('Track: %s mm (%s mils)'), auxMM(w), auxMils(w)),
-                })),
-              ]}
-              onChange={(v) => setTrackSel(Number(v))}
-            />
+            <span data-guide="track-width" style={{ display: 'contents' }}>
+              <Combo
+                title={wxGetTranslation(
+                  "Select the default width for new tracks. Note that this width can be overridden by the board minimum width, or by the width of an existing track if the 'Use Existing Track Width' feature is enabled.",
+                )}
+                value={String(trackSel)}
+                options={[
+                  { value: '0', label: wxGetTranslation('Track: use netclass width') },
+                  ...trackWidthList.map((w, i) => ({
+                    value: String(i + 1),
+                    label: wxFormat(
+                      wxGetTranslation('Track: %s mm (%s mils)'),
+                      auxMM(w),
+                      auxMils(w),
+                    ),
+                  })),
+                ]}
+                onChange={(v) => setTrackSel(Number(v))}
+              />
+            </span>
           ),
           [PCB_CONTROL.viaDiameter]: (
             <Combo

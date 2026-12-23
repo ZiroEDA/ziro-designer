@@ -8,7 +8,7 @@
  * placement row, the gbSizer1 font / size / position grid, the empty fgSizer3 and
  * bBottomtBoxSizer, and the standard pair. What shows is DIALOG_FIELD_PROPERTIES's.
  */
-import type { JSX } from 'react';
+import { type JSX, useRef } from 'react';
 import { DialogShim } from '@ziroeda/common/dialog_shim.js';
 import type { Color4d } from '@ziroeda/common/gal/color4d.js';
 import { BitmapButton, BitmapButtonSeparator } from '@ziroeda/common/widgets/bitmap_button.js';
@@ -116,8 +116,11 @@ function Separator(): JSX.Element {
 }
 
 export function DIALOG_FIELD_PROPERTIES_BASE(p: DIALOG_FIELD_PROPERTIES_BASE_PROPS): JSX.Element {
+  // SetInitialFocus( m_TextCtrl ), or of the styled control (dialog_field_properties.cpp:333,340).
+  const textCtrl = useRef<HTMLInputElement>(null);
+
   return (
-    <DialogShim title={p.title} onClose={p.onCancel}>
+    <DialogShim title={p.title} onClose={p.onCancel} initialFocus={textCtrl}>
       {/* bMainSizer */}
       <BoxSizer orient={wxVERTICAL}>
         <SizerItem proportion={1} flag={wxEXPAND | wxTOP | wxRIGHT | wxLEFT} border={5}>
@@ -140,7 +143,7 @@ export function DIALOG_FIELD_PROPERTIES_BASE(p: DIALOG_FIELD_PROPERTIES_BASE_PRO
                         onChange={p.onText}
                         onEnter={p.onOK}
                         disabled={!p.textEnabled}
-                        autoFocus
+                        inputRef={textCtrl}
                         ariaLabel={p.m_textLabel.replace(/:$/, '')}
                       />
                     </SizerItem>

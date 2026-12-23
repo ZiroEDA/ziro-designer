@@ -33,6 +33,7 @@ import {
   renameStoredProject,
 } from '../home/project_actions.js';
 import { deleteProjectHistory } from '../home/local_history_store.js';
+import { finishedInEither, normalizeLearn } from '../prefs/learn_settings.js';
 import { sanitizeProjectName } from '../home/new_project.js';
 import { zipArchive } from '../home/project_archiver.js';
 import {
@@ -65,6 +66,27 @@ import type {
 export interface BridgeContext {
   session: () => BridgeSession;
   signOut: () => Promise<void>;
+}
+
+/**
+ * The Learn guide's progress: this browser's settings beside the account's copy of them, which
+ * another device may have taken further.
+ */
+export async function learnProgress(userId: string | null): Promise<Record<string, number>> {
+  let here: unknown;
+  try {
+    here = JSON.parse(localStorage.getItem('ziroeda.learn') ?? 'null');
+  } catch {
+    here = null;
+  }
+  const local = normalizeLearn(here).done;
+  if (!userId || !cloudBackendInstalled()) return local;
+  // Unreadable settings are not worth an error in the workspace: this browser's copy stands.
+  const rows = (await cloudBackend()
+    ?.getSettings?.()
+    .catch(() => null)) as { key: string; value: unknown }[] | null | undefined;
+  const row = rows?.find((r) => r.key === 'learn');
+  return row ? finishedInEither(local, normalizeLearn(row.value).done) : local;
 }
 
 const userIdOf = (ctx: BridgeContext): string | null => ctx.session().user?.id ?? null;
@@ -351,6 +373,9 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
       }
       return { binned: false } satisfies BridgeDeleted;
     }
+
+    case 'learning':
+      return learnProgress(userIdOf(ctx));
 
     case 'binned': {
       const userId = userIdOf(ctx);

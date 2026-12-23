@@ -323,6 +323,7 @@ export function TemplateSelectorDialog({
                 <div
                   key={t.id}
                   className={`ze-tplsel-card${selected?.id === t.id ? ' active' : ''}`}
+                  data-guide={`template-${t.id}`}
                   onClick={() => selectWidget(t)}
                   onDoubleClick={() => confirmWith(t)}
                   // onRightClick is bound on the panel and on all three of its
@@ -472,7 +473,7 @@ export function TemplateSelectorDialog({
 
       <div className="ze-modal-footer" style={{ justifyContent: 'space-between' }}>
         <Button label={_('Go Back')} disabled={state === 'initial'} onClick={goBack} />
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8 }} data-guide="template-ok">
           <Button label={_('Cancel')} onClick={onCancel} />
           {/* A plain wxButton, not a highlighted one. m_sdbSizerOK->SetDefault()
             only makes it the *default* button, which GTK does not colour -

@@ -2809,6 +2809,13 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   min-height: 0;
   background: var(--content-bg);
 }
+/* The centre pane: a WX_INFOBAR's line, when there is one, over the launchers. */
+.ze-home-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
 /* Draggable sash between the project tree and the launchers (KiCad wxAUI pane). */
 .ze-splitter {
   flex: 0 0 auto;

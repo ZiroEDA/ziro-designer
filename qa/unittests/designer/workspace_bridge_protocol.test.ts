@@ -70,6 +70,10 @@ describe('what counts as a request', () => {
     });
   });
 
+  it("takes the request for the Learn guide's progress", () => {
+    expect(parseEnvelope(env({ op: 'learning' }, 7))?.request).toEqual({ op: 'learning' });
+  });
+
   it('drops another protocol, a missing id, and a non-object', () => {
     expect(parseEnvelope({ zw: 2, id: 1, request: { op: 'projects' } })).toBeNull();
     expect(parseEnvelope({ zw: 1, request: { op: 'projects' } })).toBeNull();

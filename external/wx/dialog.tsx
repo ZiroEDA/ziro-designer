@@ -39,6 +39,32 @@ import { wasBrowserSuppressed } from './dom_events.js';
 import { _ } from './translation.js';
 import { useTranslations } from './translation_ui.js';
 
+/**
+ * The client-side title bar GTK draws: the title centred, the close box at the right. For wxDialog,
+ * and for a window that is not a wxDialog but looks like one.
+ */
+export function DialogTitleBar({
+  title,
+  onClose,
+  ...pointer
+}: {
+  /** As shown: already translated. */
+  title: string;
+  onClose: () => void;
+  onPointerDown?: (e: PointerEvent<HTMLDivElement>) => void;
+  onPointerMove?: (e: PointerEvent<HTMLDivElement>) => void;
+  onPointerUp?: (e: PointerEvent<HTMLDivElement>) => void;
+}): JSX.Element {
+  return (
+    <div className="ze-modal-header" {...pointer}>
+      {title}
+      <span className="x" title={_('Close')} onClick={onClose}>
+        ✕
+      </span>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Escape is wxID_CANCEL for the dialog in front: the hook a dialog calls.
 
@@ -290,7 +316,13 @@ export function Dialog({
     if (!frame) return;
     const r = frame.getBoundingClientRect();
     const fitted = { w: Math.round(r.width), h: Math.round(r.height) };
-    const view = { w: window.innerWidth, h: window.innerHeight };
+    // wxDialog::Centre() centres on the parent frame. The frames fill #root, which is the whole
+    // window unless a pane is docked beside them (the AI or Learn dock), and then it is narrower.
+    const frameW = document.getElementById('root')?.getBoundingClientRect().width || 0;
+    const view = {
+      w: frameW > 0 ? Math.min(window.innerWidth, Math.round(frameW)) : window.innerWidth,
+      h: window.innerHeight,
+    };
 
     minSize.current = fitted;
 
@@ -538,17 +570,13 @@ export function Dialog({
       onKeyDownCapture={onKeyDownCapture}
       onKeyDown={onKeyDown}
     >
-      <div
-        className="ze-modal-header"
+      <DialogTitleBar
+        title={_(title)}
+        onClose={onClose}
         onPointerDown={onTitleDown}
         onPointerMove={onTitleMove}
         onPointerUp={onTitleUp}
-      >
-        {_(title)}
-        <span className="x" title={_('Close')} onClick={onClose}>
-          ✕
-        </span>
-      </div>
+      />
       <DialogFitContext.Provider value={fit}>{children}</DialogFitContext.Provider>
       {resizable &&
         (['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const).map((edge) => (

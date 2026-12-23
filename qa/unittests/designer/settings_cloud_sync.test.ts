@@ -265,6 +265,11 @@ describe('the same workspace on another device', () => {
     a.updatePrivacy((s) => {
       s.crash_reports = false;
     });
+    // The Learn guide's progress goes with the student to another computer.
+    a.updateLearn((s) => {
+      s.bannerClosed = true;
+      s.done.tour = 0b0101;
+    });
     a.setUserColors({ wire: 'rgb(1, 2, 3)' });
     // A theme made with "New Theme...". Upstream these are one `<name>.json`
     // each in the colours directory, so they have to follow the account for the
@@ -336,6 +341,7 @@ describe('the same workspace on another device', () => {
     expect(b.symbolEditor.window.grid.last_size_idx).toBe(3);
     expect(b.bitmap2cmp.negative).toBe(true);
     expect(b.privacy.crash_reports).toBe(false);
+    expect(b.learn).toEqual({ bannerClosed: true, done: { tour: 0b0101 } });
     expect(b.userColors).toEqual({ wire: 'rgb(1, 2, 3)' });
     expect(b.userThemes).toEqual({
       Midnight: { name: 'Midnight', colors: { background: 'rgb(0, 0, 0)' }, override: true },
@@ -891,6 +897,7 @@ describe('the per-slice stamps', () => {
     a.updateFpEdit(() => undefined);
     a.updatePcbCalculator(() => undefined);
     a.updateBitmap2Cmp(() => undefined);
+    a.updateLearn(() => {});
     a.updatePrivacy(() => undefined);
     a.setUserColors({});
     a.setUserThemes({});
@@ -954,6 +961,7 @@ describe('the per-slice stamps', () => {
       'gerbview',
       'gerbview-toolbars',
       'hotkeys',
+      'learn',
       'pcb_calculator',
       'pcbnew',
       'pcbnew-toolbars',

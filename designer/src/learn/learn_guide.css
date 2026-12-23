@@ -1,0 +1,115 @@
+/* The Learn guide: a small card over the editors, beside the control the lesson
+   points at. Every colour and font is a shell token (chrome); the card's place,
+   its pointer and its layer are ours, since KiCad has no such window. */
+.ze-app.ze-learn-card {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  /* A dialog's window: its face, edge, corners and shadow. */
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--window-radius) var(--window-radius) 0 0;
+  box-shadow: var(--window-shadow);
+  z-index: 1100; /* [ours] above every dialog (200-1000): the lesson explains them */
+  transition:
+    left 0.25s ease,
+    top 0.25s ease;
+}
+.ze-app.ze-learn-card.dragging {
+  transition: none;
+}
+.ze-learn-card > .ze-modal-header {
+  cursor: move;
+  touch-action: none;
+}
+.ze-learn-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  /* Not quite opaque, so Chrome draws the editor's canvas behind it. Behind an opaque frame it
+     skips the covered part, and on a WebGL canvas it skips that part mirrored top to bottom: a
+     blank hole elsewhere on the sheet. */
+  opacity: 0.999;
+  background: var(--chrome-bg);
+}
+/* The pointer: a square on its corner, half out of the card's edge. */
+.ze-learn-pointer {
+  position: absolute;
+  width: calc(var(--titlebar-height) * 0.6);
+  height: calc(var(--titlebar-height) * 0.6);
+  margin: calc(var(--titlebar-height) * -0.3);
+  background: var(--selection-bg);
+  transform: rotate(45deg);
+  z-index: -1;
+}
+.ze-learn-pointer.right {
+  left: 0;
+}
+.ze-learn-pointer.left {
+  left: 100%;
+}
+.ze-learn-pointer.below {
+  top: 0;
+}
+.ze-learn-pointer.above {
+  top: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ze-app.ze-learn-card {
+    transition: none;
+  }
+  .ze-learn-ring {
+    animation: none;
+  }
+}
+/* A control the lesson points at: the selection colour, pulsing. Named twice to win over a control's
+   own `outline: none` (a text box), which left only the pulse, and it fades. */
+.ze-learn-ring.ze-learn-ring {
+  outline: calc(var(--titlebar-height) / 12) solid var(--selection-bg);
+  /* Inside, where a scrolled list cannot cut it off. */
+  outline-offset: calc(var(--titlebar-height) / -12);
+  animation: ze-learn-pulse 1.1s ease-out infinite;
+}
+@keyframes ze-learn-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--selection-bg);
+  }
+  100% {
+    box-shadow: 0 0 0 calc(var(--titlebar-height) * 0.3) transparent;
+  }
+}
+/* The marks over the sheet or the board (learn_marks.ts); the mouse goes through them. */
+.ze-app.ze-learn-marks {
+  position: fixed;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+  background: none;
+  pointer-events: none;
+  z-index: 10; /* [ours] over the canvas, under the window bar and every dialog */
+}
+.ze-learn-mark {
+  position: absolute;
+  border: calc(var(--titlebar-height) / 12) solid var(--selection-bg);
+  border-radius: var(--ctl-radius);
+}
+.ze-learn-mark.pin {
+  border-radius: 50%;
+  animation: ze-learn-pulse 1.1s ease-out infinite;
+}
+.ze-learn-mark.box {
+  border-style: dashed;
+}
+.ze-learn-mark.round {
+  border-radius: 50%;
+}
+.ze-learn-mark > span {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: var(--selection-bg);
+}

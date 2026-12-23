@@ -32,6 +32,8 @@ export interface SchScriptApi {
   snapshot(): string;
   /** Edit > Undo: the last edit on the sheet, whoever made it. */
   undo(): void;
+  /** How many edits Undo can take back. */
+  undoCount?(): number;
   /** Every sheet file's record (the one on screen as it is now), by its project file name. */
   docs?(): ReadonlyMap<string, Schematic>;
   /** The file name of the sheet on screen. */
@@ -50,6 +52,8 @@ export interface SchScriptApi {
   ): Promise<string[] | null>;
   /** Read the live model, brought up to date with the window; null when there is none. */
   readLive?<T>(aRead: (aFrame: SCH_EDIT_FRAME) => T): T | null;
+  /** The toolbar id of the tool the user has on (`select`, `drawWire` ...). */
+  activeTool?(): string;
 }
 
 /** One ERC marker as a host reads it: its severity, settings key, message and named items. */

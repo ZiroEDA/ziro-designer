@@ -215,6 +215,7 @@ export function WxSearchCtrl({
         data-testid={testId}
         // biome-ignore lint/a11y/noAutofocus: wx gives the first control of a new frame the focus
         autoFocus={autoFocus}
+        data-initial-focus={autoFocus || undefined}
         onChange={(e) => onChange(e.target.value)}
         onFocus={onFocus}
         onBlur={onBlur}

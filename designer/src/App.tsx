@@ -125,6 +125,8 @@ import '@ziroeda/common/widgets/shell.css';
 import { isBinaryBytes } from './home/files.js';
 import { isToolingPath } from './home/project_picker.js';
 import { _ } from '@ziroeda/wx/translation.js';
+import { learnEnabled } from './learn/learn_flag.js';
+import type { LearnView } from './learn/learn_protocol.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
 
 /**
@@ -162,6 +164,10 @@ const SchematicEditor = lazy(() =>
  */
 const PcbEditorMount = lazy(() =>
   import('./editors/pcb/pcbnew_app.js').then((m) => ({ default: m.PcbEditorMount })),
+);
+/** Loaded only while the course is on: it reads the schematic, so it carries eeschema with it. */
+const LearnGuide = lazy(() =>
+  import('./learn/learn_guide.js').then((m) => ({ default: m.LearnGuide })),
 );
 const SymbolEditor = lazy(() =>
   import('./editors/symbol/symbol_edit_frame_app.js').then((m) => ({
@@ -1719,6 +1725,8 @@ export function App(): JSX.Element {
   // KiCad shows "<project>, <Editor>" in the window title; we put it in the
   // menu bar. With several projects in a folder, it names the active one.
   const projectName = activeBase || folderName;
+  /** The project the manager shows before any editor has opened it (the Learn guide reads it). */
+  const [homeProject, setHomeProject] = useState<string | null>(null);
 
   /**
    * Which editor to announce to other people on this project.
@@ -2329,6 +2337,7 @@ export function App(): JSX.Element {
     manager = (
       <HomePage
         initialFiles={openFiles}
+        onProjectShown={setHomeProject}
         activePro={activeProName ?? undefined}
         activeDemo={demoSource}
         onSwitchProject={switchProject}
@@ -2469,6 +2478,14 @@ export function App(): JSX.Element {
       {manager}
       {view !== 'home' && <SaveIndicator />}
       {aiEnabled() && <AiDock />}
+      {learnEnabled() && (
+        <Suspense fallback={null}>
+          <LearnGuide
+            view={learnView(view)} // In the manager, the project it shows: an editor may still hold an earlier one.
+            project={(view === 'home' ? homeProject : projectName || homeProject) || null}
+          />
+        </Suspense>
+      )}
       {dockOpen && (
         <WindowDock
           open={openWindows}
@@ -2775,4 +2792,20 @@ export function App(): JSX.Element {
       )}
     </ProjectSyncProvider>
   );
+}
+
+/** The window in front, as the Learn guide reports it. */
+function learnView(view: string): LearnView {
+  switch (view) {
+    case 'home':
+    case 'schematic':
+    case 'pcb':
+      return view;
+    case 'symbols':
+      return 'symbol_editor';
+    case 'footprints':
+      return 'footprint_editor';
+    default:
+      return 'other';
+  }
 }
