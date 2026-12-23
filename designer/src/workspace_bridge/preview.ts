@@ -8,6 +8,7 @@
  * Loaded only when the workspace asks for a preview (handlers.ts imports it on demand), so the
  * bridge page itself stays small.
  */
+import { EMBEDDED_FILES } from '@ziroeda/common/embedded_files.js';
 import { LSET } from '@ziroeda/common/lset.js';
 import type { PCB_LAYER_ID } from '@ziroeda/common/layer_id.js';
 import { PLOT_FORMAT } from '@ziroeda/common/plotters/plotter.js';
@@ -149,11 +150,21 @@ export async function previewProject(id: string): Promise<BridgePreview> {
     return text === null ? null : draw(name, text, plot);
   };
 
+  // A board or a schematic may carry embedded files (KiCad 9 on: 3D models, fonts, datasheets),
+  // and reading one decompresses them with the zstd codec - a wasm module instantiated
+  // asynchronously, which every other reader awaits first (pcbnew/files.ts, the render and DRC
+  // workers). Not awaited here, a board with a model inside it was "could not be drawn:
+  // EMBEDDED_FILES: InitCodec() has not completed". A codec that will not load is left to the
+  // drawing that needs it to report; a file with nothing embedded draws without it.
+  await EMBEDDED_FILES.InitCodec().catch(() => undefined);
+
   const preview: BridgePreview = {
     schematic: await doc(picked.schematic, schematicSvg),
     board: await doc(picked.board, boardSvg),
   };
-  cache.set(key, preview);
+  // Only a clean answer is kept: a failure may not last (a codec that did not load), and a kept
+  // one would be served until the project next changes.
+  if (!preview.schematic?.error && !preview.board?.error) cache.set(key, preview);
   while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
   return preview;
 }
