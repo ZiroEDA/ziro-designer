@@ -3,7 +3,7 @@
 /**
  * The welcome banner in the project manager. ZiroEDA only: one WX_INFOBAR line that offers the
  * Learn guide's first board. Everyone sees it, except while the guide is open, until they close it,
- * once per account (the `learn` settings); Help > Learn ZiroEDA opens the guide after that.
+ * once per account (the `learn` settings); Help > Getting Started opens the guide after that.
  */
 import { useEffect, type JSX } from 'react';
 import { Infobar } from '@ziroeda/common/widgets/wx_infobar.js';

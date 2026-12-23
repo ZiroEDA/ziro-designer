@@ -37,8 +37,7 @@
  * settled: ACTIONS::donate is not carried, because a donation prompt for
  * another project belongs in that project's Help menu rather than ours; and
  * every link points at our own documentation and repository, for the same
- * reason. Two rows are ours alone: Learn, after Getting Started, which opens the guide
- * (see `setLearnOpener`), and Support Chat, after Report Bug, which brings
+ * reason. One row is ours alone: Support Chat, after Report Bug, which brings
  * back the chat bubble once it has been closed (see `setSupportChatOpener`).
  */
 import { PRODUCT } from './eda_base_frame_about_titles.js';
@@ -49,6 +48,7 @@ import {
   URL_DOCUMENTATION,
   URL_GET_INVOLVED,
   URL_GETTING_STARTED,
+  openGuide,
 } from './tool/common_control.js';
 import type { TOOL_ACTION } from './tool/tool_action.js';
 import { _ } from '@ziroeda/wx/translation.js';
@@ -75,16 +75,6 @@ let s_showSupportChat: (() => void) | null = null;
 
 export function setSupportChatOpener(aOpen: (() => void) | null): void {
   s_showSupportChat = aOpen;
-}
-
-/**
- * How to open the Learn guide, registered by the app when its build has one; null, and the Help
- * menu has no Learn row.
- */
-let s_showLearn: (() => void) | null = null;
-
-export function setLearnOpener(aOpen: (() => void) | null): void {
-  s_showLearn = aOpen;
 }
 
 const openExternal = (url: string) => (): void => {
@@ -132,7 +122,9 @@ export function standardHelpMenu(h: HelpMenuHandlers | HelpMenuToolManager): Men
 
   return helpMenu({
     help: openExternal(URL_DOCUMENTATION),
-    gettingStarted: openExternal(URL_GETTING_STARTED),
+    gettingStarted: () => {
+      if (!openGuide()) openExternal(URL_GETTING_STARTED)();
+    },
     showHotkeys: h.showHotkeys,
     getInvolved: openExternal(URL_GET_INVOLVED),
     reportBug: openExternal(REPORT_BUG_URL),
@@ -162,8 +154,6 @@ function helpMenu(r: {
         label: wxFormat(_('Getting Started with %s'), PRODUCT),
         action: r.gettingStarted,
       },
-      // Ours, no upstream row: the guide's tour and first project.
-      ...(s_showLearn ? [{ label: wxFormat(_('Learn %s'), PRODUCT), action: s_showLearn }] : []),
       // ACTIONS::listHotKeys, .DefaultHotkey( MD_CTRL + WXK_F1 ).
       { label: _('List Hotkeys...'), shortcut: 'Ctrl+F1', action: r.showHotkeys },
       // ACTIONS::getInvolved.

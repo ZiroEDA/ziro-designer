@@ -16,7 +16,7 @@ the engineering detail (3,700+ commits since 29 June 2026).
   the files a factory needs: an LED keychain, in the order boards are really designed. It rings the
   button to press, watches what you do and says what went wrong, and a Back button undoes a step.
   About 35 minutes, no experience needed. Start it from the line above the launchers in the project
-  manager or from Help > Learn ZiroEDA; your progress follows your account.
+  manager or from Help > Getting Started with ZiroEDA; your progress follows your account.
 - **Workspace: your projects, the people on them and your courses, in one place.** The account
   menu at the bottom left has a Workspace entry that opens workspace.ziroeda.com: every project
   you own or that was shared with you, with who owns it, how many people are on it and when it

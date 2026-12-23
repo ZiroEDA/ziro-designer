@@ -10,7 +10,7 @@
  * session.
  */
 import { useSyncExternalStore } from 'react';
-import { setLearnOpener } from '@ziroeda/common/eda_base_frame_help_menu.js';
+import { setGuideOpener } from '@ziroeda/common/tool/common_control.js';
 
 export const LEARN_URL: string =
   (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_LEARN_URL ?? '';
@@ -75,7 +75,7 @@ export function setLearn(next: LearnState): void {
 }
 
 // At load, not from an effect: the frames build their menus while they first render.
-if (learnEnabled()) setLearnOpener(() => setLearn({ open: true, path: null }));
+if (learnEnabled()) setGuideOpener(() => setLearn({ open: true, path: null }));
 
 const CLOSED: LearnState = { open: false, path: null };
 

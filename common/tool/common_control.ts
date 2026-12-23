@@ -10,7 +10,8 @@
  * What the program does for a KIWAY call is `common/kiway.ts`'s. Two
  * differences from the C++, both settled before this port:
  *
- * - ACTIONS::help and ACTIONS::gettingStarted open our handbook. Upstream
+ * - ACTIONS::gettingStarted opens the guide inside the editors, where the build
+ *   has one; without it, and for ACTIONS::help, our handbook opens. Upstream
  *   looks for an installed copy first (`SearchHelpFileFullPath`) and asks
  *   before going online; a browser has no installed copy, so the question
  *   would be asked every time and answered the same way. Upstream's handbook
@@ -45,8 +46,22 @@ export const URL_GET_INVOLVED = 'https://github.com/ZiroEDA/ziro-designer';
 export const URL_DONATE = 'https://go.kicad.org/app-donate';
 /** `URL_DOCUMENTATION`: the handbook ACTIONS::help opens. */
 export const URL_DOCUMENTATION = 'https://docs.ziroeda.com/';
-/** The getting-started guide ACTIONS::gettingStarted opens. */
+/** The page ACTIONS::gettingStarted opens in a build with no guide of its own. */
 export const URL_GETTING_STARTED = 'https://docs.ziroeda.com/getting-started';
+
+/** How to open the guide inside the editors, registered by the app when its build has one. */
+let s_openGuide: (() => void) | null = null;
+
+export function setGuideOpener(aOpen: (() => void) | null): void {
+  s_openGuide = aOpen;
+}
+
+/** Open the guide inside the editors; false when this build has none. */
+export function openGuide(): boolean {
+  s_openGuide?.();
+  return s_openGuide !== null;
+}
+
 /** Where ACTIONS::reportBug files an issue. */
 export const REPORT_BUG_URL = 'https://github.com/ZiroEDA/ziro-designer/issues';
 
@@ -139,8 +154,9 @@ export class COMMON_CONTROL extends TOOL_INTERACTIVE {
 
   ShowHelp(aEvent: TOOL_EVENT): number {
     // We have to get document for beginners, or the full specific doc.
-    if (aEvent.IsAction(ACTIONS.gettingStarted)) wxLaunchDefaultBrowser(URL_GETTING_STARTED);
-    else wxLaunchDefaultBrowser(URL_DOCUMENTATION);
+    if (aEvent.IsAction(ACTIONS.gettingStarted)) {
+      if (!openGuide()) wxLaunchDefaultBrowser(URL_GETTING_STARTED);
+    } else wxLaunchDefaultBrowser(URL_DOCUMENTATION);
 
     return 0;
   }

@@ -9,7 +9,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setLearnOpener, standardHelpMenu } from '@ziroeda/common/eda_base_frame_help_menu.js';
+import { standardHelpMenu } from '@ziroeda/common/eda_base_frame_help_menu.js';
+import { URL_GETTING_STARTED, setGuideOpener } from '@ziroeda/common/tool/common_control.js';
 import { SetUsageListener } from '@ziroeda/common/usage_hooks.js';
 import { WelcomeBanner } from '@ziroeda/designer/src/home/WelcomeBanner.js';
 import { readLearn } from '@ziroeda/designer/src/learn/learn_flag.js';
@@ -26,7 +27,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   SetUsageListener(null);
-  setLearnOpener(null);
+  setGuideOpener(null);
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -109,17 +111,26 @@ describe('the ?learn flag', () => {
 });
 
 describe('the Help menu', () => {
-  const rows = () =>
-    standardHelpMenu({ showHotkeys: () => {}, showAbout: () => {} }).items.map((i) => i.label);
-  it('has a Learn row only in a build with the guide', () => {
-    expect(rows()).not.toContain('Learn ZiroEDA');
-    const open = vi.fn();
-    setLearnOpener(open);
-    expect(rows().slice(1, 3)).toEqual(['Getting Started with ZiroEDA', 'Learn ZiroEDA']);
-    standardHelpMenu({ showHotkeys: () => {}, showAbout: () => {} })
-      .items.find((i) => i.label === 'Learn ZiroEDA')
+  const menu = () => standardHelpMenu({ showHotkeys: () => {}, showAbout: () => {} }).items;
+  const start = () =>
+    menu()
+      .find((i) => i.label === 'Getting Started with ZiroEDA')
       ?.action?.();
+
+  it('has one row for beginners: Getting Started opens the guide', () => {
+    const page = vi.spyOn(window, 'open').mockReturnValue(null);
+    const open = vi.fn();
+    setGuideOpener(open);
+    expect(menu().filter((i) => /learn/i.test(i.label ?? ''))).toEqual([]);
+    start();
     expect(open).toHaveBeenCalledTimes(1);
+    expect(page).not.toHaveBeenCalled();
+  });
+
+  it('opens the documentation page in a build with no guide', () => {
+    const page = vi.spyOn(window, 'open').mockReturnValue(null);
+    start();
+    expect(page.mock.calls.map((c) => c[0])).toEqual([URL_GETTING_STARTED]);
   });
 });
 

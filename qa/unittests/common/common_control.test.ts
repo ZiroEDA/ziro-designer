@@ -18,6 +18,7 @@ import {
   URL_DOCUMENTATION,
   URL_GET_INVOLVED,
   URL_GETTING_STARTED,
+  setGuideOpener,
 } from '@ziroeda/common/tool/common_control.js';
 import { TOOL_MANAGER } from '@ziroeda/common/tool/tool_manager.js';
 import type { TOOL_ACTION } from '@ziroeda/common/tool/tool_action.js';
@@ -177,6 +178,18 @@ describe('COMMON_CONTROL', () => {
     env.run(ACTIONS.help);
     env.run(ACTIONS.gettingStarted);
     expect(opened).toEqual([URL_DOCUMENTATION, URL_GETTING_STARTED]);
+  });
+
+  it('ShowHelp: the guide inside the editors instead, in a build that has one', () => {
+    const env = setup();
+    let guide = 0;
+    setGuideOpener(() => {
+      guide++;
+    });
+    env.run(ACTIONS.gettingStarted);
+    env.run(ACTIONS.help);
+    setGuideOpener(null);
+    expect([guide, opened]).toEqual([1, [URL_DOCUMENTATION]]);
   });
 
   it('GetInvolved: the project page', () => {
