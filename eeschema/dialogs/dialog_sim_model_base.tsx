@@ -14,6 +14,7 @@ import { CheckBox, StaticText } from '@ziroeda/wx/controls.js';
 import {
   CheckBoxView,
   ChoiceView,
+  ComboBoxView,
   RadioButtonView,
   TextCtrlView,
   useControl,
@@ -54,7 +55,14 @@ const CENTER = wxALIGN_CENTER_VERTICAL;
 const SIDES = wxRIGHT | wxLEFT;
 
 /** [px] The dialog opens 814 high (10.0.6), under a title bar of 38. */
-const OPENING_SIZE = { height: 814 + 38 };
+const OPENING_SIZE = { height: 814 + 38, maxHeight: 'calc(100vh / var(--ui-zoom, 1))' };
+
+/**
+ * [px] The model list's least height, and the one 10.0.6 squeezes it to, in a window that stays 814
+ * high, when the IBIS rows are shown.
+ */
+const LIST_HEIGHT = 100;
+const IBIS_LIST_HEIGHT = 90;
 
 /** `wxFileDialog( this, _( "Browse Models" ), path )`: no wildcard. */
 const ALL_FILES: readonly ChooserFilter[] = [];
@@ -135,6 +143,8 @@ export function DIALOG_SIM_MODEL_BASE({
   const libDisabled = !dlg.LibCtrlsEnabled();
   const builtinDisabled = !dlg.BuiltinCtrlsEnabled();
   const list = dlg.m_modelListBox;
+  const ibis = dlg.IsIbisLoaded();
+  const modelNameLabel = ibis ? _('Component:') : _('Model:');
 
   const parametersPanel = (
     <BoxSizer orient={wxVERTICAL}>
@@ -191,7 +201,7 @@ export function DIALOG_SIM_MODEL_BASE({
                 </BoxSizer>
               </SizerItem>
               <SizerItem pos={[1, 0]} flag={wxTOP} border={4}>
-                <StaticText label={_('Model:')} disabled={libDisabled} />
+                <StaticText label={modelNameLabel} disabled={libDisabled} />
               </SizerItem>
               <SizerItem pos={[1, 1]} span={[1, 2]} flag={wxEXPAND} border={5}>
                 <BoxSizer orient={wxVERTICAL}>
@@ -202,10 +212,10 @@ export function DIALOG_SIM_MODEL_BASE({
                     proportion={1}
                     flag={wxEXPAND | wxRIGHT}
                     border={5}
-                    minSize={[-1, 100]}
+                    minSize={[-1, ibis ? IBIS_LIST_HEIGHT : LIST_HEIGHT]}
                   >
                     <WxListBox
-                      ariaLabel={_('Model:')}
+                      ariaLabel={modelNameLabel}
                       items={list.GetStrings()}
                       selection={list.GetSelection()}
                       disabled={!list.IsEnabled()}
@@ -217,6 +227,49 @@ export function DIALOG_SIM_MODEL_BASE({
                     />
                   </SizerItem>
                 </BoxSizer>
+              </SizerItem>
+              <SizerItem pos={[2, 0]} flag={CENTER} border={5} shown={ibis}>
+                <StaticText label={_('Pin:')} disabled={libDisabled} />
+              </SizerItem>
+              <SizerItem pos={[2, 1]} flag={wxEXPAND | wxTOP | wxBOTTOM} border={2} shown={ibis}>
+                <ComboBoxView
+                  ctrl={dlg.m_pinCombobox}
+                  ariaLabel={_('Pin:')}
+                  onSelect={on(() => dlg.onPinCombobox())}
+                  onEnter={on(() => dlg.onPinComboboxTextEnter())}
+                />
+              </SizerItem>
+              <SizerItem
+                pos={[2, 2]}
+                flag={CENTER | SIDES}
+                border={40}
+                shown={dlg.DifferentialShown()}
+              >
+                <CheckBoxView
+                  ctrl={dlg.m_differentialCheckbox}
+                  onClick={on(() => dlg.onDifferentialCheckbox())}
+                />
+              </SizerItem>
+              <SizerItem pos={[3, 0]} flag={CENTER} border={5} shown={ibis}>
+                <StaticText label={_('Pin model:')} disabled={libDisabled} />
+              </SizerItem>
+              <SizerItem pos={[3, 1]} flag={wxEXPAND | wxTOP | wxBOTTOM} border={1} shown={ibis}>
+                <ComboBoxView
+                  ctrl={dlg.m_pinModelCombobox}
+                  ariaLabel={_('Pin model:')}
+                  onSelect={on(() => dlg.onPinModelCombobox())}
+                  onEnter={on(() => dlg.onPinModelComboboxTextEnter())}
+                />
+              </SizerItem>
+              <SizerItem pos={[4, 0]} flag={CENTER} border={5} shown={ibis}>
+                <StaticText label={_('Waveform:')} disabled={libDisabled} />
+              </SizerItem>
+              <SizerItem pos={[4, 1]} flag={wxEXPAND | wxTOP | wxBOTTOM} border={2} shown={ibis}>
+                <ChoiceView
+                  ctrl={dlg.m_waveformChoice}
+                  ariaLabel={_('Waveform:')}
+                  onSelect={on(() => dlg.onWaveformChoice())}
+                />
               </SizerItem>
             </GridBagSizer>
           </SizerItem>

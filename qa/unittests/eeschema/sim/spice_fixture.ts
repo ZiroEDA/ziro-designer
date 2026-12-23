@@ -31,7 +31,7 @@ export function mountSpiceProjects(): void {
 
   beforeAll(() => {
     SetPgm(new PGM_BASE(null, new SETTINGS_MANAGER()));
-    const unmounts = ['spice_netlists', 'sim_regressions'].map((dir) => {
+    const unmounts = ['spice_netlists', 'sim_regressions', 'ibis'].map((dir) => {
       const fs = new MEMORY_FILESYSTEM();
       for (const f of walk(join(DATA, dir)))
         fs.Write(relative(join(DATA, dir), f), readFileSync(f));
@@ -68,6 +68,8 @@ function load(aPath: string): SCHEMATIC {
 
 export const loadSpiceProject = (aName: string): SCHEMATIC =>
   load(`spice_netlists/${aName}/${aName}`);
+
+export const loadIbisProject = (aName: string): SCHEMATIC => load(`ibis/${aName}`);
 
 export const loadRegression = (aName: string): SCHEMATIC => load(`sim_regressions/${aName}`);
 

@@ -260,7 +260,9 @@ export class SIM_MODEL_IBIS extends SIM_MODEL {
       if (same) param.value = same.value;
     }
 
-    this.m_componentName = aSource.m_componentName;
+    // Upstream copies the member, which only the library's own model has set, so that the pin's
+    // models are not found again after another waveform is chosen.
+    this.m_componentName = aSource.GetComponentName();
     this.m_ibisPins = [...aSource.GetIbisPins()];
     this.m_ibisModels = [...aSource.GetIbisModels()];
     this.m_enableDiff = aSource.CanDifferential();

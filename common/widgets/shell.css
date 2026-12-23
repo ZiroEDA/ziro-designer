@@ -13681,6 +13681,8 @@ td.ze-grid-bool {
   flex: 0 0 auto;
   box-sizing: content-box;
   width: 6ch;
+  /* As tall as the control: however many lines there are, they ask for no height. */
+  contain: size;
   padding: 6px 4px; /* [css] the entry padding Yaru gives a text view; the margin is inside it. */
   text-align: right;
   color: var(--ctl-fg-disabled);

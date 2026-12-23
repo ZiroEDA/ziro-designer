@@ -136,3 +136,38 @@ export class wxChoice {
     return this.m_enabled;
   }
 }
+
+/** The editable one: what is typed need not be on the list, and then nothing is selected. */
+export class wxComboBox extends wxChoice {
+  private m_value = '';
+
+  /** `wxItemContainer::Set`: another list, and an empty entry. */
+  Set(aItems: readonly string[]): void {
+    this.Clear();
+    this.Append(aItems);
+  }
+
+  override Clear(): void {
+    this.m_value = '';
+    super.Clear();
+  }
+
+  override SetSelection(aN: number): void {
+    super.SetSelection(aN);
+
+    if (this.GetSelection() !== wxNOT_FOUND) this.m_value = this.GetStringSelection();
+
+    this.changed();
+  }
+
+  GetValue(): string {
+    return this.m_value;
+  }
+
+  /** What typing does too: GTK's active row is gone as soon as the entry is edited. */
+  SetValue(aValue: string): void {
+    super.SetSelection(this.FindString(aValue));
+    this.m_value = aValue;
+    this.changed();
+  }
+}

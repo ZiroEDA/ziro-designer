@@ -10,17 +10,14 @@
  * ibis.kicad_sch is KiCad's demo, which takes its edges from [Ramp]. waveforms.kicad_sch is the same
  * sheet with its symbols on ibis_v5_1.ibs, whose waveform tables take a simulation each.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PGM_BASE, SETTINGS_MANAGER, SetPgm } from '@ziroeda/common/pgm_base.js';
-import { PROJECT } from '@ziroeda/common/project.js';
-import { PROJECT_FILE } from '@ziroeda/common/project/project_file.js';
 import {
   RPT_SEVERITY_ERROR,
   RPT_SEVERITY_WARNING,
   WX_STRING_REPORTER,
 } from '@ziroeda/common/reporter.js';
-import { LoadSchematic } from '@ziroeda/eeschema/eeschema_helpers.js';
 import {
   IBIS_MODEL_ENABLE,
   IBIS_MODEL_POLARITY,
@@ -40,7 +37,7 @@ import { NGSPICE } from '@ziroeda/eeschema/sim/ngspice.js';
 import { SPICE_CIRCUIT_MODEL } from '@ziroeda/eeschema/sim/spice_circuit_model.js';
 import { MEMORY_FILESYSTEM, wxMountFileSystem, wxReadFileSync } from '@ziroeda/wx/filefn.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { enginePort } from './spice_fixture.js';
+import { enginePort, loadIbisProject } from './spice_fixture.js';
 
 const DIR = resolve(__dirname, '../../../data/eeschema/ibis');
 const read = (aFile: string): string => readFileSync(join(DIR, aFile), 'utf8');
@@ -554,22 +551,11 @@ async function caches(aName: string): Promise<{
   cache(aRef: string): string;
   plot(aNet: string): Promise<{ min: number; max: number }>;
 }> {
-  const project = new PROJECT();
-  const projectFile = new PROJECT_FILE(`/ibis/${aName}.kicad_pro`);
-
-  project.setProjectFullName(`/ibis/${aName}.kicad_pro`);
-  project.setProjectFile(projectFile);
-  projectFile.LoadFromFile(JSON.parse(read(`${aName}.kicad_pro`)));
-
-  const schematic = LoadSchematic(`/ibis/${aName}.kicad_sch`, project, (path) => {
-    const real = join(DIR, path.replace(/^\/?ibis\//, ''));
-    return existsSync(real) ? readFileSync(real, 'utf8') : null;
-  })!;
   const reporter = new WX_STRING_REPORTER();
   const ngspice = new NGSPICE(enginePort);
 
   await ngspice.Init();
-  await ngspice.Attach(new SPICE_CIRCUIT_MODEL(schematic), '', 0, '/ibis/', reporter);
+  await ngspice.Attach(new SPICE_CIRCUIT_MODEL(loadIbisProject(aName)), '', 0, '/ibis/', reporter);
 
   const plot = async (aNet: string): Promise<{ min: number; max: number }> => {
     await ngspice.Command('tran 1n 400n');

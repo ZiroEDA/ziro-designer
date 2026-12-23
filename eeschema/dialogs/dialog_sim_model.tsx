@@ -6,8 +6,8 @@
  * symbol's simulation model, from a library file or built in, its parameters and which symbol pin
  * is which model pin. It works on a copy of the symbol's fields, for the caller to take over.
  *
- * Not here yet: the IBIS pin, model and waveform choices, which come with SIM_LIBRARY_IBIS.
  */
+import { IO_ERROR } from '@ziroeda/common/exceptions.js';
 import { type JSX, useState } from 'react';
 import { DisplayErrorMessage } from '@ziroeda/common/confirm.js';
 import type { EDA_DRAW_FRAME } from '@ziroeda/common/eda_draw_frame.js';
@@ -26,7 +26,7 @@ import { FIELD_T } from '@ziroeda/common/template_fieldnames.js';
 import { GRID_CELL_ICON_TEXT_POPUP } from '@ziroeda/common/widgets/grid_icon_text_helpers.js';
 import { WX_GRID } from '@ziroeda/common/widgets/wx_grid.js';
 import { wxCheckBox } from '@ziroeda/wx/checkbox.js';
-import { wxChoice } from '@ziroeda/wx/choice.js';
+import { wxChoice, wxComboBox } from '@ziroeda/wx/choice.js';
 import { type wxGridEvent, wxEVT_GRID_CELL_CHANGED, wxGridTableRequest } from '@ziroeda/wx/grid.js';
 import { wxListBox, wxNOT_FOUND } from '@ziroeda/wx/listbox.js';
 import { wxNotebook } from '@ziroeda/wx/notebook.js';
@@ -50,7 +50,8 @@ import { SCH_SYMBOL } from '../sch_symbol.js';
 import type { SCHEMATIC } from '../schematic.js';
 import { SIM_LIB_MGR } from '../sim/sim_lib_mgr.js';
 import type { SIM_LIBRARY } from '../sim/sim_library.js';
-import { NOT_CONNECTED, SIM_MODEL, strtol } from '../sim/sim_model.js';
+import { IBIS_DIFF_FIELD, NOT_CONNECTED, SIM_MODEL, strtol } from '../sim/sim_model.js';
+import { IBIS_MODEL_FIELD, IBIS_PIN_FIELD, SIM_MODEL_IBIS } from '../sim/sim_model_ibis.js';
 import { SIM_MODEL_L_MUTUAL } from '../sim/sim_model_l_mutual.js';
 import { SIM_MODEL_RAW_SPICE } from '../sim/sim_model_raw_spice.js';
 import { SIM_MODEL_SPICE_FALLBACK } from '../sim/sim_model_spice_fallback.js';
@@ -70,6 +71,7 @@ import {
   TypeInfo,
   TYPES,
 } from '../sim/sim_model_types.js';
+import { SIM_LIBRARY_IBIS } from '../sim/sim_library_ibis.js';
 import { SIM_BOOL_PROPERTY, SIM_ENUM_PROPERTY, SIM_STRING_PROPERTY } from '../sim/sim_property.js';
 import { NOTATION, SIM_VALUE_TYPE } from '../sim/sim_value.js';
 import { SPICE_CIRCUIT_MODEL } from '../sim/spice_circuit_model.js';
@@ -121,12 +123,12 @@ const TYPE_NAMES: Readonly<Record<SIM_VALUE_TYPE, string>> = {
 };
 
 /** Types the Device type choice leaves to the IBIS waveform choice. */
-const KIBIS_TYPES: ReadonlySet<TYPE> = new Set([
+const KIBIS_TYPES: readonly TYPE[] = [
   TYPE.KIBIS_DEVICE,
   TYPE.KIBIS_DRIVER_DC,
   TYPE.KIBIS_DRIVER_RECT,
   TYPE.KIBIS_DRIVER_PRBS,
-]);
+];
 
 const DEVICES: readonly DEVICE_T[] = Object.values(DEVICE_T).filter(
   (device): device is DEVICE_T => typeof device === 'number',
@@ -149,6 +151,10 @@ export class DIALOG_SIM_MODEL {
   readonly m_libraryPathText = new wxTextCtrl();
   readonly m_modelFilter = new wxTextCtrl();
   readonly m_modelListBox = new wxListBox();
+  readonly m_pinCombobox = new wxComboBox();
+  readonly m_differentialCheckbox = new wxCheckBox(_('Differential'));
+  readonly m_pinModelCombobox = new wxComboBox();
+  readonly m_waveformChoice = new wxChoice();
   readonly m_deviceChoice = new wxChoice();
   readonly m_deviceSubtypeChoice = new wxChoice();
   readonly m_paramGridMgr = new wxPropertyGridManager();
@@ -307,6 +313,8 @@ export class DIALOG_SIM_MODEL {
 
         this.m_curModelType = this.curModel().GetType();
       }
+
+      this.readIbisFields();
     } else if (
       GetFieldValue(this.m_fields, SIM_DEVICE_FIELD, false, 0) !== '' ||
       GetFieldValue(this.m_fields, SIM_DEVICE_SUBTYPE_FIELD, false, 0) !== ''
@@ -375,6 +383,8 @@ export class DIALOG_SIM_MODEL {
     SetFieldValue(this.m_fields, SIM_LIBRARY_FIELD, path, false);
     SetFieldValue(this.m_fields, SIM_NAME_FIELD, name, false);
 
+    this.writeIbisFields();
+
     if (model.GetType() === TYPE.RAWSPICE) {
       if (this.m_modelNotebook.GetSelection() === 0) this.updateModelCodeTab(model);
 
@@ -425,6 +435,52 @@ export class DIALOG_SIM_MODEL {
     FindField(aFields, FIELD_T.VALUE)?.SetText(aOriginalValue);
   }
 
+  /** The library's model for the chosen component, when it is an IBIS one. */
+  private ibisModel(): SIM_MODEL_IBIS | null {
+    const model = this.IsIbisLoaded()
+      ? this.m_libraryModelsMgr.GetModels()[this.libraryIdx() ?? 0]
+      : undefined;
+
+    return model instanceof SIM_MODEL_IBIS ? model : null;
+  }
+
+  private readIbisFields(): void {
+    const model = this.m_modelListBox.GetSelection() >= 0 ? this.ibisModel() : null;
+
+    if (!model) return;
+
+    this.onModelNameChoice(); // refresh list of pins
+
+    const pin = GetFieldValue(this.m_fields, IBIS_PIN_FIELD, true, 0);
+    const i = model.GetIbisPins().findIndex(([number]) => number === pin);
+
+    if (i >= 0) {
+      this.m_pinCombobox.SetSelection(i);
+      this.onPinCombobox(); // refresh list of models
+      this.m_pinModelCombobox.SetStringSelection(
+        GetFieldValue(this.m_fields, IBIS_MODEL_FIELD, true, 0),
+      );
+    }
+
+    const diff = GetFieldValue(this.m_fields, IBIS_DIFF_FIELD, true, 0) === '1';
+
+    model.SwitchSingleEndedDiff(diff);
+    this.m_differentialCheckbox.SetValue(diff);
+  }
+
+  private writeIbisFields(): void {
+    const model = this.ibisModel();
+
+    if (!model) return;
+
+    const pin = model.GetIbisPins()[this.m_pinCombobox.GetSelection()]?.[0] ?? '';
+    const diff = model.CanDifferential() && this.m_differentialCheckbox.GetValue();
+
+    SetFieldValue(this.m_fields, IBIS_PIN_FIELD, pin);
+    SetFieldValue(this.m_fields, IBIS_MODEL_FIELD, this.m_pinModelCombobox.GetValue());
+    SetFieldValue(this.m_fields, IBIS_DIFF_FIELD, diff ? '1' : '');
+  }
+
   /** \a aPath from the project's folder, when it is in there. */
   private relativeToProject(aPath: string): string {
     const projectPath = this.m_frame.Prj().GetProjectPath();
@@ -444,6 +500,17 @@ export class DIALOG_SIM_MODEL {
     return this.m_rbBuiltinModel.GetValue() || !this.m_rbLibraryModel.GetValue();
   }
 
+  /** `isIbisLoaded`: the Pin, Pin model and Waveform rows are shown. */
+  IsIbisLoaded(): boolean {
+    return this.library() instanceof SIM_LIBRARY_IBIS;
+  }
+
+  DifferentialShown(): boolean {
+    const model = this.curModel();
+
+    return this.IsIbisLoaded() && model instanceof SIM_MODEL_IBIS && model.CanDifferential();
+  }
+
   /** The Device type row is shown. */
   SubtypeShown(): boolean {
     return this.m_deviceSubtypeChoice.GetCount() > 1;
@@ -454,19 +521,41 @@ export class DIALOG_SIM_MODEL {
     const enableBuiltinCtrls = this.BuiltinCtrlsEnabled();
 
     this.m_libraryPathText.Enable(enableLibCtrls);
-    this.m_modelFilter.Enable(enableLibCtrls);
+    this.m_modelFilter.Enable(enableLibCtrls && !this.IsIbisLoaded());
     this.m_modelListBox.Enable(enableLibCtrls);
+    this.m_pinCombobox.Enable(enableLibCtrls);
+    this.m_differentialCheckbox.Enable(enableLibCtrls);
+    this.m_pinModelCombobox.Enable(enableLibCtrls);
+    this.m_waveformChoice.Enable(enableLibCtrls);
     this.m_deviceChoice.Enable(enableBuiltinCtrls);
     this.m_deviceSubtypeChoice.Enable(enableBuiltinCtrls);
 
     const model = this.curModel();
 
+    this.updateIbisWidgets(model);
     this.updateBuiltinModelWidgets(model);
     this.updateModelParamsTab(model);
     this.updateModelCodeTab(model);
     this.updatePinAssignments(model, false);
 
     this.m_prevModel = model;
+  }
+
+  private updateIbisWidgets(aModel: SIM_MODEL): void {
+    if (aModel === this.m_prevModel) return;
+
+    this.m_waveformChoice.Clear();
+
+    if (!this.IsIbisLoaded()) return;
+
+    for (const type of KIBIS_TYPES) {
+      if (!equivalent(TypeInfo(type).deviceType, aModel.GetDeviceType())) continue;
+
+      this.m_waveformChoice.Append(TypeInfo(type).description);
+
+      if (type === aModel.GetType())
+        this.m_waveformChoice.SetSelection(this.m_waveformChoice.GetCount() - 1);
+    }
   }
 
   private updateBuiltinModelWidgets(aModel: SIM_MODEL): void {
@@ -486,7 +575,7 @@ export class DIALOG_SIM_MODEL {
         }
 
         for (const type of TYPES) {
-          if (KIBIS_TYPES.has(type)) continue;
+          if (KIBIS_TYPES.includes(type)) continue;
 
           if (equivalent(TypeInfo(type).deviceType, aModel.GetDeviceType())) {
             this.m_deviceSubtypeChoice.Append(TypeInfo(type).description);
@@ -651,6 +740,9 @@ export class DIALOG_SIM_MODEL {
     if (aReporter.HasMessageOfSeverity(RPT_SEVERITY_UNDEFINED | RPT_SEVERITY_ERROR)) {
       this.m_libraryModelsMgr.Clear();
       this.m_modelListBox.Clear();
+      this.m_pinModelCombobox.Set([]);
+      this.m_pinCombobox.Set([]);
+      this.m_waveformChoice.Clear();
       this.m_prevLibrary = '';
       return false;
     }
@@ -680,6 +772,11 @@ export class DIALOG_SIM_MODEL {
     if (!models.some(({ name }) => name === modelName)) {
       this.m_infoBar = wxFormat(_("No model named '%s' in '%s'."), modelName, aLibraryPath);
       return false;
+    }
+
+    if (this.IsIbisLoaded()) {
+      this.m_pinModelCombobox.Set([]);
+      this.m_pinCombobox.Set([]);
     }
 
     this.m_modelListBox.SetStringSelection(modelName);
@@ -781,13 +878,16 @@ export class DIALOG_SIM_MODEL {
 
   // ---- models and pins -----------------------------------------------------------------------
 
+  /** Where the library manager keeps the chosen model. */
+  private libraryIdx(): number | undefined {
+    return this.m_modelListBoxEntryToLibraryIdx.get(this.m_modelListBox.GetStringSelection());
+  }
+
   curModel(): SIM_MODEL {
     const builtin = this.m_builtinModelsMgr.GetModels();
 
     if (this.m_rbLibraryModel.GetValue()) {
-      const idx = this.m_modelListBoxEntryToLibraryIdx.get(
-        this.m_modelListBox.GetStringSelection(),
-      );
+      const idx = this.libraryIdx();
       const model = idx === undefined ? undefined : this.m_libraryModelsMgr.GetModels()[idx];
 
       if (model) return model;
@@ -908,6 +1008,17 @@ export class DIALOG_SIM_MODEL {
   }
 
   onModelNameChoice(): void {
+    if (this.IsIbisLoaded()) {
+      const ibisModel = this.curModel();
+
+      if (!(ibisModel instanceof SIM_MODEL_IBIS)) return;
+
+      this.m_pinCombobox.Set(
+        ibisModel.GetIbisPins().map(([number, signal]) => `${number} - ${signal}`),
+      );
+      this.m_pinModelCombobox.Set([]);
+    }
+
     this.m_rbLibraryModel.SetValue(true);
 
     const model = this.curModel();
@@ -924,6 +1035,81 @@ export class DIALOG_SIM_MODEL {
       this.m_infoBar = null;
     }
 
+    this.updateWidgets();
+  }
+
+  onPinCombobox(): void {
+    const model = this.curModel();
+    const library = this.library();
+    const pin =
+      model instanceof SIM_MODEL_IBIS
+        ? model.GetIbisPins()[this.m_pinCombobox.GetSelection()]?.[0]
+        : undefined;
+
+    if (
+      !(model instanceof SIM_MODEL_IBIS) ||
+      !(library instanceof SIM_LIBRARY_IBIS) ||
+      pin === undefined
+    )
+      return;
+
+    model.ChangePin(library.m_kibis, pin);
+    model.m_enableDiff = library.isPinDiff(model.GetComponentName(), pin);
+
+    this.m_pinModelCombobox.Set(model.GetIbisModels());
+
+    if (this.m_pinModelCombobox.GetCount() === 1) this.m_pinModelCombobox.SetSelection(0);
+
+    this.updateWidgets();
+  }
+
+  onPinComboboxTextEnter(): void {
+    this.m_pinCombobox.SetSelection(this.m_pinCombobox.FindString(this.m_pinCombobox.GetValue()));
+    this.onPinModelCombobox();
+  }
+
+  onPinModelCombobox(): void {
+    this.updateWidgets();
+  }
+
+  onPinModelComboboxTextEnter(): void {
+    this.m_pinModelCombobox.SetSelection(
+      this.m_pinModelCombobox.FindString(this.m_pinModelCombobox.GetValue()),
+    );
+  }
+
+  onDifferentialCheckbox(): void {
+    const model = this.curModel();
+
+    if (!(model instanceof SIM_MODEL_IBIS)) return;
+
+    model.SwitchSingleEndedDiff(this.m_differentialCheckbox.GetValue() && model.CanDifferential());
+    this.updateWidgets();
+  }
+
+  onWaveformChoice(): void {
+    const deviceType = this.curModel().GetDeviceType();
+    const description = this.m_waveformChoice.GetStringSelection();
+    const type = KIBIS_TYPES.find((t) => description === TypeInfo(t).description);
+    const base = this.ibisModel();
+
+    if (type !== undefined && base) {
+      const model = new SIM_MODEL_IBIS(type, base);
+
+      this.m_libraryModelsMgr.SetModel(this.libraryIdx() ?? 0, model);
+
+      try {
+        model.ReadDataFields(this.m_fields, true, 0, this.m_sortedPartPins);
+      } catch (e) {
+        if (!(e instanceof IO_ERROR)) throw e;
+
+        DisplayErrorMessage(e.What());
+      }
+
+      this.m_curModelType = type;
+    }
+
+    this.m_curModelTypeOfDeviceType.set(deviceType, this.m_curModelType);
     this.updateWidgets();
   }
 

@@ -10,7 +10,8 @@
 import { type JSX, useLayoutEffect, useReducer } from 'react';
 import type { wxCheckBox } from './checkbox.js';
 import { CheckListBox, type wxCheckListBox } from './checklst.js';
-import type { wxChoice } from './choice.js';
+import type { wxChoice, wxComboBox } from './choice.js';
+import { TextCombo } from './combobox.js';
 import { CheckBox, Choice, RadioButton, TextCtrl } from './controls.js';
 import type { wxRadioButton } from './radiobut.js';
 import type { wxTextCtrl } from './textctrl.js';
@@ -84,6 +85,33 @@ export function ChoiceView({
           onSelect?.();
         },
       }}
+    />
+  );
+}
+
+export function ComboBoxView({
+  ctrl,
+  ariaLabel,
+  onSelect,
+  onEnter,
+}: {
+  ctrl: wxComboBox;
+  ariaLabel: string;
+  /** `wxEVT_COMBOBOX`. */
+  onSelect?: () => void;
+  /** `wxEVT_TEXT_ENTER`. */
+  onEnter?: () => void;
+}): JSX.Element {
+  useControl(ctrl);
+  return (
+    <TextCombo
+      value={ctrl.GetValue()}
+      options={ctrl.GetStrings()}
+      ariaLabel={ariaLabel}
+      disabled={!ctrl.IsEnabled()}
+      onChange={(text) => ctrl.SetValue(text)}
+      onSelect={() => onSelect?.()}
+      onEnter={onEnter}
     />
   );
 }

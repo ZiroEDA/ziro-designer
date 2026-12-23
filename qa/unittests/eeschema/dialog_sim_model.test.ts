@@ -14,7 +14,7 @@ import { SCH_SYMBOL } from '@ziroeda/eeschema/sch_symbol.js';
 import type { SCHEMATIC } from '@ziroeda/eeschema/schematic.js';
 import type { wxPGProperty } from '@ziroeda/wx/propgrid.js';
 import { describe, expect, it } from 'vitest';
-import { loadSpiceProject, mountSpiceProjects } from './sim/spice_fixture.js';
+import { loadIbisProject, loadSpiceProject, mountSpiceProjects } from './sim/spice_fixture.js';
 
 mountSpiceProjects();
 
@@ -222,5 +222,98 @@ describe('an inferred model', () => {
     expect(dlg.TransferDataFromWindow()).toBe(true);
     expect(dlg.m_fields.find((f) => f.GetId() === FIELD_T.VALUE)!.GetText()).toBe('10K');
     expect(text(dlg, 'Sim.Params')).toBe('r=10K');
+  });
+});
+
+describe('an IBIS component', () => {
+  const field = (aDlg: DIALOG_SIM_MODEL, aName: string) => text(aDlg, `Sim.Ibis.${aName}`);
+
+  it('shows the pin, its models and the waveform', () => {
+    const dlg = open(loadIbisProject('ibis'), 'U4');
+
+    expect(dlg.IsIbisLoaded()).toBe(true);
+    expect(dlg.m_modelListBox.GetStringSelection()).toBe('Virtual');
+    expect(dlg.m_modelFilter.IsEnabled()).toBe(false);
+    expect(dlg.m_pinCombobox.GetStrings()).toEqual(['1 - VCC', '2 - GND', '3 - X', '4 - Y']);
+    expect(dlg.m_pinCombobox.GetValue()).toBe('4 - Y');
+    expect(dlg.m_pinModelCombobox.GetValue()).toBe('Output');
+    expect(dlg.m_waveformChoice.GetStrings()).toEqual([
+      'Device',
+      'DC driver',
+      'Rectangular wave driver',
+      'PRBS driver',
+    ]);
+    expect(dlg.m_waveformChoice.GetStringSelection()).toBe('Rectangular wave driver');
+    expect(prop(dlg, 'n').GetValueAsString()).toBe('50');
+    expect(pins(dlg).map(([, model]) => model)).toEqual(['1 ("GND")', '2 ("IN/OUT")']);
+    expect(dlg.DifferentialShown()).toBe(false);
+  });
+
+  it('a pin with one model takes it; with several, none until one is chosen', () => {
+    const dlg = open(loadIbisProject('waveforms'), 'U4');
+
+    expect(dlg.m_pinModelCombobox.GetStrings()).toEqual(['AC40']);
+    dlg.m_pinCombobox.SetSelection(3);
+    dlg.onPinCombobox();
+    expect(dlg.m_pinModelCombobox.GetStrings()).toEqual(['DQ40', 'DQ40_ODT40']);
+    expect(dlg.m_pinModelCombobox.GetValue()).toBe('');
+    dlg.m_pinCombobox.SetSelection(2);
+    dlg.onPinCombobox();
+    expect(dlg.m_pinModelCombobox.GetValue()).toBe('AC40');
+  });
+
+  it('another waveform keeps what the two have in common, and is written back', () => {
+    const dlg = open(loadIbisProject('waveforms'), 'U4');
+
+    dlg.m_waveformChoice.SetStringSelection('PRBS driver');
+    dlg.onWaveformChoice();
+    expect(prop(dlg, 'vcc').GetValueAsString()).toBe('min');
+    expect(prop(dlg, 'n').GetValueAsString()).toBe('3');
+    expect(prop(dlg, 'ton')).toBeUndefined();
+    type(dlg, 'f0', '10M');
+    dlg.m_pinCombobox.SetSelection(3);
+    dlg.onPinCombobox();
+    dlg.m_pinModelCombobox.SetStringSelection('DQ40');
+
+    expect(dlg.TransferDataFromWindow()).toBe(true);
+    expect(text(dlg, 'Sim.Type')).toBe('PRBSDRIVER');
+    expect(text(dlg, 'Sim.Params')).toContain('f0=10M');
+    expect(field(dlg, 'Pin')).toBe('B2');
+    expect(field(dlg, 'Model')).toBe('DQ40');
+  });
+
+  it('Differential: the pins it has, and the field', () => {
+    const dlg = open(loadIbisProject('waveforms'), 'U3');
+
+    expect(dlg.DifferentialShown()).toBe(true);
+    expect(dlg.m_differentialCheckbox.GetValue()).toBe(true);
+    dlg.TransferDataFromWindow();
+    expect(field(dlg, 'Diff')).toBe('1');
+
+    dlg.m_differentialCheckbox.SetValue(false);
+    dlg.onDifferentialCheckbox();
+    expect(dlg.curModel().GetPinCount()).toBe(2);
+    dlg.TransferDataFromWindow();
+    expect(field(dlg, 'Diff')).toBeUndefined();
+  });
+
+  it('a pin typed in full is that pin; anything else is none', () => {
+    const dlg = open(loadIbisProject('ibis'), 'U4');
+
+    dlg.m_pinCombobox.SetValue('1 - VCC');
+    dlg.onPinComboboxTextEnter();
+    expect(dlg.m_pinCombobox.GetSelection()).toBe(0);
+    dlg.m_pinCombobox.SetValue('9');
+    dlg.onPinComboboxTextEnter();
+    dlg.TransferDataFromWindow();
+    expect(field(dlg, 'Pin')).toBeUndefined();
+  });
+
+  it('a SPICE library has none of it', () => {
+    const dlg = open(rectifier(), 'D1');
+
+    expect(dlg.IsIbisLoaded()).toBe(false);
+    expect(dlg.m_modelFilter.IsEnabled()).toBe(true);
+    expect(dlg.m_waveformChoice.GetCount()).toBe(0);
   });
 });
