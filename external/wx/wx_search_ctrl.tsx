@@ -18,6 +18,7 @@
  * caller's sizer proportion and is set there.
  */
 import type { JSX, KeyboardEvent, Ref } from 'react';
+import { _ } from './translation.js';
 
 /**
  * The two icons a `wxSearchCtrl` shows.
@@ -210,7 +211,8 @@ export function WxSearchCtrl({
         ref={inputRef}
         className="ze-search"
         type="text"
-        placeholder={descriptiveText}
+        // wxSearchCtrl's own hint until SetDescriptiveText states another
+        placeholder={descriptiveText ?? _('Search')}
         value={value}
         data-testid={testId}
         // biome-ignore lint/a11y/noAutofocus: wx gives the first control of a new frame the focus

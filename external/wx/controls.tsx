@@ -195,7 +195,7 @@ export function Choice({
   title?: string;
 }): JSX.Element {
   return (
-    <span title={title}>
+    <span className="ze-choice" title={title}>
       <Combo
         value={choice.value < 0 ? '' : String(choice.value)}
         options={choices.map((label, i) => ({ value: String(i), label }))}

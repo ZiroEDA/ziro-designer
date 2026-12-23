@@ -53,6 +53,9 @@ import type { DIALOG_SIM_MODEL } from './dialog_sim_model.js';
 const CENTER = wxALIGN_CENTER_VERTICAL;
 const SIDES = wxRIGHT | wxLEFT;
 
+/** [px] The dialog opens 814 high (10.0.6), under a title bar of 38. */
+const OPENING_SIZE = { height: 814 + 38 };
+
 /** `wxFileDialog( this, _( "Browse Models" ), path )`: no wildcard. */
 const ALL_FILES: readonly ChooserFilter[] = [];
 
@@ -283,7 +286,8 @@ export function DIALOG_SIM_MODEL_BASE({
         <WxGridView
           grid={dlg.m_pinAssignmentsGrid}
           tricks={dlg.m_gridTricks}
-          columns={[{ width: 160 }, { width: 160 }]}
+          fixedColumns
+          onSize={(width) => dlg.onPinAssignmentsGridSize(width)}
           ariaLabel={_('Pin Assignments')}
         />
       </SizerItem>
@@ -303,7 +307,7 @@ export function DIALOG_SIM_MODEL_BASE({
   );
 
   return (
-    <DialogShim title={_('Simulation Model Editor')} onClose={onCancel}>
+    <DialogShim title={_('Simulation Model Editor')} style={OPENING_SIZE} onClose={onCancel}>
       <BoxSizer orient={wxVERTICAL}>
         <SizerItem flag={wxEXPAND} border={5} shown={dlg.m_infoBar !== null}>
           <Infobar

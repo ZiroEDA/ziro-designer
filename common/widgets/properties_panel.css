@@ -359,12 +359,17 @@
   flex: 0 0 auto;
   /* The rows' margin, and the frame round the grid. */
   padding: 0 1px 0 16px;
-  background: var(--content-bg);
+  background: var(--panel-bg);
   color: var(--chrome-fg);
+}
+/* The first column's label starts at the grid's edge, over the rows' margin. */
+.ze-pgrid-header > span:first-child {
+  margin-left: -16px;
 }
 .ze-pgrid-header > span {
   padding: 2px 5px;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .ze-pgrid-mgr > .ze-pgrid {

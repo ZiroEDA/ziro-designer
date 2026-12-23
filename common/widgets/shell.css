@@ -6672,6 +6672,14 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   cursor: default;
   white-space: nowrap;
 }
+/* `Enable( false )`: GTK greys the label with the indicator. */
+.ze-check:has(input:disabled) {
+  color: var(--ctl-fg-disabled);
+}
+/* A wxChoice is as wide as the slot its sizer gives it. */
+.ze-choice {
+  display: grid;
+}
 /* Chooser footer: the checkboxes sit ahead of the OK/Cancel std buttons. */
 .ze-chooser-footer {
   align-items: center;
@@ -6959,6 +6967,21 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 .ze-szi-minw.ze-szi-minh > .ze-dataview-window {
   contain: size;
   overflow: auto;
+}
+/* A wxPropertyGridManager scrolls: whatever its rows, it asks for GetBestSize(), 108 x 150. */
+.ze-szi > .ze-pgrid-mgr {
+  contain: size;
+  contain-intrinsic-size: 108px 150px;
+}
+/* wxStdDialogButtonSizer in a sizer: [px] the 34px buttons are the item's border from its edges, up
+   and down (Symbol Properties and Simulation Model Editor, 10.0.6). */
+.ze-szi > .ze-modal-footer {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+/* A search entry in a sizer: the item's border is all the room round it. */
+.ze-szi > .ze-libtree-entry {
+  margin-right: 0;
 }
 .ze-szi-minw:not(.ze-szi-minh) > .ze-grid-window,
 .ze-szi-minw:not(.ze-szi-minh) > .ze-dataview-window {
@@ -13682,8 +13705,8 @@ td.ze-grid-bool {
   white-space: pre-wrap;
 }
 /* Scintilla: a fixed-pitch face and a 4-column tab. */
-.ze-stc-margin,
-.ze-stc-text {
+.ze-stc > .ze-stc-margin,
+.ze-stc > .ze-stc-text {
   font-family: monospace;
   font-size: var(--ui-font-size);
   line-height: var(--ui-line-height);

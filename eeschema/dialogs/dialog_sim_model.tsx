@@ -953,6 +953,11 @@ export class DIALOG_SIM_MODEL {
     this.updateWidgets();
   }
 
+  onPinAssignmentsGridSize(aGridWidth: number): void {
+    this.m_pinAssignmentsGrid.SetColSize(PIN_COLUMN.MODEL, Math.trunc(aGridWidth / 2));
+    this.m_pinAssignmentsGrid.SetColSize(PIN_COLUMN.SYMBOL, Math.trunc(aGridWidth / 2));
+  }
+
   onPageChanging(): void {
     this.updateModelCodeTab(this.curModel());
   }
