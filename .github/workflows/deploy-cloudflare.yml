@@ -1,7 +1,8 @@
 name: Deploy (Cloudflare Pages)
 
-# Every push to main publishes the designer (designer.ziroeda.com) and the docs (docs.ziroeda.com)
-# to Cloudflare Pages, the way Vercel did. The build is the same one vercel.json describes.
+# Every push to main whose CI run passes publishes the designer (designer.ziroeda.com) and the docs
+# (docs.ziroeda.com) to Cloudflare Pages. A red CI run publishes nothing. The build is the same one
+# vercel.json describes.
 #
 # Needs, in the repository's Settings > Secrets and variables > Actions:
 #   secrets: CLOUDFLARE_API_TOKEN (a token with "Cloudflare Pages: Edit"),
@@ -9,11 +10,16 @@ name: Deploy (Cloudflare Pages)
 #   variables: CLOUDFLARE_ACCOUNT_ID, and the designer's public build values
 #            VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_STORAGE_BUCKET,
 #            VITE_CHAT_WIDGET_URL, VITE_COMMUNITY_CHAT_URL, VITE_POSTHOG_KEY, VITE_POSTHOG_HOST
-# Without the token the workflow says so and stops; nothing is published.
+# Without the token the workflow says so and stops; nothing is published. With the token but without
+# the build values it fails instead: a designer built without them cannot sign anyone in.
 
 on:
-  push:
+  # After CI finishes on main; the job below goes on only when it passed.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
+  # By hand: publishes main as it is now.
   workflow_dispatch:
 
 concurrency:
@@ -22,39 +28,72 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # The commit CI passed, not whatever main is when this starts.
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
-      - name: Check the token is set
+      - name: Check the token and the build values are set
         id: gate
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_STORAGE_BUCKET: ${{ vars.VITE_SUPABASE_STORAGE_BUCKET }}
+          VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set: nothing deployed."
             echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          missing=""
+          for k in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY VITE_SUPABASE_STORAGE_BUCKET VITE_POSTHOG_KEY VITE_POSTHOG_HOST; do
+            [ -n "${!k}" ] || missing="$missing $k"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Not set:$missing. Nothing deployed: without them the designer cannot sign in, keeps files in the wrong place or counts nothing."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         if: steps.gate.outputs.ready == 'true'
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      - name: Stop if main has moved on
+        id: tip
+        if: steps.gate.outputs.ready == 'true'
+        # Two pushes close together: the older one's CI can finish last. Its newer neighbour's own
+        # run publishes the newer code, so publishing this one would put old code back.
+        run: |
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && [ "$tip" != "$DEPLOY_SHA" ]; then
+            echo "::notice::main is at $tip now, past $DEPLOY_SHA: that commit's own run deploys it."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: pnpm/action-setup@v4
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && steps.tip.outputs.go == 'true'
 
       - uses: actions/setup-node@v4
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && steps.tip.outputs.go == 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && steps.tip.outputs.go == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Build the designer
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && steps.tip.outputs.go == 'true'
         env:
           NODE_OPTIONS: --max-old-space-size=6144
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -78,12 +117,12 @@ jobs:
           test -f designer/dist/index.html && test -f designer/dist/sw.js
 
       - name: Publish the designer
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && steps.tip.outputs.go == 'true'
         # From the repository root, so wrangler bundles functions/ (the GitHub sign-in routes).
-        run: npx -y wrangler@4 pages deploy designer/dist --project-name ziroeda-designer --branch main --commit-hash "$GITHUB_SHA"
+        run: npx -y wrangler@4 pages deploy designer/dist --project-name ziroeda-designer --branch main --commit-hash "$DEPLOY_SHA"
 
       - name: Build and publish the docs
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && steps.tip.outputs.go == 'true'
         env:
           # The docs pages load www.ziroeda.com/stats.js with this key; unset, they count nothing.
           VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
@@ -92,4 +131,4 @@ jobs:
           # Outside the repository: wrangler would otherwise bundle the designer's functions/
           # and read its wrangler.toml.
           mkdir -p "$RUNNER_TEMP/docs-deploy" && cd "$RUNNER_TEMP/docs-deploy"
-          npx -y wrangler@4 pages deploy "$GITHUB_WORKSPACE/docs/.vitepress/dist" --project-name ziroeda-docs --branch main --commit-hash "$GITHUB_SHA"
+          npx -y wrangler@4 pages deploy "$GITHUB_WORKSPACE/docs/.vitepress/dist" --project-name ziroeda-docs --branch main --commit-hash "$DEPLOY_SHA"
