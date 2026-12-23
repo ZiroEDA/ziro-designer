@@ -5,7 +5,7 @@
  * `eeschema/sim/sim_property.{h,cpp}`: the wxPropertyGrid properties of a simulation model. Each
  * holds one parameter of the model, and writes it there as it is edited.
  */
-import { NUMERIC_EVALUATOR_COMPAT } from '@ziroeda/common/text_eval/text_eval_wrapper.js';
+import { NUMERIC_EVALUATOR } from '@ziroeda/common/libeval/numeric_evaluator.js';
 import { wxBoolProperty, wxEnumProperty, wxStringProperty } from '@ziroeda/wx/propgrid.js';
 import type { PARAM, SIM_MODEL } from './sim_model.js';
 import { SIM_VALUE, SIM_VALUE_TYPE } from './sim_value.js';
@@ -37,7 +37,7 @@ export class SIM_BOOL_PROPERTY extends wxBoolProperty implements SIM_PROPERTY {
 
 export class SIM_STRING_PROPERTY extends wxStringProperty implements SIM_PROPERTY {
   private m_needsEval = false;
-  private readonly m_eval = new NUMERIC_EVALUATOR_COMPAT('unscaled');
+  private readonly m_eval = new NUMERIC_EVALUATOR('unscaled');
 
   constructor(
     aLabel: string,

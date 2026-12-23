@@ -696,7 +696,7 @@ export class SIM_PLOT_TAB extends SIM_TAB {
     this.updateAxes();
 
     // a mpInfoLegend displays le name of traces on the left top panel corner:
-    this.m_legend = new mpInfoLegend({ x: 0, y: 0, width: 200, height: 40 });
+    this.m_legend = new mpInfoLegend({ x: 0, y: 0, width: 200, height: 40 }); // [data]
     this.m_legend.SetVisible(false);
     this.m_plotWin.AddLayer(this.m_legend);
     this.m_LastLegendPosition = this.m_legend.GetPosition();

@@ -358,16 +358,16 @@
   grid-template-columns: var(--pgrid-columns);
   flex: 0 0 auto;
   /* The rows' margin, and the frame round the grid. */
-  padding: 0 1px 0 16px;
+  padding: 0 1px 0 16px; /* [px] 10.0.6's parameter grid */
   background: var(--panel-bg);
   color: var(--chrome-fg);
 }
 /* The first column's label starts at the grid's edge, over the rows' margin. */
 .ze-pgrid-header > span:first-child {
-  margin-left: -16px;
+  margin-left: -16px; /* [px] 10.0.6's parameter grid */
 }
 .ze-pgrid-header > span {
-  padding: 2px 5px;
+  padding: 2px 5px; /* [px] 10.0.6's parameter grid */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -390,4 +390,10 @@
 /* `GetSelectionBackgroundColour()` is wxSYS_COLOUR_HIGHLIGHT. */
 .ze-pgrid-row[aria-selected="true"] .ze-pgrid-name {
   background: var(--chrome-active);
+}
+
+/* A wxPropertyGridManager scrolls: whatever its rows, it asks for GetBestSize(), 108 x 150. */
+.ze-szi > .ze-pgrid-mgr {
+  contain: size;
+  contain-intrinsic-size: 108px 150px; /* [data] wxPropertyGridManager::GetBestSize(), measured */
 }

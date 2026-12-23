@@ -6968,11 +6968,6 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   contain: size;
   overflow: auto;
 }
-/* A wxPropertyGridManager scrolls: whatever its rows, it asks for GetBestSize(), 108 x 150. */
-.ze-szi > .ze-pgrid-mgr {
-  contain: size;
-  contain-intrinsic-size: 108px 150px;
-}
 /* wxStdDialogButtonSizer in a sizer: [px] the 34px buttons are the item's border from its edges, up
    and down (Symbol Properties and Simulation Model Editor, 10.0.6). */
 .ze-szi > .ze-modal-footer {
@@ -7126,8 +7121,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 /* `wxGrid::DrawCellHighlight`: the cursor's cell, when the selection does not already show it, is
    outlined while the grid has the focus. */
 .ze-grid:focus-within td.ze-grid-cursor {
-  outline: 1px solid var(--view-fg);
-  outline-offset: -1px;
+  outline: 1px solid var(--view-fg); /* [px] */
+  outline-offset: -1px; /* [px] */
 }
 .ze-grid tr.selected td.ze-grid-rowlabel {
   background: var(--grid-label-bg);
@@ -13555,7 +13550,7 @@ td.ze-grid-bool {
   position: sticky;
   top: 0;
   z-index: 1;
-  height: 25px;
+  height: 25px; /* [px] */
   padding-block: 0;
   padding-right: 0;
 }
@@ -13565,7 +13560,7 @@ td.ze-grid-bool {
 /* `SetDefaultRowSize( GetDefaultRowSize() + FromDIP( 4 ) )` (common/widgets/wx_grid.cpp:212).
    [px] 31 with the rule. */
 .ze-wxsplitter-pane > .ze-grid-window td > .ze-grid-text {
-  padding: 5px 2px;
+  padding: 5px 2px; /* [px] */
 }
 /* GRID_CELL_COLOR_RENDERER of wxDefaultSize: the swatch is the whole cell. */
 .ze-wxsplitter-pane > .ze-grid-window td .ze-swatch {
@@ -13585,34 +13580,34 @@ td.ze-grid-bool {
 }
 /* The page is a window in a 1px frame, dark outside the bottom and sides. */
 .ze-aui-notebook > .ze-tabbar + * {
-  border: 1px solid var(--sys-windowframe);
+  border: 1px solid var(--sys-windowframe); /* [data] wxAuiGenericTabArt */
 }
 /* Its tabs in wx's own art (wxAuiGenericTabArt: KiCad gives the simulator's notebook no art of its
    own). [px] read off KiCad 10.0.6's simulator window: a 27px strip, tabs 22px high that slant over
    20px on the left and slide 13px under their neighbour, the selected one white with bold black
    text. The face and the text colour are the art's, the same in every theme. */
 .ze-aui-notebook > .ze-tabbar {
-  flex: 0 0 27px;
+  flex: 0 0 27px; /* [data] wxAuiGenericTabArt */
   align-items: flex-end;
   gap: 0;
-  padding-left: 1px;
+  padding-left: 1px; /* [data] wxAuiGenericTabArt */
   background: var(--sys-windowframe);
-  border-bottom: 1px solid var(--odcombo-grey);
+  border-bottom: 1px solid var(--odcombo-grey); /* [data] wxAuiGenericTabArt */
 }
 .ze-aui-notebook > .ze-tabbar .ze-tab {
   position: relative;
   z-index: 0;
-  height: 22px;
+  height: 22px; /* [data] wxAuiGenericTabArt */
   margin: 0;
-  padding: 0 4px 0 30px;
-  gap: 6px;
+  padding: 0 4px 0 30px; /* [data] wxAuiGenericTabArt */
+  gap: 6px; /* [data] wxAuiGenericTabArt */
   font-size: inherit;
   background: none;
   border: 0;
   white-space: nowrap;
 }
 .ze-aui-notebook > .ze-tabbar .ze-tab + .ze-tab {
-  margin-left: -13px;
+  margin-left: -13px; /* [data] wxAuiGenericTabArt */
 }
 .ze-aui-notebook > .ze-tabbar .ze-tab::before,
 .ze-aui-notebook > .ze-tabbar .ze-tab::after {
@@ -13621,10 +13616,17 @@ td.ze-grid-bool {
   z-index: -1;
   inset: 0;
   background: var(--odcombo-grey);
-  clip-path: polygon(0 100%, 20px 2px, 25px 0, calc(100% - 1px) 0, 100% 1px, 100% 100%);
+  clip-path: polygon(
+    0 100%,
+    20px 2px,
+    25px 0,
+    calc(100% - 1px) 0,
+    100% 1px,
+    100% 100%
+  ); /* [data] wxAuiGenericTabArt */
 }
 .ze-aui-notebook > .ze-tabbar .ze-tab::after {
-  inset: 1px 1px 0 1px;
+  inset: 1px 1px 0 1px; /* [data] wxAuiGenericTabArt */
   background: var(--sys-windowframe);
 }
 .ze-aui-notebook > .ze-tabbar .ze-tab.active {
@@ -13638,15 +13640,14 @@ td.ze-grid-bool {
 /* The art's 16px close bitmap: a cross in a rounded box, 11px of it drawn. */
 .ze-aui-notebook > .ze-tabbar .ze-tab-close {
   box-sizing: border-box;
-  width: 11px;
-  height: 11px;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  font-size: 0;
+  width: 11px; /* [data] wxAuiGenericTabArt */
+  height: 11px; /* [data] wxAuiGenericTabArt */
+  border: 1px solid currentColor; /* [data] wxAuiGenericTabArt */
+  border-radius: 2px; /* [data] wxAuiGenericTabArt */
   background:
     linear-gradient(45deg, transparent 42%, currentColor 42% 58%, transparent 58%),
     linear-gradient(-45deg, transparent 42%, currentColor 42% 58%, transparent 58%);
-  background-size: 7px 7px;
+  background-size: 7px 7px; /* [data] wxAuiGenericTabArt */
   background-position: center;
   background-repeat: no-repeat;
 }

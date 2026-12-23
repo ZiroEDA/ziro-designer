@@ -92,9 +92,7 @@ export function AuiNotebookView<PAGE>({
                 className="ze-tab-close"
                 aria-label={wxFormat(wxGetTranslation('Close %s'), notebook.GetPageText(i))}
                 onClick={() => onPageClose?.(i)}
-              >
-                ×
-              </button>
+              />
             )}
           </span>
         ))}

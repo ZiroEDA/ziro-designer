@@ -16,8 +16,8 @@ import { StyledTextCtrl } from '@ziroeda/wx/stc.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import type { NETLIST_VIEW_DIALOG_ARG } from './simulator_control.js';
 
-/** `wxSize( 800, 800 )`. [data] */
-const SIZE = { width: 800, height: 800 };
+/** `wxSize( 800, 800 )`. */
+const SIZE = { width: 800, height: 800 }; // [data]
 
 const escapeHtml = (aText: string): string =>
   aText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

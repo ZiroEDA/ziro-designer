@@ -20,22 +20,22 @@ const rgb = (r: number, g: number, b: number): wxColour => ({
 });
 
 const TRACE_COLORS: readonly wxColour[] = [
-  rgb(0xe4, 0x1a, 0x1c),
-  rgb(0x37, 0x7e, 0xb8),
-  rgb(0x4d, 0xaf, 0x4a),
-  rgb(0x98, 0x4e, 0xa3),
-  rgb(0xff, 0x7f, 0x00),
-  rgb(0xff, 0xff, 0x33),
-  rgb(0xa6, 0x56, 0x28),
-  rgb(0xf7, 0x81, 0xbf),
-  rgb(0x66, 0xc2, 0xa5),
-  rgb(0xfc, 0x8d, 0x62),
-  rgb(0x8d, 0xa0, 0xcb),
-  rgb(0xe7, 0x8a, 0xc3),
-  rgb(0xa6, 0xd8, 0x54),
-  rgb(0xff, 0xd9, 0x2f),
-  rgb(0xe5, 0xc4, 0x94),
-  rgb(0xb3, 0xb3, 0xb3),
+  rgb(0xe4, 0x1a, 0x1c), // [data] sim_plot_colors.cpp
+  rgb(0x37, 0x7e, 0xb8), // [data] sim_plot_colors.cpp
+  rgb(0x4d, 0xaf, 0x4a), // [data] sim_plot_colors.cpp
+  rgb(0x98, 0x4e, 0xa3), // [data] sim_plot_colors.cpp
+  rgb(0xff, 0x7f, 0x00), // [data] sim_plot_colors.cpp
+  rgb(0xff, 0xff, 0x33), // [data] sim_plot_colors.cpp
+  rgb(0xa6, 0x56, 0x28), // [data] sim_plot_colors.cpp
+  rgb(0xf7, 0x81, 0xbf), // [data] sim_plot_colors.cpp
+  rgb(0x66, 0xc2, 0xa5), // [data] sim_plot_colors.cpp
+  rgb(0xfc, 0x8d, 0x62), // [data] sim_plot_colors.cpp
+  rgb(0x8d, 0xa0, 0xcb), // [data] sim_plot_colors.cpp
+  rgb(0xe7, 0x8a, 0xc3), // [data] sim_plot_colors.cpp
+  rgb(0xa6, 0xd8, 0x54), // [data] sim_plot_colors.cpp
+  rgb(0xff, 0xd9, 0x2f), // [data] sim_plot_colors.cpp
+  rgb(0xe5, 0xc4, 0x94), // [data] sim_plot_colors.cpp
+  rgb(0xb3, 0xb3, 0xb3), // [data] sim_plot_colors.cpp
 ];
 
 /** `wxColour::operator==`: the same four bytes. */
@@ -56,7 +56,7 @@ export class SIM_PLOT_COLORS {
 
   /** The colour at \a aColorId, or black when it is not in the list. */
   GetPlotColor(aColorId: number): wxColour {
-    return SIM_PLOT_COLORS.m_colorList[aColorId] ?? rgb(0, 0, 0);
+    return SIM_PLOT_COLORS.m_colorList[aColorId] ?? rgb(0, 0, 0); // [data] sim_plot_colors.cpp
   }
 
   /** The first palette colour no trace has; when all are taken, one by the count of traces. */
@@ -74,13 +74,13 @@ export class SIM_PLOT_COLORS {
   }
 
   static FillDefaultColorList(aDarkMode: boolean): void {
-    const black = rgb(0, 0, 0);
-    const white = rgb(255, 255, 255);
+    const black = rgb(0, 0, 0); // [data] sim_plot_colors.cpp
+    const white = rgb(255, 255, 255); // [data] sim_plot_colors.cpp
 
     SIM_PLOT_COLORS.m_colorList = [
       aDarkMode ? black : white, // Bg color
       aDarkMode ? white : black, // Fg color (texts)
-      rgb(130, 130, 130), // Axis color
+      rgb(130, 130, 130), // Axis color [data]
       ...TRACE_COLORS,
     ];
   }
