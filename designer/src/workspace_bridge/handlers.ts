@@ -17,6 +17,7 @@ import {
   cloudCatalog,
   cloudMemberships,
   cloudSetDeleted,
+  cloudSetArchived,
   cloudSetLocked,
 } from '../cloud/cloudStore.js';
 import { shareUrlFor } from '../cloud/invites.js';
@@ -120,6 +121,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
   const teamOf = new Map(teamRows.map((t) => [t.uid, t.team_id]));
   const binned = new Set(rows.filter((r) => r.deletedAt !== undefined).map((r) => r.uid));
   const locked = new Set(rows.filter((r) => r.lockedAt !== undefined).map((r) => r.uid));
+  const archived = new Set(rows.filter((r) => r.archivedAt !== undefined).map((r) => r.uid));
   const metaById = new Map(meta.map((m) => [m.id, m]));
   const out: BridgeProject[] = [];
   for (const p of local) {
@@ -138,6 +140,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
       onDevice: true,
       inCloud: m.baseVersion !== undefined,
       ...(locked.has(m.cloudUid) ? { locked: true } : {}),
+      ...(archived.has(m.cloudUid) ? { archived: true } : {}),
       ...(teamOf.has(m.cloudUid) ? { team: teamOf.get(m.cloudUid)! } : {}),
       fileCount: p.fileCount,
       bytes: p.bytes,
@@ -155,6 +158,7 @@ export async function listWorkspaceProjects(userId: string | null): Promise<Brid
         onDevice: false,
         inCloud: true,
         ...(locked.has(c.uid) ? { locked: true } : {}),
+        ...(archived.has(c.uid) ? { archived: true } : {}),
         ...(teamOf.has(c.uid) ? { team: teamOf.get(c.uid)! } : {}),
       });
     }
@@ -388,6 +392,13 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
       needCloud(ctx);
       // Owner-only, and refused by the database otherwise; the list says it at once.
       await cloudSetLocked(r.uid, r.locked);
+      return null;
+    }
+
+    case 'archive': {
+      needCloud(ctx);
+      // Owner-only, and refused by the database otherwise; archived is locked with it.
+      await cloudSetArchived(r.uid, r.archived);
       return null;
     }
 

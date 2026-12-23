@@ -132,6 +132,22 @@ describe('what counts as a request', () => {
     expect(parseEnvelope(env({ op: 'lock', uid: 'nope', locked: true }))).toBeNull();
   });
 
+  it('archives or unarchives one real uid, and says which as a boolean', () => {
+    expect(parseEnvelope(env({ op: 'archive', uid: UID, archived: true, x: 1 }))?.request).toEqual({
+      op: 'archive',
+      uid: UID,
+      archived: true,
+    });
+    expect(parseEnvelope(env({ op: 'archive', uid: UID, archived: false }))?.request).toEqual({
+      op: 'archive',
+      uid: UID,
+      archived: false,
+    });
+    expect(parseEnvelope(env({ op: 'archive', uid: UID, archived: 'true' }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'archive', uid: UID, locked: true }))).toBeNull();
+    expect(parseEnvelope(env({ op: 'archive', uid: 'nope', archived: true }))).toBeNull();
+  });
+
   it("reads a team's name and introduction as EasyEDA bounds them, and its invitations", () => {
     const T = '11111111-1111-4111-8111-111111111111';
     const ok = { op: 'teamCreate', name: '  Power team ', intro: 'x'.repeat(200), invites: [] };

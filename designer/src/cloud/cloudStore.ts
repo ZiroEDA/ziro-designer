@@ -243,6 +243,14 @@ export async function cloudSetLocked(uid: string, locked: boolean): Promise<void
   setProjectLocked(uid, locked);
 }
 
+/** Archives or unarchives a project: archived is locked, and unarchiving unlocks it. */
+export async function cloudSetArchived(uid: string, archived: boolean): Promise<void> {
+  const be = need();
+  if (!be.setArchived) throw new Error('This server cannot archive a project.');
+  await be.setArchived(uid, archived ? new Date().toISOString() : null);
+  setProjectLocked(uid, archived);
+}
+
 /**
  * The signed-in user's role on every project shared with them, by `uid`.
  *
@@ -268,6 +276,8 @@ export async function cloudCatalog(): Promise<
     deletedAt?: number;
     /** When its owner locked it; absent while it is unlocked. */
     lockedAt?: number;
+    /** When its owner archived it; absent while it is not archived. */
+    archivedAt?: number;
   }[]
 > {
   const be = need();
@@ -285,6 +295,7 @@ export async function cloudCatalog(): Promise<
     const at = r.updated_at ? Date.parse(r.updated_at) : Number.NaN;
     const binned = r.deleted_at ? Date.parse(r.deleted_at) : Number.NaN;
     const lockedAt = r.locked_at ? Date.parse(r.locked_at) : Number.NaN;
+    const archivedAt = r.archived_at ? Date.parse(r.archived_at) : Number.NaN;
     return {
       id: r.id,
       ...(r.uid ? { uid: r.uid } : {}),
@@ -293,6 +304,7 @@ export async function cloudCatalog(): Promise<
       updatedAt: Number.isFinite(at) ? at : null,
       ...(Number.isFinite(binned) ? { deletedAt: binned } : {}),
       ...(Number.isFinite(lockedAt) ? { lockedAt } : {}),
+      ...(Number.isFinite(archivedAt) ? { archivedAt } : {}),
     };
   });
   return named.filter((r) => r.name !== '');

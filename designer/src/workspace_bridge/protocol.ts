@@ -51,6 +51,8 @@ export interface BridgeProject {
   inCloud: boolean;
   /** Locked by its owner: the account takes no change to it until it is unlocked. */
   locked?: boolean;
+  /** Archived by its owner: in the Archived list, and locked until it is unarchived. */
+  archived?: boolean;
   /** The team it is in: every member of the team is a member of it. */
   team?: string;
   fileCount?: number;
@@ -219,6 +221,7 @@ export type BridgeRequest =
   | { op: 'restore'; uid: string }
   | { op: 'purge'; uid: string }
   | { op: 'lock'; uid: string; locked: boolean }
+  | { op: 'archive'; uid: string; archived: boolean }
   | { op: 'teams' }
   | {
       op: 'teamCreate';
@@ -410,6 +413,10 @@ function parseRequest(r: Record<string, unknown>): BridgeRequest | null {
     case 'lock':
       return isUid(r.uid) && typeof r.locked === 'boolean'
         ? { op: 'lock', uid: r.uid, locked: r.locked }
+        : null;
+    case 'archive':
+      return isUid(r.uid) && typeof r.archived === 'boolean'
+        ? { op: 'archive', uid: r.uid, archived: r.archived }
         : null;
     case 'teams':
     case 'teamSync':

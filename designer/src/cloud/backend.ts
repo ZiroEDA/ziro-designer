@@ -167,6 +167,8 @@ export interface CatalogRow {
   deleted_at?: string | null;
   /** When its owner locked it; null or absent while it is unlocked. */
   locked_at?: string | null;
+  /** When its owner archived it (20261223160000_project_archive.sql); an archived row is locked. */
+  archived_at?: string | null;
 }
 
 /**
@@ -332,6 +334,8 @@ export interface CloudBackend {
    * database refuses every change to it. Owner-only, by the same trigger.
    */
   setLocked?(uid: string, at: string | null): Promise<void>;
+  /** Archive (a time) or unarchive (null) by uid: the owner's; it locks and unlocks with it. */
+  setArchived?(uid: string, at: string | null): Promise<void>;
 
   /**
    * Who is on a project: the owner and every member, by address.

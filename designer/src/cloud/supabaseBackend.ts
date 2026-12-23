@@ -157,7 +157,14 @@ export function supabaseBackend(): CloudBackend {
       // then lists what is on the device, as it did before this existed.
       let res = await db
         .from('projects')
-        .select('id, uid, user_id, version, name, enc_meta, updated_at, deleted_at, locked_at');
+        .select(
+          'id, uid, user_id, version, name, enc_meta, updated_at, deleted_at, locked_at, archived_at',
+        );
+      // Before the archive migration: nothing is archived, so the rows without that column.
+      if (res.error && isMissingColumn(res.error))
+        res = await db
+          .from('projects')
+          .select('id, uid, user_id, version, name, enc_meta, updated_at, deleted_at, locked_at');
       // Before the lock migration: nothing is locked, so the rows without that column.
       if (res.error && isMissingColumn(res.error))
         res = await db
@@ -256,6 +263,19 @@ export function supabaseBackend(): CloudBackend {
         .select('uid');
       if (error) throw new Error(`${at ? 'lock' : 'unlock'} ${uid}: ${error.message}`);
       if (!data?.length) throw new Error('Only the owner of a project can lock or unlock it.');
+    },
+
+    async setArchived(uid, at) {
+      // Locked with it, in the one write: the database refuses an archived row that is not
+      // locked, so neither half can land alone.
+      const { data, error } = await db
+        .from('projects')
+        .update({ archived_at: at, locked_at: at })
+        .eq('uid', uid)
+        .select('uid');
+      if (error) throw new Error(`${at ? 'archive' : 'unarchive'} ${uid}: ${error.message}`);
+      if (!data?.length)
+        throw new Error('Only the owner of a project can archive or unarchive it.');
     },
 
     async setLinkAccess(uid, role) {
