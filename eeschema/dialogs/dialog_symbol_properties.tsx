@@ -11,8 +11,8 @@
  * mirror, pin text), Attributes and the hand-off buttons. Pin Functions: the pins of the chosen
  * unit with their alternate assignments. Embedded Files: the library symbol's files, shown.
  *
- * Not here: DIALOG_SIM_MODEL behind "Simulation Model..." (the simulator is not in this build),
- * PANEL_EMBEDDED_FILES' add / remove / export, and KIUI::SelectReferenceNumber on first focus.
+ * Not here: PANEL_EMBEDDED_FILES' add / remove / export, and KIUI::SelectReferenceNumber on first
+ * focus.
  */
 import { type JSX, useReducer, useState } from 'react';
 import { DisplayErrorMessage } from '@ziroeda/common/confirm.js';
@@ -28,6 +28,12 @@ import { GRID_CELL_COMBOBOX } from '@ziroeda/common/widgets/grid_combobox.js';
 import { GRID_CELL_ICON_TEXT_RENDERER } from '@ziroeda/common/widgets/grid_icon_text_helpers.js';
 import type { GRID_TEXT_BUTTON_HOST } from '@ziroeda/common/widgets/grid_text_button_helpers.js';
 import { WX_GRID, WX_GRID_TABLE_BASE } from '@ziroeda/common/widgets/wx_grid.js';
+import {
+  CopyFieldsForSimModel,
+  DIALOG_SIM_MODEL,
+  DialogSimModel,
+  TakeSimModelFields,
+} from './dialog_sim_model.js';
 import { DIALOG_SYMBOL_PROPERTIES_BASE } from './dialog_symbol_properties_base.js';
 import {
   type wxAttrKind,
@@ -770,6 +776,18 @@ export class DIALOG_SYMBOL_PROPERTIES {
     );
   }
 
+  /** `OnEditSpiceModel`: the dialog it opens; null when a cell edit will not end. */
+  OnEditSpiceModel(): DIALOG_SIM_MODEL | null {
+    const fields = CopyFieldsForSimModel(this.m_fieldsGrid, this.m_fields);
+
+    return fields && new DIALOG_SIM_MODEL(this.m_parent, this.m_symbol, fields);
+  }
+
+  OnSpiceModelEdited(aDialog: DIALOG_SIM_MODEL): void {
+    TakeSimModelFields(this.m_fieldsGrid, this.m_fields, aDialog.m_fields);
+    this.OnModify();
+  }
+
   /**
    * `OnEditSymbol` / `OnEditLibrarySymbol` / `OnUpdateSymbol` / `OnExchangeSymbol`: apply the
    * dialog, then end with the hand-off for SCH_EDIT_TOOL to act on; null when the apply failed.
@@ -867,6 +885,7 @@ export function DialogSymbolProperties({
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [page, setPage] = useState(0);
   const [v, setV] = useState(initial);
+  const [simModel, setSimModel] = useState<DIALOG_SIM_MODEL | null>(null);
   const set = (patch: Partial<SYMBOL_DIALOG_VALUES>): void => setV((s) => ({ ...s, ...patch }));
   const check = (aKey: keyof SYMBOL_DIALOG_VALUES) => ({
     value: v[aKey] as boolean,
@@ -884,73 +903,86 @@ export function DialogSymbolProperties({
   };
 
   return (
-    <DIALOG_SYMBOL_PROPERTIES_BASE
-      title={dlg.m_title}
-      selection={page}
-      // OnPageChanging: a pending cell edit must commit first.
-      onPageChanging={() => dlg.FieldsGrid().CommitPendingChanges()}
-      onPageChanged={setPage}
-      m_fieldsGrid={
-        <WxGridView
-          grid={dlg.FieldsGrid()}
-          columns={FIELD_COLUMNS}
-          flexCol={FIELDS_DATA_COL_ORDER.FDC_VALUE}
-          ariaLabel={_('Fields')}
+    <>
+      <DIALOG_SYMBOL_PROPERTIES_BASE
+        title={dlg.m_title}
+        selection={page}
+        // OnPageChanging: a pending cell edit must commit first.
+        onPageChanging={() => dlg.FieldsGrid().CommitPendingChanges()}
+        onPageChanged={setPage}
+        m_fieldsGrid={
+          <WxGridView
+            grid={dlg.FieldsGrid()}
+            columns={FIELD_COLUMNS}
+            flexCol={FIELDS_DATA_COL_ORDER.FDC_VALUE}
+            ariaLabel={_('Fields')}
+          />
+        }
+        onAddField={fieldAction(() => dlg.OnAddField())}
+        onMoveUp={fieldAction(() => dlg.OnMoveUp())}
+        onMoveDown={fieldAction(() => dlg.OnMoveDown())}
+        onDeleteField={fieldAction(() => dlg.OnDeleteField())}
+        unitChoices={dlg.m_unitChoices}
+        m_unitChoice={{
+          value: v.unit,
+          enabled: v.unit >= 0,
+          onChange: (i) => {
+            set({ unit: i });
+            dlg.OnUnitChoice(i);
+            redraw();
+          },
+        }}
+        bodyStyleChoices={dlg.m_bodyStyleChoices}
+        m_bodyStyleChoice={{
+          value: v.bodyStyle,
+          enabled: v.bodyStyle >= 0,
+          onChange: (i) => set({ bodyStyle: i }),
+        }}
+        m_orientationCtrl={{ value: v.orientation, onChange: (i) => set({ orientation: i }) }}
+        m_mirrorCtrl={{ value: v.mirror, onChange: (i) => set({ mirror: i }) }}
+        m_ShowPinNumButt={check('showPinNumbers')}
+        m_ShowPinNameButt={check('showPinNames')}
+        m_cbExcludeFromSim={check('excludeFromSim')}
+        m_cbExcludeFromBom={check('excludeFromBom')}
+        m_cbExcludeFromBoard={check('excludeFromBoard')}
+        m_cbExcludeFromPosFiles={check('excludeFromPosFiles')}
+        m_cbDNP={check('dnp')}
+        onUpdateSymbol={() => end(SYMBOL_PROPS_RETVALUE.SYMBOL_PROPS_WANT_UPDATE_SYMBOL)}
+        onExchangeSymbol={() => end(SYMBOL_PROPS_RETVALUE.SYMBOL_PROPS_WANT_EXCHANGE_SYMBOL)}
+        onEditSymbol={() => end(SYMBOL_PROPS_RETVALUE.SYMBOL_PROPS_EDIT_SCHEMATIC_SYMBOL)}
+        onEditLibrarySymbol={() => end(SYMBOL_PROPS_RETVALUE.SYMBOL_PROPS_EDIT_LIBRARY_SYMBOL)}
+        editSymbolEnabled={dlg.m_canEditSymbol}
+        // m_pinTablePage->Disable() for a multi-body-style symbol: no table, and the tooltip.
+        m_pinGrid={
+          dlg.PinModel() ? (
+            <WxGridView grid={dlg.PinGrid()} columns={PIN_COLUMNS} ariaLabel={_('Pin functions')} />
+          ) : null
+        }
+        {...(dlg.m_pinsDisabled
+          ? {
+              pinTablePageTip: _(
+                'Alternate pin assignments are not available for symbols with multiple body styles.',
+              ),
+            }
+          : {})}
+        m_tcLibraryID={dlg.m_libraryId}
+        spiceFieldsShown={!dlg.m_isPower}
+        onEditSpiceModel={() => setSimModel(dlg.OnEditSpiceModel())}
+        onOK={() => {
+          if (dlg.TransferDataFromWindow(v)) onClose(wxID_OK);
+        }}
+        onCancel={onCancel}
+      />
+      {simModel && (
+        <DialogSimModel
+          dlg={simModel}
+          onOk={() => {
+            dlg.OnSpiceModelEdited(simModel);
+            setSimModel(null);
+          }}
+          onCancel={() => setSimModel(null)}
         />
-      }
-      onAddField={fieldAction(() => dlg.OnAddField())}
-      onMoveUp={fieldAction(() => dlg.OnMoveUp())}
-      onMoveDown={fieldAction(() => dlg.OnMoveDown())}
-      onDeleteField={fieldAction(() => dlg.OnDeleteField())}
-      unitChoices={dlg.m_unitChoices}
-      m_unitChoice={{
-        value: v.unit,
-        enabled: v.unit >= 0,
-        onChange: (i) => {
-          set({ unit: i });
-          dlg.OnUnitChoice(i);
-          redraw();
-        },
-      }}
-      bodyStyleChoices={dlg.m_bodyStyleChoices}
-      m_bodyStyleChoice={{
-        value: v.bodyStyle,
-        enabled: v.bodyStyle >= 0,
-        onChange: (i) => set({ bodyStyle: i }),
-      }}
-      m_orientationCtrl={{ value: v.orientation, onChange: (i) => set({ orientation: i }) }}
-      m_mirrorCtrl={{ value: v.mirror, onChange: (i) => set({ mirror: i }) }}
-      m_ShowPinNumButt={check('showPinNumbers')}
-      m_ShowPinNameButt={check('showPinNames')}
-      m_cbExcludeFromSim={check('excludeFromSim')}
-      m_cbExcludeFromBom={check('excludeFromBom')}
-      m_cbExcludeFromBoard={check('excludeFromBoard')}
-      m_cbExcludeFromPosFiles={check('excludeFromPosFiles')}
-      m_cbDNP={check('dnp')}
-      onUpdateSymbol={() => end(SYMBOL_PROPS_RETVALUE.SYMBOL_PROPS_WANT_UPDATE_SYMBOL)}
-      onExchangeSymbol={() => end(SYMBOL_PROPS_RETVALUE.SYMBOL_PROPS_WANT_EXCHANGE_SYMBOL)}
-      onEditSymbol={() => end(SYMBOL_PROPS_RETVALUE.SYMBOL_PROPS_EDIT_SCHEMATIC_SYMBOL)}
-      onEditLibrarySymbol={() => end(SYMBOL_PROPS_RETVALUE.SYMBOL_PROPS_EDIT_LIBRARY_SYMBOL)}
-      editSymbolEnabled={dlg.m_canEditSymbol}
-      // m_pinTablePage->Disable() for a multi-body-style symbol: no table, and the tooltip.
-      m_pinGrid={
-        dlg.PinModel() ? (
-          <WxGridView grid={dlg.PinGrid()} columns={PIN_COLUMNS} ariaLabel={_('Pin functions')} />
-        ) : null
-      }
-      {...(dlg.m_pinsDisabled
-        ? {
-            pinTablePageTip: _(
-              'Alternate pin assignments are not available for symbols with multiple body styles.',
-            ),
-          }
-        : {})}
-      m_tcLibraryID={dlg.m_libraryId}
-      spiceFieldsShown={!dlg.m_isPower}
-      onOK={() => {
-        if (dlg.TransferDataFromWindow(v)) onClose(wxID_OK);
-      }}
-      onCancel={onCancel}
-    />
+      )}
+    </>
   );
 }

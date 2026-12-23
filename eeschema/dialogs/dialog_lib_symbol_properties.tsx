@@ -10,8 +10,7 @@
  * The control state is {@link LIB_SYMBOL_PROPS_STATE}, changed only by the ported handlers; the
  * grids and the filter list are their wx models, edited in place.
  *
- * Not here: DIALOG_SIM_MODEL behind "Edit Simulation Model..." (the simulator is not in this
- * build); FIELDS_GRID_TRICKS (the fields grid takes GRID_TRICKS' keys, as the schematic dialog's
+ * Not here: FIELDS_GRID_TRICKS (the fields grid takes GRID_TRICKS' keys, as the schematic dialog's
  * does); the inherited embedded files PANEL_EMBEDDED_FILES lists below the symbol's own; the cell
  * editors' validators in OnGridCellChanging (FIELDS_GRID_TABLE validates on SetValue);
  * resetSize() and the remembered dialog size.
@@ -36,7 +35,7 @@ import {
 import { GetFieldValidationErrorMessage } from '@ziroeda/common/validators.js';
 import {
   LISTBOX_TRICKS,
-  LISTBOX_TRICKS_ID,
+  type LISTBOX_TRICKS_ID,
   LISTBOX_TRICKS_MENU,
 } from '@ziroeda/common/widgets/listbox_tricks.js';
 import type { GRID_TEXT_BUTTON_HOST } from '@ziroeda/common/widgets/grid_text_button_helpers.js';
@@ -67,6 +66,12 @@ import { SCH_FIELD } from '../sch_field.js';
 import { UNDO_REDO } from '@ziroeda/common/undo_redo_container.js';
 import type { SYMBOL_EDIT_FRAME } from '../symbol_editor/symbol_edit_frame.js';
 import { DIALOG_LIB_SYMBOL_PROPERTIES_BASE } from './dialog_lib_symbol_properties_base.js';
+import {
+  CopyFieldsForSimModel,
+  DIALOG_SIM_MODEL,
+  DialogSimModel,
+  TakeSimModelFields,
+} from './dialog_sim_model.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
 
@@ -850,6 +855,18 @@ export class DIALOG_LIB_SYMBOL_PROPERTIES {
     });
   }
 
+  /** `OnEditSpiceModel`: the dialog it opens; null when a cell edit will not end. */
+  OnEditSpiceModel(): DIALOG_SIM_MODEL | null {
+    const fields = CopyFieldsForSimModel(this.m_grid, this.m_fields);
+
+    return fields && new DIALOG_SIM_MODEL(this.m_Parent, this.m_libEntry, fields);
+  }
+
+  OnSpiceModelEdited(aDialog: DIALOG_SIM_MODEL): void {
+    TakeSimModelFields(this.m_grid, this.m_fields, aDialog.m_fields);
+    this.OnModify();
+  }
+
   /** `OnDeleteField()`: the mandatory rows stay. */
   OnDeleteField(): void {
     this.m_grid.OnDeleteRows(
@@ -1179,6 +1196,7 @@ export function DialogLibSymbolProperties({
     return dlg.OnUpdateUI();
   });
   const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const [simModel, setSimModel] = useState<DIALOG_SIM_MODEL | null>(null);
   const [textEntry, setTextEntry] = useState<{
     label: string;
     caption: string;
@@ -1372,6 +1390,7 @@ export function DialogLibSymbolProperties({
           />
         }
         spiceFieldsShown={state.spiceFieldsShown}
+        onEditSpiceModel={() => setSimModel(dlg.OnEditSpiceModel())}
         readOnly={state.readOnly}
         onOK={() => {
           void (async () => {
@@ -1387,6 +1406,17 @@ export function DialogLibSymbolProperties({
         // OnCancelButtonClick: EndQuasiModal( wxID_CANCEL )
         onCancel={() => close(wxID_CANCEL)}
       />
+      {simModel && (
+        <DialogSimModel
+          dlg={simModel}
+          onOk={() => {
+            dlg.OnSpiceModelEdited(simModel);
+            setSimModel(null);
+            update();
+          }}
+          onCancel={() => setSimModel(null)}
+        />
+      )}
       {textEntry && (
         <WX_TEXT_ENTRY_DIALOG
           label={textEntry.label}

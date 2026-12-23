@@ -11,7 +11,8 @@ import { type JSX, useLayoutEffect, useReducer } from 'react';
 import type { wxCheckBox } from './checkbox.js';
 import { CheckListBox, type wxCheckListBox } from './checklst.js';
 import type { wxChoice } from './choice.js';
-import { CheckBox, Choice, TextCtrl } from './controls.js';
+import { CheckBox, Choice, RadioButton, TextCtrl } from './controls.js';
+import type { wxRadioButton } from './radiobut.js';
 import type { wxTextCtrl } from './textctrl.js';
 
 /** Redraw the calling component whenever \a aControl changes. */
@@ -30,6 +31,7 @@ export function useControl(aControl: {
 export function TextCtrlView({
   ctrl,
   disabled,
+  onText,
   ...rest
 }: {
   ctrl: wxTextCtrl;
@@ -39,6 +41,8 @@ export function TextCtrlView({
   multiLine?: boolean;
   className?: string;
   minWidthText?: string;
+  /** `wxEVT_TEXT`, for what the user types. */
+  onText?: () => void;
   onEnter?: () => void;
   onBlur?: () => void;
   autoFocus?: boolean;
@@ -48,7 +52,10 @@ export function TextCtrlView({
     <TextCtrl
       {...rest}
       value={ctrl.GetValue()}
-      onChange={(text) => ctrl.SetValue(text)}
+      onChange={(text) => {
+        ctrl.SetValue(text);
+        onText?.();
+      }}
       disabled={disabled || !ctrl.IsEnabled()}
     />
   );
@@ -101,6 +108,32 @@ export function CheckBoxView({
       onChange={(on) => {
         ctrl.SetValue(on);
         onClick?.();
+      }}
+    />
+  );
+}
+
+export function RadioButtonView({
+  ctrl,
+  name,
+  onSelect,
+}: {
+  ctrl: wxRadioButton;
+  /** The same for every button of the group. */
+  name: string;
+  /** `wxEVT_RADIOBUTTON`. */
+  onSelect?: () => void;
+}): JSX.Element {
+  useControl(ctrl);
+  return (
+    <RadioButton
+      name={name}
+      label={ctrl.GetLabel()}
+      checked={ctrl.GetValue()}
+      disabled={!ctrl.IsEnabled()}
+      onChange={() => {
+        ctrl.SetValue(true);
+        onSelect?.();
       }}
     />
   );

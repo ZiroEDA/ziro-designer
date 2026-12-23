@@ -16,3 +16,8 @@
   min-width: 100%;
   box-sizing: border-box;
 }
+
+/* `Enable( false )`: GTK's insensitive tree view. */
+.ze-gridlist.ze-listbox-disabled {
+  color: var(--ctl-fg-disabled);
+}

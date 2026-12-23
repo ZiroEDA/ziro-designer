@@ -119,6 +119,8 @@ export interface WxListBoxProps {
    * under the last row fires it too; \a aRow is HitTest()'s answer for those that ask.
    */
   onDoubleClick?: (aRow: number) => void;
+  /** `Enable( false )`: greyed, and no row can be picked. */
+  disabled?: boolean;
   /** `wxNO_BORDER`: the scrolled window's frame is not drawn. */
   noBorder?: boolean;
   /** The list took the focus (`HasFocus()` is what `OnCharHook` asks). */
@@ -144,6 +146,7 @@ export function WxListBox({
   onSelectRows,
   onContextMenu,
   onDoubleClick,
+  disabled = false,
   noBorder = false,
   onFocus,
   onBlur,
@@ -157,6 +160,8 @@ export function WxListBox({
   const isSelected = (i: number): boolean =>
     selections ? selections.includes(i) : i === selection;
   const pick = (i: number, e: MouseEvent): void => {
+    if (disabled) return;
+
     if (!selections) {
       onSelect?.(i);
       return;
@@ -195,6 +200,7 @@ export function WxListBox({
 
   const classes = ['ze-gridlist', 'ze-listbox'];
   if (noBorder) classes.push('ze-listbox-noborder');
+  if (disabled) classes.push('ze-listbox-disabled');
   if (className) classes.push(className);
 
   return (
@@ -203,8 +209,9 @@ export function WxListBox({
       className={classes.join(' ')}
       role="listbox"
       aria-label={ariaLabel}
+      aria-disabled={disabled || undefined}
       data-testid={testId}
-      tabIndex={0}
+      tabIndex={disabled ? -1 : 0}
       onFocus={onFocus}
       onBlur={onBlur}
       onKeyDown={onKeyDown}

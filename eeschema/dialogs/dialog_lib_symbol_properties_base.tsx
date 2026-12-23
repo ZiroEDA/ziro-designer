@@ -123,6 +123,7 @@ export interface DIALOG_LIB_SYMBOL_PROPERTIES_BASE_PROPS {
 
   /** `m_spiceFieldsButton->Show()`. */
   spiceFieldsShown: boolean;
+  onEditSpiceModel: () => void;
   /** "Read Only": OK relabelled and disabled for a legacy library's symbol. */
   readOnly: boolean;
   onOK: () => void;
@@ -574,12 +575,7 @@ export function DIALOG_LIB_SYMBOL_PROPERTIES_BASE(
           <BoxSizer orient={wxHORIZONTAL}>
             <StretchSpacer />
             <SizerItem flag={wxEXPAND | wxALL} border={5} shown={p.spiceFieldsShown}>
-              {/* DIALOG_SIM_MODEL is not ported. */}
-              <Button
-                label={_('Edit Simulation Model...')}
-                disabled
-                title={_('The simulator is not available in this build')}
-              />
+              <Button label={_('Edit Simulation Model...')} onClick={p.onEditSpiceModel} />
             </SizerItem>
             <Spacer width={0} height={0} flag={wxEXPAND | wxRIGHT | wxLEFT} border={15} />
             <SizerItem flag={wxEXPAND | wxALL} border={5}>

@@ -96,6 +96,7 @@ export interface DIALOG_SYMBOL_PROPERTIES_BASE_PROPS {
   m_tcLibraryID: string;
   /** `m_spiceFieldsButton->Hide()` for a power symbol. */
   spiceFieldsShown: boolean;
+  onEditSpiceModel: () => void;
   onOK: () => void;
   onCancel: () => void;
 }
@@ -371,12 +372,7 @@ export function DIALOG_SYMBOL_PROPERTIES_BASE(p: DIALOG_SYMBOL_PROPERTIES_BASE_P
               border={15}
               shown={p.spiceFieldsShown}
             >
-              {/* DIALOG_SIM_MODEL is not ported. */}
-              <Button
-                label={_('Simulation Model...')}
-                disabled
-                title={_('The simulator is not available in this build')}
-              />
+              <Button label={_('Simulation Model...')} onClick={p.onEditSpiceModel} />
             </SizerItem>
             <SizerItem flag={wxALIGN_CENTER_VERTICAL | wxALL} border={5}>
               {/* m_stdDialogButtonSizer: OK, Cancel */}

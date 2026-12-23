@@ -343,3 +343,46 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+
+/* A wxPropertyGridManager: the same grid with a header over more than two columns, whose widths are
+   the proportions its owner sets (`SetColumnProportion`). */
+.ze-pgrid-mgr {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+.ze-pgrid-header {
+  display: grid;
+  grid-template-columns: var(--pgrid-columns);
+  flex: 0 0 auto;
+  /* The rows' margin, and the frame round the grid. */
+  padding: 0 1px 0 16px;
+  background: var(--content-bg);
+  color: var(--chrome-fg);
+}
+.ze-pgrid-header > span {
+  padding: 2px 5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ze-pgrid-mgr > .ze-pgrid {
+  overflow-y: scroll;
+  outline: none;
+}
+.ze-pgrid-cells {
+  display: grid;
+  grid-template-columns: var(--pgrid-columns);
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+}
+.ze-pgrid-cells > .ze-pgrid-name {
+  display: flex;
+  align-items: center;
+}
+/* `GetSelectionBackgroundColour()` is wxSYS_COLOUR_HIGHLIGHT. */
+.ze-pgrid-row[aria-selected="true"] .ze-pgrid-name {
+  background: var(--chrome-active);
+}

@@ -20,6 +20,7 @@ export class wxListBox {
   private m_ensureVisible = wxNOT_FOUND;
   private m_hasFocus = false;
   private m_focusRequested = false;
+  private m_enabled = true;
 
   /** @param aMultiple `wxLB_MULTIPLE`. */
   constructor(readonly m_multiple = false) {}
@@ -31,6 +32,15 @@ export class wxListBox {
 
   private changed(): void {
     this.m_onChange?.();
+  }
+
+  Enable(aEnable = true): void {
+    this.m_enabled = aEnable;
+    this.changed();
+  }
+
+  IsEnabled(): boolean {
+    return this.m_enabled;
   }
 
   GetCount(): number {
