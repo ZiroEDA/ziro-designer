@@ -71,13 +71,14 @@ export function TunerSliderBase({ tuner }: { tuner: TUNER_SLIDER }): JSX.Element
                   />
                 </SizerItem>
                 <SizerItem flag={CENTER | wxRIGHT} border={5}>
-                  <StaticText label={_('Steps')} />
+                  <StaticText label={_('Steps')} disabled={tuner.IsDirect()} />
                 </SizerItem>
                 <SizerItem flag={CENTER} border={5}>
                   <SpinCtrl
                     value={tuner.GetStepCount()}
                     min={2}
                     max={100}
+                    disabled={tuner.IsDirect()}
                     ariaLabel={_('Steps')}
                     onChange={(n) => tuner.onStepsChanged(n)}
                   />

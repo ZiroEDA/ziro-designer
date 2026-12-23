@@ -2645,6 +2645,12 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
 }
 /* wx Panel background="3dlight": wxSYS_COLOUR_3DLIGHT, which measures the same as 3DFACE here
    (see BACKGROUND_JOB_PANEL below), so --content-bg. */
+/* A wxPanel in a sizer is as wide as its item and has its window's face; the docked pane's width and
+   body colour above are not a panel's own. */
+.ze-szi > .ze-panel:not(.bg-3dlight) {
+  width: auto;
+  background: none;
+}
 .ze-panel.bg-3dlight {
   background: var(--content-bg);
 }
@@ -2659,6 +2665,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
    being sized and the slot once it is laid out, the best size and then the stretch. */
 .ze-textctrl {
   width: var(--ctl-entry-width);
+  min-height: var(--ctl-height);
   box-sizing: border-box;
 }
 .ze-szi-across > .ze-textctrl {
@@ -13493,6 +13500,9 @@ td.ze-grid-bool {
   display: flex;
   min-height: 0;
   overflow: auto;
+}
+.ze-sim-tuners > * {
+  flex: none; /* `Add( tuner )`: its minimum size, never less */
 }
 /* A window that is the whole of a splitter's pane fills it, as a wxWindow of the splitter does. */
 .ze-wxsplitter-pane > textarea {
