@@ -5,12 +5,14 @@
  * `eeschema/netlist_exporters/netlist_exporter_spice.{h,cpp}` (`NETLIST_EXPORTER_SPICE`): the
  * schematic as a SPICE netlist, for the simulator and for File > Export Netlist.
  *
- * Pending: the IBIS cache files (`SIM_MODEL_IBIS`), which come with kibis.
+ * An IBIS model is a cache file the netlist includes. Upstream writes it as it reads the symbol,
+ * simulating as needed; here it stays empty until `WriteIbisModels`, which a simulator calls.
  */
 import { ExpandEnvVarSubstitutions } from '@ziroeda/common/common.js';
 import { ResolveFile } from '@ziroeda/common/env_paths.js';
 import { IO_ERROR } from '@ziroeda/common/exceptions.js';
 import { MARKUP_PARSER, type NODE } from '@ziroeda/common/markup_parser.js';
+import { PATHS } from '@ziroeda/common/paths.js';
 import { Pgm } from '@ziroeda/common/pgm_base.js';
 import {
   type Reporter,
@@ -22,6 +24,7 @@ import { unescapeString } from '@ziroeda/common/string_utils.js';
 import { FIELD_T } from '@ziroeda/common/template_fieldnames.js';
 import { KICAD_T } from '@ziroeda/core/typeinfo.js';
 import { parse, parse_error } from '@ziroeda/pegtl';
+import { wxGetTempDir, wxWriteFileSync } from '@ziroeda/wx/filefn.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
 import { GetFieldValue, SCH_FIELD } from '../sch_field.js';
@@ -30,8 +33,10 @@ import type { SCH_SYMBOL } from '../sch_symbol.js';
 import type { SCH_TEXT } from '../sch_text.js';
 import type { SCH_TEXTBOX } from '../sch_textbox.js';
 import type { SCHEMATIC } from '../schematic.js';
+import type { KIBIS_SIMULATE } from '../sim/kibis/kibis.js';
 import { SIM_LIB_MGR } from '../sim/sim_lib_mgr.js';
 import { SIM_LIBRARY_SPICE } from '../sim/sim_library_spice.js';
+import { SIM_MODEL_IBIS, SPICE_GENERATOR_IBIS } from '../sim/sim_model_ibis.js';
 import { SIM_MODEL_RAW_SPICE } from '../sim/sim_model_raw_spice.js';
 import { SIM_NODES_FORMAT_FIELD, SIM_PINS_FIELD } from '../sim/sim_model_types.js';
 import { nodeSequenceGrammar, spiceUnitSelector } from '../sim/sim_xspice_parser.js';
@@ -118,6 +123,8 @@ export class NETLIST_EXPORTER_SPICE extends NETLIST_EXPORTER_BASE {
   /** include directives found in symbols */
   private readonly m_rawIncludes = new Set<string>();
   private readonly m_nets = new Set<string>();
+  /** The IBIS models' cache files, and what writes the text of each. */
+  private readonly m_ibisFiles = new Map<string, ReturnType<SPICE_GENERATOR_IBIS['IbisDevice']>>();
   /** Items representing schematic symbols in SPICE world. */
   private m_items: SPICE_ITEM[] = [];
 
@@ -178,6 +185,7 @@ export class NETLIST_EXPORTER_SPICE extends NETLIST_EXPORTER_BASE {
     this.m_modelNameGenerator.Clear();
     this.m_referencesAlreadyFound.Clear();
     this.m_libParts.clear();
+    this.m_ibisFiles.clear();
 
     for (const sheet of this.BuildSheetList(aNetlistOptions)) {
       for (const item of sheet.LastScreen()?.Items().OfType(KICAD_T.SCH_SYMBOL_T) ?? []) {
@@ -213,6 +221,18 @@ export class NETLIST_EXPORTER_SPICE extends NETLIST_EXPORTER_BASE {
           aReporter.Report(e.What(), RPT_SEVERITY_ERROR);
         }
       }
+    }
+
+    return !aReporter.HasMessageOfSeverity(RPT_SEVERITY_UNDEFINED | RPT_SEVERITY_ERROR);
+  }
+
+  /**
+   * Write the cache files of the IBIS models the netlist includes.
+   * @return True if none of them reported an error.
+   */
+  async WriteIbisModels(aSimulate: KIBIS_SIMULATE, aReporter: Reporter): Promise<boolean> {
+    for (const [path, write] of this.m_ibisFiles) {
+      wxWriteFileSync(path, new TextEncoder().encode(await write(aSimulate, aReporter)));
     }
 
     return !aReporter.HasMessageOfSeverity(RPT_SEVERITY_UNDEFINED | RPT_SEVERITY_ERROR);
@@ -389,7 +409,30 @@ export class NETLIST_EXPORTER_SPICE extends NETLIST_EXPORTER_BASE {
       const path = model.FindParam('lib')?.value ?? '';
 
       if (path !== '') this.m_rawIncludes.add(path);
+    } else if (model instanceof SIM_MODEL_IBIS) {
+      this.addIbisFile(model.SpiceGenerator() as SPICE_GENERATOR_IBIS, aItem);
     }
+  }
+
+  private addIbisFile(aGenerator: SPICE_GENERATOR_IBIS, aItem: SPICE_ITEM): void {
+    let cacheDir = `${PATHS.GetUserCachePath()}ibis/`;
+
+    // A page's cache directory cannot be written; the temp directory can
+    if (!PATHS.EnsurePathExists(cacheDir)) cacheDir = `${wxGetTempDir()}/ibis/`;
+
+    const path = `${cacheDir}${aItem.refName}.cache`;
+
+    wxWriteFileSync(path, new Uint8Array(0));
+
+    this.m_ibisFiles.set(
+      path,
+      aGenerator.IbisDevice(
+        aItem,
+        (libPath, reporter) => this.m_libMgr.ResolveLibraryPath(libPath, reporter),
+        cacheDir,
+      ),
+    );
+    this.m_rawIncludes.add(path);
   }
 
   private readPinNumbers(aItem: SPICE_ITEM, aPins: readonly PIN_INFO[]): void {

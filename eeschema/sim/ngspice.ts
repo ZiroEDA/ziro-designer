@@ -124,6 +124,9 @@ export class NGSPICE extends SPICE_SIMULATOR {
       aModel.GetNetlist(aSimCommand, aSimOptions, formatter, aReporter)
     ) {
       await super.Attach(aModel, aSimCommand, aSimOptions, aInputPath, aReporter);
+
+      if (!(await this.writeIbisModels(aModel, aReporter))) return false;
+
       await this.updateNgspiceSettings();
       await this.LoadNetlist(formatter.GetString());
 
@@ -137,6 +140,26 @@ export class NGSPICE extends SPICE_SIMULATOR {
 
     await super.Attach(null, '', 0, '', aReporter);
     return false;
+  }
+
+  /**
+   * The IBIS models' cache files. What simulating them takes goes to a second simulator, as
+   * upstream's "ng-kibis", so that this one's circuit and messages are left alone.
+   */
+  private async writeIbisModels(
+    aModel: SPICE_CIRCUIT_MODEL,
+    aReporter: Reporter,
+  ): Promise<boolean> {
+    let kibis: NGSPICE | null = null;
+
+    try {
+      return await aModel.WriteIbisModels((netlist, outputFile) => {
+        kibis ??= new NGSPICE(this.m_createPort);
+        return kibis.ask<string>({ t: 'kibis', netlist, outputFile });
+      }, aReporter);
+    } finally {
+      (kibis as NGSPICE | null)?.dropPort();
+    }
   }
 
   override async LoadNetlist(aNetlist: string): Promise<boolean> {

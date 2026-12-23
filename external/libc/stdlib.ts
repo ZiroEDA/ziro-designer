@@ -104,6 +104,26 @@ export function strtodPrefix(s: string, start = 0): { value: number; end: number
 }
 
 /**
+ * `std::stod( s, &size )`: strtod's prefix and how much of `s` it took; null where it throws
+ * (nothing read, or out of range).
+ */
+export function stod(s: string): { value: number; size: number } | null {
+  const r = strtodPrefix(s, 0);
+
+  if (r === null) return null;
+
+  if (!Number.isFinite(r.value)) {
+    // strtod sets ERANGE on overflow only; an explicit "inf" is a value
+    const t = s.trimStart().replace(/^[+-]/, '').toLowerCase();
+    if (!t.startsWith('inf') && !t.startsWith('nan')) return null;
+  } else if (r.value !== 0 && Math.abs(r.value) < 2.2250738585072014e-308) {
+    return null; // underflow to a subnormal: ERANGE
+  }
+
+  return { value: r.value, size: r.end };
+}
+
+/**
  * `strtol( nptr, &endptr, 10 )`: the value and where it stopped, `end ===
  * start` when no digits were read (and the value 0).
  */

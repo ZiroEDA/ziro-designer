@@ -168,8 +168,8 @@ describe('no button is silently inert', () => {
     // `drawRuleArea` came off this list when SCH_RULE_AREA was implemented.
     // Three came off this list as they were built: `drawRuleArea`,
     // `syncAllSheetsPins` (an id typo, not a missing feature), and the two
-    // ellipse shapes.
-    expect(greyed).toEqual(['simulator']);
+    // ellipse shapes. `simulator`, the last, left with SIMULATOR_FRAME.
+    expect(greyed).toEqual([]);
   });
 });
 

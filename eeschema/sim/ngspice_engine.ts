@@ -18,6 +18,8 @@ export interface NGSPICE_FILE {
 export type NGSPICE_QUESTION =
   | { t: 'command'; command: string }
   | { t: 'circ'; netlist: string; files: NGSPICE_FILE[] }
+  /** A netlist that runs itself, for the text of the file it writes. It may `quit`. */
+  | { t: 'kibis'; netlist: string; outputFile: string }
   | { t: 'inputPath'; path: string }
   | { t: 'curPlot' }
   | { t: 'allVecs' }
@@ -115,6 +117,12 @@ export class NGSPICE_ENGINE {
     this.command(module, 'set noaskquit');
     this.command(module, 'set nomoremode');
 
+    // Without a display these print an error and go on; in WebAssembly the stand-in they call has
+    // the wrong signature, which ends the engine.
+    for (const plot of ['plot', 'iplot']) {
+      this.command(module, `alias ${plot} echo No graphics interface: ${plot}`);
+    }
+
     // reset and remcirc give an error if no circuit is loaded, so load an empty circuit at the
     // start.
     this.circ(module, ['*', '.end']);
@@ -159,6 +167,15 @@ export class NGSPICE_ENGINE {
         }
 
         return this.circ(m, aRequest.netlist.replace(/\n$/, '').split('\n'));
+
+      case 'kibis': {
+        const path = aRequest.outputFile;
+
+        m.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')) || '/');
+        this.circ(m, aRequest.netlist.replace(/\n$/, '').split('\n'));
+
+        return m.FS.analyzePath(path).exists ? m.FS.readFile(path, { encoding: 'utf8' }) : null;
+      }
 
       case 'inputPath':
         this.withString(m, aRequest.path, (p) => m._ngCM_Input_Path(p));

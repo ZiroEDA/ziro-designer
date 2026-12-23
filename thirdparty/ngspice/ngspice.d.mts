@@ -40,6 +40,8 @@ export interface NGSPICE_MODULE extends NGSPICE_CALLBACKS {
   HEAPU8: Uint8Array;
   FS: {
     mkdirTree(aPath: string): void;
+    analyzePath(aPath: string): { exists: boolean };
+    readFile(aPath: string, aOptions: { encoding: 'utf8' }): string;
     writeFile(aPath: string, aData: Uint8Array | string): void;
   };
 }

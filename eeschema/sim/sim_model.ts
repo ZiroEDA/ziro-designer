@@ -44,7 +44,7 @@ import { isPlainNumber, NOTATION, SIM_VALUE, SIM_VALUE_TYPE } from './sim_value.
 import { SPICE_GENERATOR, type SPICE_ITEM } from './spice_generator.js';
 
 /** `SIM_LIBRARY_IBIS::DIFF_FIELD`, here so that reading it does not need the IBIS library. */
-const IBIS_DIFF_FIELD = 'Sim.Ibis.Diff';
+export const IBIS_DIFF_FIELD = 'Sim.Ibis.Diff';
 
 /** boost::iequals. */
 export const iequals = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();

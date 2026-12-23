@@ -13,7 +13,7 @@
  */
 
 import { LINE_STYLE } from '../../stroke_params.js';
-import { strtodPrefix } from '@ziroeda/libc/stdlib.js';
+import { stod } from '@ziroeda/libc/stdlib.js';
 
 /** A byte string's bytes. */
 export function bytesOf(aByteString: string): Uint8Array {
@@ -106,23 +106,6 @@ function stoi(aStr: string): number | null {
   return v;
 }
 
-/** `std::stod`: strtod's prefix; null where it throws (nothing read, or out of range). */
-function stod(aStr: string): number | null {
-  const r = strtodPrefix(aStr, 0);
-
-  if (r === null) return null;
-
-  if (!Number.isFinite(r.value)) {
-    // strtod sets ERANGE on overflow only; an explicit "inf" is a value
-    const t = aStr.trimStart().replace(/^[+-]/, '').toLowerCase();
-    if (!t.startsWith('inf') && !t.startsWith('nan')) return null;
-  } else if (r.value !== 0 && Math.abs(r.value) < 2.2250738585072014e-308) {
-    return null; // underflow to a subnormal: ERANGE
-  }
-
-  return r.value;
-}
-
 /** `ParseInt( aStr, aDefault )`: `std::stoi`, or the default where it throws. */
 export function ParseInt(aStr: string, aDefault = 0, _aContext = ''): number {
   const v = stoi(aStr);
@@ -131,8 +114,7 @@ export function ParseInt(aStr: string, aDefault = 0, _aContext = ''): number {
 
 /** `ParseDouble( aStr, aDefault )`: `std::stod`, or the default where it throws. */
 export function ParseDouble(aStr: string, aDefault = 0.0, _aContext = ''): number {
-  const v = stod(aStr);
-  return v === null ? aDefault : v;
+  return stod(aStr)?.value ?? aDefault;
 }
 
 /** `wxString::FromUTF8( bytes )`: the text, or '' when the bytes are not UTF-8. */

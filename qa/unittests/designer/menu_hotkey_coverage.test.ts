@@ -63,6 +63,7 @@ const CONVERTED = [
   '../../pcbnew/pcb_edit_frame_ui.tsx',
   '../../eeschema/sch_edit_frame_ui.tsx',
   '../../eeschema/symbol_viewer_frame_ui.tsx',
+  '../../eeschema/sim/simulator_frame_ui_base.tsx',
   '../../cvpcb/cvpcb_mainframe_ui.tsx',
   '../../eeschema/symbol_editor/symbol_edit_frame_ui.tsx',
   'home/HomePage.tsx',

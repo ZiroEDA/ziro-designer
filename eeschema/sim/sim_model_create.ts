@@ -8,21 +8,20 @@
  * Upstream they are static members of the base classes. An ES module that both defines a base
  * class and imports its subclasses is an import cycle that fails at load, so they are one step
  * apart from the classes here.
- *
- * Pending: the IBIS types make a plain SIM_MODEL, and an .ibs library is not read (SIM_MODEL_IBIS,
- * SIM_LIBRARY_IBIS, kibis).
  */
 import { IO_ERROR } from '@ziroeda/common/exceptions.js';
-import { type Reporter, RPT_SEVERITY_ERROR } from '@ziroeda/common/reporter.js';
+import { NULL_REPORTER, type Reporter, RPT_SEVERITY_ERROR } from '@ziroeda/common/reporter.js';
 import { FIELD_T } from '@ziroeda/common/template_fieldnames.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
 import { GetFieldValue, type SCH_FIELD } from '../sch_field.js';
 import type { SCH_PIN } from '../sch_pin.js';
 import type { SIM_LIBRARY, SIM_PATH_RESOLVER } from './sim_library.js';
+import { SIM_LIBRARY_IBIS } from './sim_library_ibis.js';
 import { SIM_LIBRARY_SPICE } from './sim_library_spice.js';
 import { SIM_MODEL } from './sim_model.js';
 import { SIM_MODEL_BEHAVIORAL } from './sim_model_behavioral.js';
+import { SIM_MODEL_IBIS } from './sim_model_ibis.js';
 import { SIM_MODEL_IDEAL } from './sim_model_ideal.js';
 import { SIM_MODEL_L_MUTUAL } from './sim_model_l_mutual.js';
 import { SIM_MODEL_NGSPICE } from './sim_model_ngspice.js';
@@ -95,7 +94,7 @@ export function CreateModelOfType(aType: TYPE): SIM_MODEL {
       return new SIM_MODEL_SOURCE(aType);
 
     case DEVICE_T.KIBIS:
-      return new SIM_MODEL(aType);
+      return new SIM_MODEL_IBIS(aType);
 
     default:
       return new SIM_MODEL_NGSPICE(aType);
@@ -155,7 +154,16 @@ export function CreateModelFromBase(
   let model: SIM_MODEL;
 
   if (aBaseModel) {
-    model = derive(aBaseModel, aBaseModel.GetType());
+    let type = aBaseModel.GetType();
+
+    // The symbol says which of the IBIS types it is; the other models are of their base's type.
+    if (aFields && aBaseModel instanceof SIM_MODEL_IBIS) {
+      const override = SIM_MODEL.ReadTypeFromFields(aFields, aResolve, aDepth, new NULL_REPORTER());
+
+      if (override !== TYPE.NONE) type = override;
+    }
+
+    model = derive(aBaseModel, type);
   } else {
     model = new SIM_MODEL_SPICE_FALLBACK(
       aFields ? SIM_MODEL.ReadTypeFromFields(aFields, aResolve, aDepth, aReporter) : TYPE.NONE,
@@ -243,7 +251,9 @@ export function CreateLibrary(
   aReporter: Reporter,
   aResolver: SIM_PATH_RESOLVER,
 ): SIM_LIBRARY {
-  const library = new SIM_LIBRARY_SPICE(aResolver);
+  const library = aFilePath.endsWith('ibs')
+    ? new SIM_LIBRARY_IBIS(aResolver)
+    : new SIM_LIBRARY_SPICE(aResolver);
 
   library.ReadFile(aFilePath, aReporter);
   return library;

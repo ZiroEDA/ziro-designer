@@ -95,8 +95,7 @@ const BARS: Readonly<Record<string, readonly ToolEntry[]>> = {
  * conditions module instead.
  */
 const UNBUILT: Readonly<Record<string, readonly string[]>> = {
-  // `SCH_ACTIONS::showSimulator` — ngspice.
-  'schematic top': ['simulator'],
+  'schematic top': [],
   'schematic left': [],
   'schematic right': [],
   // `SCH_FIND_REPLACE_TOOL` is registered by SYMBOL_EDIT_FRAME
