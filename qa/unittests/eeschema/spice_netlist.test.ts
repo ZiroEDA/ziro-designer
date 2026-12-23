@@ -162,7 +162,98 @@ describe('NETLIST_EXPORTER_SPICE', () => {
     const adjusted = netlist(RAW, OPTION_ADJUST_INCLUDE_PATHS);
     // DoWriteNetlist's result is ReadSchematicAndLibraries', taken before the includes.
     expect(adjusted.ok).toBe(true);
-    expect(adjusted.messages).toContain("Could not find library file '");
+    expect(adjusted.messages).toContain("Could not find library file 'no/such.lib'");
+  });
+
+  it('XSPICE: nodes as Sim.NodesFormat writes them, and no power probe', () => {
+    const { text } = netlist(
+      `
+      (symbol (lib_id "Device:R") (at 10 10 90) (unit 1) (uuid "u1")
+        (property "Reference" "U1" (at 0 0 0))
+        (property "Value" "x" (at 0 0 0))
+        (property "Sim.Device" "SPICE" (at 0 0 0))
+        (property "Sim.Type" "" (at 0 0 0))
+        (property "Sim.Params" "type=\\"A\\" model=\\"d_buffer\\"" (at 0 0 0))
+        (property "Sim.NodesFormat" "[%d?] ~?" (at 0 0 0)))
+      ${sym('R1', '1k', 30, 'r1')}`,
+      OPTION_SAVE_ALL_DISSIPATIONS,
+    );
+    expect(text).toMatch(/^AU1 \[%d unconnected-_U1-Pad1_ \] ~ unconnected-_U1-Pad2_ /m);
+    expect(text).toContain('.probe p(R1)');
+    expect(text).not.toContain('.probe p(AU1)');
+  });
+
+  it('a second netlist from the same exporter names its models afresh', () => {
+    const { exporter } = netlist(
+      '(symbol (lib_id "Device:R") (at 10 10 90) (unit 1) (uuid "d1")' +
+        '(property "Reference" "D1" (at 0 0 0)) (property "Value" "x" (at 0 0 0))' +
+        '(property "Sim.Device" "D" (at 0 0 0)) (property "Sim.Params" "is=1p" (at 0 0 0)))',
+    );
+    const formatter = new STRING_FORMATTER();
+    exporter.DoWriteNetlist('', 0, formatter, new WX_STRING_REPORTER());
+    expect(formatter.GetString()).toContain('.model __D1 ');
+    expect(formatter.GetString()).not.toContain('#1');
+  });
+
+  it('a multi-unit symbol takes Sim.Pins from all its units, the first word on a pin kept', () => {
+    const pin = (n: number) =>
+      `(pin passive line (at 0 ${n * 2.54} 270) (length 0)
+        (name "~" (effects (font (size 1.27 1.27)))) (number "${n}" (effects (font (size 1.27 1.27)))))`;
+    const lib = `(lib_symbols (symbol "x:DUAL" (property "Reference" "U" (at 0 0 0))
+      (symbol "DUAL_1_1" ${pin(1)}) (symbol "DUAL_2_1" ${pin(2)})))`;
+    const unit = (n: number, pins: string) => `
+      (symbol (lib_id "x:DUAL") (at ${n * 20} 10 0) (unit ${n}) (uuid "u${n}")
+        (property "Reference" "R7" (at 0 0 0)) (property "Value" "1k" (at 0 0 0))
+        (property "Sim.Device" "R" (at 0 0 0)) (property "Sim.Params" "r=1k" (at 0 0 0))
+        (property "Sim.Pins" "${pins}" (at 0 0 0)))`;
+    const schematic = loadProjectSchematic(
+      [
+        {
+          name: 'amp.kicad_sch',
+          text: `(kicad_sch (version 20230121) (generator eeschema) ${lib}
+            ${unit(1, '1=-')} ${unit(2, '2=+ 1=+')})`,
+        },
+      ],
+      'amp.kicad_sch',
+    )!;
+    const formatter = new STRING_FORMATTER();
+    new NETLIST_EXPORTER_SPICE(schematic).DoWriteNetlist(
+      '',
+      0,
+      formatter,
+      new WX_STRING_REPORTER(),
+    );
+    // + is pin 2 and - is pin 1, though the unit written says nothing of pin 2
+    expect(formatter.GetString()).toMatch(/^R7 unconnected-_R7-Pad2_ unconnected-_R7-Pad1_ 1k$/m);
+  });
+
+  it('a sheet excluded from simulation is left out with all it holds', () => {
+    const page = (body: string) =>
+      `(kicad_sch (version 20250114) (generator eeschema) ${LIB} ${body})`;
+    const sheet = (name: string, x: number, attr: string) => `
+      (sheet (at ${x} 50) (size 20 20) ${attr} (uuid "${name}")
+        (property "Sheetname" "${name}" (at 50 49 0))
+        (property "Sheetfile" "${name}.kicad_sch" (at 50 71 0)))`;
+    const schematic = loadProjectSchematic(
+      [
+        {
+          name: 'amp.kicad_sch',
+          text: page(sheet('in', 50, '') + sheet('out', 90, '(exclude_from_sim yes)')),
+        },
+        { name: 'in.kicad_sch', text: page(sym('R1', '1k', 10, 'r1')) },
+        { name: 'out.kicad_sch', text: page(sym('R2', '2k', 10, 'r2')) },
+      ],
+      'amp.kicad_sch',
+    )!;
+    const formatter = new STRING_FORMATTER();
+    new NETLIST_EXPORTER_SPICE(schematic).DoWriteNetlist(
+      '',
+      0,
+      formatter,
+      new WX_STRING_REPORTER(),
+    );
+    expect(formatter.GetString()).toMatch(/^R1 .* 1k$/m);
+    expect(formatter.GetString()).not.toContain('2k');
   });
 
   it('OPTION_CUR_SHEET_AS_ROOT starts from the current sheet', () => {

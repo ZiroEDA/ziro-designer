@@ -384,7 +384,7 @@ export function defaultSchematicSetup(): SchematicSetup {
 // defaults, with no EESCHEMA_SETTINGS app config (KiCad's answer when there is none).
 // Everything above is the record model's settings, untouched.
 //
-// Not here: NGSPICE_SETTINGS (no simulator), and the EESCHEMA_SETTINGS app config the
+// Not here: the EESCHEMA_SETTINGS app config the
 // constructor reads its defaults from (none here, so upstream's no-config constants stand).
 // ---------------------------------------------------------------------------
 
@@ -401,6 +401,7 @@ import {
 import { LIB_SYMBOL as LIB_SYMBOL_E3 } from './lib_symbol.js';
 import { REFDES_TRACKER } from './refdes_tracker.js';
 import { TEMPLATES } from '@ziroeda/common/template_fieldnames.js';
+import { NGSPICE_SETTINGS } from './sim/spice_settings.js';
 import { currentEeschemaSettings } from './eeschema_settings.js';
 import { NESTED_SETTINGS } from '@ziroeda/common/settings/nested_settings.js';
 import type { JSON_SETTINGS } from '@ziroeda/common/settings/json_settings.js';
@@ -491,8 +492,13 @@ export class SCHEMATIC_SETTINGS extends NESTED_SETTINGS {
   /// A list of previously used schematic reference designators.
   m_refDesTracker: REFDES_TRACKER | null = null;
 
+  /// Ngspice simulator settings.
+  m_NgspiceSettings: NGSPICE_SETTINGS;
+
   constructor(aParent: JSON_SETTINGS | null = null, aPath = 'schematic') {
     super('schematic', schSettingsSchemaVersion, aParent, aPath, false);
+
+    this.m_NgspiceSettings = new NGSPICE_SETTINGS(this, 'ngspice');
 
     const mils = (v: number) => schIUScaleE3.milsToIU(v);
     const perMil = 1 / schIUScaleE3.IU_PER_MILS;

@@ -380,6 +380,9 @@ importers:
       '@ziroeda/libc':
         specifier: workspace:*
         version: link:../external/libc
+      '@ziroeda/ngspice':
+        specifier: workspace:*
+        version: link:../thirdparty/ngspice
       '@ziroeda/pegtl':
         specifier: workspace:*
         version: link:../thirdparty/pegtl
@@ -709,6 +712,8 @@ importers:
       '@ziroeda/libc':
         specifier: workspace:*
         version: link:../../external/libc
+
+  thirdparty/ngspice: {}
 
   thirdparty/pegtl: {}
 

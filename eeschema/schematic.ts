@@ -296,10 +296,11 @@ export class SCHEMATIC extends EDA_ITEM_E3 {
 
     if (project) {
       project.m_ErcSettings = new ERC_SETTINGS(project, 'erc');
-      project.m_SchematicSettings = new SCHEMATIC_SETTINGS(project, 'schematic');
+      const settings = new SCHEMATIC_SETTINGS(project, 'schematic');
+      project.m_SchematicSettings = settings;
 
-      project.m_SchematicSettings.LoadFromFile();
-      // m_NgspiceSettings: no simulator here.
+      settings.LoadFromFile();
+      settings.m_NgspiceSettings.LoadFromFile();
       project.m_ErcSettings.LoadFromFile();
     }
 

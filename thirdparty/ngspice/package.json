@@ -1,0 +1,9 @@
+{
+  "name": "@ziroeda/ngspice",
+  "version": "42.0.0",
+  "description": "ngspice 42 compiled to WebAssembly by tools/ngspice: libngspice's shared-library API, with its code models linked in.",
+  "license": "SEE LICENSE IN COPYING",
+  "type": "module",
+  "main": "./ngspice.mjs",
+  "types": "./ngspice.d.mts"
+}

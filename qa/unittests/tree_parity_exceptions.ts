@@ -317,6 +317,13 @@ export const TREE_EXCEPTIONS: Record<string, string> = {
     "UNAUDITED: no KiCad file of this name - port it under KiCad's name, fold it into its owner, or justify it here",
   'eeschema/sch_script_api.ts':
     "UNAUDITED: no KiCad file of this name - port it under KiCad's name, fold it into its owner, or justify it here",
+  'eeschema/sim/ngspice_engine.ts':
+    "browser-only: ngspice's thread; a Worker cannot share the page's memory, so ngspice.cpp's calls into the library are messages answered here",
+  'eeschema/sim/ngspice_worker.ts': 'browser-only: the Worker ngspice_engine.ts runs in',
+  'eeschema/sim/sim_model_create.ts':
+    'SIM_MODEL::Create, apart from sim_model.ts because an ES module cannot import its own subclasses before it has run',
+  'eeschema/sim/sim_model_migrate.ts':
+    'SIM_MODEL::MigrateSimModel, apart from sim_model.ts because it needs SIM_LIB_MGR, which needs SIM_MODEL first',
   'eeschema/sim/sim_model_types.ts':
     "UNAUDITED: no KiCad file of this name - port it under KiCad's name, fold it into its owner, or justify it here",
   'eeschema/symbol_editor/symbol_edit_frame_app.ts':
