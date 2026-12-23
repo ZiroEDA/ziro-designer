@@ -174,6 +174,7 @@ describe('NETLIST_EXPORTER_SPICE', () => {
         (property "Sim.Device" "SPICE" (at 0 0 0))
         (property "Sim.Type" "" (at 0 0 0))
         (property "Sim.Params" "type=\\"A\\" model=\\"d_buffer\\"" (at 0 0 0))
+        (property "Sim.Pins" "1=1 2=2" (at 0 0 0))
         (property "Sim.NodesFormat" "[%d?] ~?" (at 0 0 0)))
       ${sym('R1', '1k', 30, 'r1')}`,
       OPTION_SAVE_ALL_DISSIPATIONS,

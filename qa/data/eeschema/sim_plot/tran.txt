@@ -1,0 +1,48 @@
+# trace <name> <type> <x kind> <x0> <dx> <y kind> <amplitude> <period> <points> <sweeps> <sweep size> <multi>
+tab .tran 10u 10m
+size 800 500
+plot
+trace V(out) 257 lin 0 0.00001 tri 5 200 1001 1 -1 0
+reset 1
+plot
+grid 1
+plot
+trace I(R1) 258 lin 0 0.00001 step 0.0125 100 1001 1 -1 0
+reset 1
+dotted 1
+legend 90 40
+plot
+trace P(R1) 272 lin 0 0.00001 decay 0.0625 50 1001 1 -1 0
+reset 1
+plot
+wheel 120 400 200 none 0
+plot
+wheel 120 400 200 none 0
+wheel -120 100 300 none 0
+plot
+wheel 120 400 200 ctrl 0
+plot
+wheel -240 400 200 shift 0
+plot
+menu 1
+plot
+menu 2
+plot
+down 200 100
+drag 350 300
+plot
+up 350 300
+plot
+menu 0
+plot
+size 333 221
+plot
+size 1600 900
+plot
+scale 1 1 -2.5 2.5
+plot
+scale 1 0 0 0
+del V(out) 257
+plot
+language
+plot

@@ -1,0 +1,26 @@
+tab .ac dec 10 1 100k
+size 700 420
+trace V(out) 1033 geom 1 1.2589254117941673 decay 2 40 51 1 -1 0
+trace V(out) 1028 geom 1 1.2589254117941673 tri 3 30 51 1 -1 0
+reset 1
+plot
+grid 1
+dotted 1
+legend 100 50
+plot
+wheel 120 300 200 none 0
+wheel 120 300 200 none 0
+wheel 120 300 200 none 0
+wheel 120 300 200 none 0
+wheel 120 300 200 none 0
+wheel 120 300 200 none 0
+wheel 120 300 200 none 0
+wheel 120 300 200 none 0
+wheel 120 300 200 none 0
+plot
+menu 0
+plot
+trace V(in) 1033 geom 0 1.5 zero 1 10 40 1 -1 0
+plot
+size 200 180
+plot

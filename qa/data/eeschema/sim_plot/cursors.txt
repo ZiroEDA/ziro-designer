@@ -1,0 +1,48 @@
+tab .tran 1u 1m
+size 640 480
+trace V(a) 257 lin 0 0.000001 tri 3.3 250 1001 1 -1 0
+reset 1
+cursor V(a) 257 1
+cursor V(a) 257 2
+plot
+dclick 262 100
+plot
+down 270 200
+drag 300 220
+plot
+drag 400 100
+up 400 100
+plot
+cursorx V(a) 257 1 0.00025
+plot
+cursorx V(a) 257 2 0.002
+plot
+wheel 120 320 200 none 0
+plot
+uncursor V(a) 257 1
+plot
+cursor V(a) 257 3
+trace V(a) 257 lin 0 0.000001 holes 1 9 1001 1 -1 0
+reset 0
+plot
+dark 1
+tab .tran 1u 1m
+size 640 480
+trace V(a) 257 lin 0 0.00001 tri 3 60 303 3 101 1
+trace V(b) 257 lin 0 0.00001 decay 2 60 202 2 101 2
+reset 1
+cursor V(a) 257 1
+cursor V(b) 257 2
+plot
+dclick 270 100
+plot
+dclick 270 100
+plot
+down 268 200
+drag 300 400
+plot
+drag 330 120
+up 330 120
+plot
+del V(b) 257
+plot

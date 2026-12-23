@@ -975,6 +975,12 @@ export function formatF(value: number, precision: number): string {
     const whole = BigInt(Math.trunc(value)).toString();
     return precision > 0 ? `${whole}.${'0'.repeat(precision)}` : whole;
   }
+  // C keeps the sign of zero, and rounds an exact tie to the even digit where toFixed goes up.
+  if (Object.is(value, -0)) return `-${value.toFixed(precision)}`;
+  if (precision < 50 && Number.isInteger(value * 2 ** (precision + 1))) {
+    const exact = value.toFixed(precision + 1);
+    if (/[02468]\.?5$/.test(exact)) return exact.slice(0, precision > 0 ? -1 : -2);
+  }
   return value.toFixed(precision);
 }
 

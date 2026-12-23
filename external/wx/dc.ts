@@ -464,3 +464,187 @@ export class wxDC {
     );
   }
 }
+
+/** `wxFont`, as far as a DC reads it: its size in CSS px, its families and its weight. */
+export interface wxFont {
+  readonly size: number;
+  readonly family: string;
+  readonly bold?: boolean;
+}
+
+/** A point is 1/72 inch, a CSS pixel 1/96. */
+export const pointsToPx = (aPoints: number): number => (aPoints * 96) / 72;
+
+/**
+ * `*wxNORMAL_FONT` and `*wxSMALL_FONT`, measured (`qa/probes/dc_pen_probe.cpp`): the 11 pt GUI
+ * font, and `wxFONTFAMILY_SWISS` two points smaller.
+ */
+export const wxNORMAL_FONT: wxFont = { size: pointsToPx(11), family: 'system-ui, sans-serif' };
+export const wxSMALL_FONT: wxFont = { size: pointsToPx(9), family: 'sans-serif' };
+
+/**
+ * `wxClientDC` / `wxMemoryDC`: a screen DC, drawing through Cairo as wxGTK3's all do
+ * (`wxGCDC`). Measured with `qa/probes/dc_pen_probe.cpp`: an odd pen's path is moved half a pixel
+ * so it covers whole ones; a dot is as long as the pen is wide with that and two more between,
+ * a long dash 19 with 9 between, every end round; a rectangle covers its width and height, edge
+ * included.
+ */
+export class wxClientDC extends wxDC {
+  private m_font: wxFont = wxNORMAL_FONT;
+  private m_textForeground: wxColour = wxBLACK;
+  private readonly m_ctx: CanvasRenderingContext2D;
+
+  constructor(aCtx: CanvasRenderingContext2D, aSize: { x: number; y: number }) {
+    super(aCtx as unknown as WX_DC_2D, aCtx.canvas, aSize, 96);
+    this.m_ctx = aCtx;
+  }
+
+  SetFont(aFont: wxFont): void {
+    this.m_font = aFont;
+  }
+
+  SetTextForeground(aColour: wxColour): void {
+    this.m_textForeground = aColour;
+  }
+
+  private applyFont(): TextMetrics {
+    const { size, family, bold } = this.m_font;
+
+    this.m_ctx.font = `${bold ? 'bold ' : ''}${size}px ${family}`;
+    this.m_ctx.textBaseline = 'alphabetic';
+
+    return this.m_ctx.measureText('');
+  }
+
+  private static lineHeight(aMetrics: TextMetrics): number {
+    return Math.ceil(aMetrics.fontBoundingBoxAscent + aMetrics.fontBoundingBoxDescent);
+  }
+
+  GetTextExtent(aText: string): { x: number; y: number } {
+    const line = this.applyFont();
+
+    return {
+      x: Math.ceil(this.m_ctx.measureText(aText).width),
+      y: aText === '' ? 0 : wxClientDC.lineHeight(line),
+    };
+  }
+
+  /** `DrawText( text, x, y )`: \a x, \a y the top left of the line. */
+  DrawText(aText: string, x: number, y: number): void {
+    const line = this.applyFont();
+
+    this.m_ctx.fillStyle = wxColourToCss(this.m_textForeground);
+    this.m_ctx.fillText(aText, x, y + line.fontBoundingBoxAscent);
+  }
+
+  /** `DrawLabel( text, rect, wxALIGN_CENTER )`. */
+  DrawLabel(aText: string, aRect: { x: number; y: number; width: number; height: number }): void {
+    const extent = this.GetTextExtent(aText);
+
+    this.DrawText(
+      aText,
+      aRect.x + Math.trunc((aRect.width - extent.x) / 2),
+      aRect.y + Math.trunc((aRect.height - extent.y) / 2),
+    );
+  }
+
+  /** The pen on the context; false when it draws nothing. */
+  private pen(): boolean {
+    const pen = this.GetPen();
+    const width = Math.max(pen.GetWidth(), 1);
+
+    if (!pen.IsOk() || pen.GetStyle() === wxPenStyle.wxPENSTYLE_TRANSPARENT) return false;
+
+    this.m_ctx.strokeStyle = wxColourToCss(pen.GetColour());
+    this.m_ctx.lineWidth = width;
+    this.m_ctx.lineCap = 'round';
+    this.m_ctx.lineJoin = 'round';
+
+    switch (pen.GetStyle()) {
+      case wxPenStyle.wxPENSTYLE_DOT:
+        this.m_ctx.setLineDash([width, width + 2]);
+        break;
+      case wxPenStyle.wxPENSTYLE_LONG_DASH:
+        this.m_ctx.setLineDash([19, 9]);
+        break;
+      default:
+        this.m_ctx.setLineDash([]);
+    }
+
+    return true;
+  }
+
+  /** Fill and stroke \a aPath, offset as the pen asks. */
+  private path(aPath: (aOffset: number) => void, aFill: boolean): void {
+    const ctx = this.m_ctx;
+    const stroke = this.pen();
+
+    ctx.beginPath();
+    aPath(stroke && Math.max(this.GetPen().GetWidth(), 1) % 2 === 1 ? 0.5 : 0);
+
+    if (aFill && this.GetBrush().GetStyle() === wxBrushStyle.wxBRUSHSTYLE_SOLID) {
+      ctx.fillStyle = wxColourToCss(this.GetBrush().GetColour());
+      ctx.fill('evenodd');
+    }
+
+    if (stroke) ctx.stroke();
+  }
+
+  private polyline(aPoints: readonly wxPoint[], aOffset: number): void {
+    aPoints.forEach(({ x, y }, i) => {
+      if (i === 0) this.m_ctx.moveTo(x + aOffset, y + aOffset);
+      else this.m_ctx.lineTo(x + aOffset, y + aOffset);
+    });
+  }
+
+  override DrawLine(x1: number, y1: number, x2: number, y2: number): void;
+  override DrawLine(aStart: wxPoint, aEnd: wxPoint): void;
+  override DrawLine(a: number | wxPoint, b: number | wxPoint, c?: number, d?: number): void {
+    this.DrawLines(
+      typeof a === 'number'
+        ? [
+            { x: a, y: b as number },
+            { x: c!, y: d! },
+          ]
+        : [a, b as wxPoint],
+    );
+  }
+
+  DrawLines(aPoints: readonly wxPoint[]): void {
+    this.path((offset) => this.polyline(aPoints, offset), false);
+  }
+
+  DrawPoint(x: number, y: number): void {
+    if (!this.pen()) return;
+
+    this.m_ctx.fillStyle = wxColourToCss(this.GetPen().GetColour());
+    this.m_ctx.fillRect(x, y, 1, 1);
+  }
+
+  DrawRectangle(x: number, y: number, aWidth: number, aHeight: number): void {
+    if (aWidth === 0 || aHeight === 0) return;
+
+    this.path((offset) => {
+      const less = offset ? 1 : 0;
+      this.m_ctx.rect(x + offset, y + offset, aWidth - less, aHeight - less);
+    }, true);
+  }
+
+  override DrawPolygon(aPoints: readonly wxPoint[]): void {
+    this.path((offset) => {
+      this.polyline(aPoints, offset);
+      this.m_ctx.closePath();
+    }, true);
+  }
+
+  SetClippingRegion(x: number, y: number, aWidth: number, aHeight: number): void {
+    this.m_ctx.save();
+    this.m_ctx.beginPath();
+    this.m_ctx.rect(x, y, aWidth, aHeight);
+    this.m_ctx.clip();
+  }
+
+  DestroyClippingRegion(): void {
+    this.m_ctx.restore();
+  }
+}

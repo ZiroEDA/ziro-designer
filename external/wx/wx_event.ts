@@ -1085,3 +1085,8 @@ export class wxShowEvent extends wxEvent {
     return this.m_show;
   }
 }
+
+/** `wxQueueEvent( dest, event )`: \a dest processes it once the current handler has returned. */
+export function wxQueueEvent(aDest: wxEvtHandler, aEvent: wxEvent): void {
+  setTimeout(() => aDest.ProcessEvent(aEvent), 0);
+}
