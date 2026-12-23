@@ -10,6 +10,7 @@
 import { EMBEDDED_FILES } from '@ziroeda/common/embedded_files.js';
 import { parseColor4d } from '@ziroeda/common/gal/color4d.js';
 import type { Viewer3D } from '@ziroeda/3d-viewer/viewer3d_types.js';
+import type { BOARD } from '@ziroeda/pcbnew/board.js';
 import { ParseBoard } from '@ziroeda/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.js';
 import { listProjectFiles, readProjectFile } from '../home/projectStore.js';
 import { MODELS3D_HOST } from '../libraryHosts.js';
@@ -55,6 +56,9 @@ async function draw(
   // A board with a model inside it is read with the zstd codec (see preview.ts).
   await EMBEDDED_FILES.InitCodec().catch(() => undefined);
   const board = ParseBoard(new TextDecoder().decode(bytes));
+  // A board with nothing on it - a new project's, until something is placed - draws as the page's
+  // colour alone. That is no picture, so the page shows its default board, as for no board at all.
+  if (isBare(board)) return null;
   const decoder = new TextDecoder();
   const models = (
     await Promise.all(
@@ -116,6 +120,16 @@ async function draw(
     viewer?.dispose();
     host.remove();
   }
+}
+
+/** No footprint, track, zone or drawing on any layer: nothing the 3D view would draw. */
+function isBare(board: BOARD): boolean {
+  return (
+    board.Footprints().length === 0 &&
+    board.Tracks().length === 0 &&
+    board.Zones().length === 0 &&
+    board.Drawings().length === 0
+  );
 }
 
 /** The snapshot, at the device's pixel ratio, scaled to the size asked for as a jpeg. */
