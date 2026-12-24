@@ -1255,3 +1255,39 @@ describe('PnsNode: bulk queries', () => {
     expect(n.queryEdgeExclusions(V(5000, 0))).toBe(false);
   });
 });
+
+describe('rewind', () => {
+  const describeAll = (node: PnsNode): string[] =>
+    indexed(node)
+      .map((i) => `${i.kind()} ${JSON.stringify(i.shape())}`)
+      .sort();
+
+  it('undoes direct edits and commits alike, holes included, as often as asked', () => {
+    const node = new PnsNode();
+    const [a, b] = [seg({ x: 0, y: 0 }, { x: 100, y: 0 }), seg({ x: 100, y: 0 }, { x: 200, y: 0 })];
+    const v = via({ x: 100, y: 0 });
+    for (const item of [a, b, v]) node.addItem(item);
+
+    expect(node.rewind()).toBe(false);
+    node.startJournal();
+    const before = describeAll(node);
+    expect(before.length).toBeGreaterThan(3); // the via's hole is filed too
+
+    for (let i = 0; i < 2; i++) {
+      node.removeItem(a);
+      node.addItem(seg({ x: 0, y: 0 }, { x: 0, y: 300 + i }));
+
+      const branch = node.branch();
+      branch.removeItem(v);
+      branch.removeItem(b);
+      branch.addItem(via({ x: 500, y: 0 }));
+      node.commit(branch);
+      expect(describeAll(node)).not.toEqual(before);
+
+      expect(node.rewind()).toBe(true);
+      expect(describeAll(node)).toEqual(before);
+      expect(indexed(node)).toEqual(expect.arrayContaining([a, b, v]));
+      expect(node.findJoint({ x: 100, y: 0 }, 0, NET_A)?.linkCount()).toBe(3);
+    }
+  });
+});

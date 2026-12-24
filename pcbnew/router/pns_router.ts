@@ -567,8 +567,6 @@ export class PnsRouter {
   private mState: PnsRouterState;
 
   private mWorld: PnsNode | null = null;
-  /** What went into the world since it was synced; see {@link rewindWorld}. */
-  private mCommitted: { removed: PnsItem[]; added: PnsItem[] }[] = [];
   private mPlacer: PnsPlacementAlgo | null = null;
   private mDragger: PnsDragAlgo | null = null;
   private mLeaderSegments: PnsItem[] = [];
@@ -773,8 +771,6 @@ export class PnsRouter {
 
     const world = new PnsNode();
     this.mWorld = world;
-    this.mCommitted = [];
-
     world.beginBulkAdd();
     this.mIface?.syncWorld(world);
     world.finalizeBulkAdd();
@@ -1573,29 +1569,27 @@ export class PnsRouter {
     }
 
     this.mIface?.commit();
-    this.mCommitted.push({ removed: [...removed], added: [...updated.added] });
     this.mWorld?.commit(aNode);
 
     return true;
   }
 
   /**
-   * The world as {@link syncWorld} left it, by undoing what has been committed to
-   * it since. For a preview on an unchanged board: upstream syncs again for every
-   * mouse move, which on a large board is most of what one costs here.
+   * The world as {@link syncWorld} left it, without syncing the board again; `false` when it was
+   * not recording ({@link PnsNode.startJournal}). Not upstream's, which syncs every time: a tuning
+   * pattern being drawn is laid out afresh on each mouse move, and on a large board the sync was
+   * most of the move.
    */
-  rewindWorld(): void {
+  rewindWorld(): boolean {
     const world = this.mWorld;
 
-    if (!world) return;
+    if (!world) return false;
 
     world.killChildren();
     world.clearRanks();
     this.mPlacer = null;
 
-    for (const { removed, added } of this.mCommitted.reverse()) world.revert(added, removed);
-
-    this.mCommitted = [];
+    return world.rewind();
   }
 
   /** `DpPlacerHost::commitRouting( PnsNode )`. */

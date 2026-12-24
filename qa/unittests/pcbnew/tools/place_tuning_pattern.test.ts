@@ -275,6 +275,13 @@ describe('DRAWING_TOOL::PlaceTuningPattern', () => {
         y: Math.round(a.y + (b.y - a.y) * t),
       });
       const items = (): number => [...(h.gen.Router() as PnsRouter).world().index()].length;
+      const signature = (): string[] =>
+        [...(h.gen.Router() as PnsRouter).world().index()]
+          .map((i) => `${i.kind()} ${JSON.stringify(i.shape())}`)
+          .sort();
+
+      h.gen.SyncRouterWorld(true);
+      const synced = signature();
 
       start(h, aAction);
       click(h, at(0.1));
@@ -283,8 +290,17 @@ describe('DRAWING_TOOL::PlaceTuningPattern', () => {
         return items();
       });
       expect(new Set(sizes).size).toBe(1); // nothing left behind, nothing lost
+
+      // The lane was split where the pattern starts and ends; the next preview starts without that.
+      const world = (h.gen.Router() as PnsRouter).world();
+      expect(signature()).not.toEqual(synced);
       const placer = h.gen.Router()!.placer() as unknown as { tuningLengthResult(): number };
-      return [placer.tuningLengthResult(), sizes[0]!];
+      const result = [placer.tuningLengthResult(), sizes[0]!];
+
+      h.gen.SyncRouterWorld(true);
+      expect((h.gen.Router() as PnsRouter).world()).toBe(world);
+      expect(signature()).toEqual(synced);
+      return result;
     };
 
     for (const action of [

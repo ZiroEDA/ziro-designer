@@ -292,8 +292,6 @@ export function ApplyRenderSync(
 
     if (!(group instanceof PCB_GROUP)) continue;
 
-    group.RemoveAll();
-
     for (const member of members) {
       const item = aBoard.ResolveItem(member, true);
 

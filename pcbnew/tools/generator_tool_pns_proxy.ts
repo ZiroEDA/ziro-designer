@@ -95,13 +95,14 @@ export abstract class GENERATOR_TOOL_PNS_PROXY extends PNS_TOOL_BASE {
       last &&
       last.world === router.world() &&
       last.board === board &&
-      last.timeStamp === board.GetTimeStamp()
-    ) {
-      router.rewindWorld();
+      last.timeStamp === board.GetTimeStamp() &&
+      router.rewindWorld()
+    )
       return;
-    }
 
     router.syncWorld();
+    if (aPreview) router.world().startJournal();
+
     this.m_previewWorld = aPreview
       ? { world: router.world(), board, timeStamp: board.GetTimeStamp() }
       : null;

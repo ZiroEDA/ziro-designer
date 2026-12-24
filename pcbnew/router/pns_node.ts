@@ -587,6 +587,7 @@ export class PnsNode implements CollisionNode {
   private mRoot: PnsNode;
   /** `m_override`: root items this branch has deleted. Only written off-root. */
   private mOverride = new Set<PnsItem>();
+  private mJournal: { item: PnsItem; added: boolean }[] | null = null;
   private mMaxClearance = 800000; // fixme: depends on how thick traces are.
   private mRuleResolver: PnsRuleResolver | null = null;
   private mIndex = new PnsIndex();
@@ -930,12 +931,33 @@ export class PnsNode implements CollisionNode {
     this.releaseGarbage();
   }
 
-  /** Undo a {@link commit}: take `aAdded` back out and put `aRemoved` back in. */
-  revert(aAdded: readonly PnsItem[], aRemoved: readonly PnsItem[]): void {
-    for (const item of aAdded) this.removeItem(item);
-    for (const item of aRemoved) this.addItem(item);
+  /**
+   * Record what is added to and removed from this node from here on, for {@link rewind}. A via's
+   * or a pad's hole goes with it and is not recorded.
+   */
+  startJournal(): void {
+    this.mJournal = [];
+  }
+
+  /**
+   * Put this node back to what it held when {@link startJournal} was called, and keep recording.
+   * Not upstream's: see `PnsRouter.rewindWorld`. False when nothing was being recorded.
+   */
+  rewind(): boolean {
+    const journal = this.mJournal;
+
+    if (!journal) return false;
+
+    this.mJournal = null;
+
+    for (const { item, added } of journal.reverse()) {
+      if (added) this.removeItem(item);
+      else this.addItem(item);
+    }
 
     this.releaseGarbage();
+    this.mJournal = [];
+    return true;
   }
 
   /**
@@ -1373,6 +1395,7 @@ export class PnsNode implements CollisionNode {
 
     aSolid.setOwner(this);
     this.mIndex.add(aSolid);
+    this.mJournal?.push({ item: aSolid, added: true });
   }
 
   /** `Add( std::unique_ptr<SOLID> )`. Sets the owner, which `doAddSolid` then does again. */
@@ -1397,6 +1420,7 @@ export class PnsNode implements CollisionNode {
     aVia.setOwner(this);
 
     this.mIndex.add(aVia);
+    this.mJournal?.push({ item: aVia, added: true });
   }
 
   /** `Add( std::unique_ptr<VIA> )`. **No redundancy check** — two coincident vias are allowed. */
@@ -1419,6 +1443,7 @@ export class PnsNode implements CollisionNode {
     this.linkJoint(aSeg.seg().b, aSeg.layers(), aSeg.net(), aSeg);
 
     this.mIndex.add(aSeg);
+    this.mJournal?.push({ item: aSeg, added: true });
   }
 
   /**
@@ -1447,6 +1472,7 @@ export class PnsNode implements CollisionNode {
     this.linkJoint(aArc.anchor(1), aArc.layers(), aArc.net(), aArc);
 
     this.mIndex.add(aArc);
+    this.mJournal?.push({ item: aArc, added: true });
   }
 
   /** `Add( std::unique_ptr<ARC>, bool )`. Note there is **no** zero-length guard. */
@@ -1565,6 +1591,8 @@ export class PnsNode implements CollisionNode {
    * unindexed here even though it was never indexed in the first place.
    */
   private doRemove(aItem: PnsItem): void {
+    if (!aItem.ofKind(PnsKind.HOLE_T)) this.mJournal?.push({ item: aItem, added: false });
+
     let holeRemoved = false; // fixme: better logic, I don't like this
 
     // case 1: removing an item that is stored in the root node from any branch:
