@@ -930,6 +930,14 @@ export class PnsNode implements CollisionNode {
     this.releaseGarbage();
   }
 
+  /** Undo a {@link commit}: take `aAdded` back out and put `aRemoved` back in. */
+  revert(aAdded: readonly PnsItem[], aRemoved: readonly PnsItem[]): void {
+    for (const item of aAdded) this.removeItem(item);
+    for (const item of aRemoved) this.addItem(item);
+
+    this.releaseGarbage();
+  }
+
   /**
    * What a branch changed: its override set as removals, its whole local index
    * as additions. Empty on the root, which returns before either loop.

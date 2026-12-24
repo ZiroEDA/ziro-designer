@@ -567,6 +567,8 @@ export class PnsRouter {
   private mState: PnsRouterState;
 
   private mWorld: PnsNode | null = null;
+  /** What went into the world since it was synced; see {@link rewindWorld}. */
+  private mCommitted: { removed: PnsItem[]; added: PnsItem[] }[] = [];
   private mPlacer: PnsPlacementAlgo | null = null;
   private mDragger: PnsDragAlgo | null = null;
   private mLeaderSegments: PnsItem[] = [];
@@ -771,6 +773,7 @@ export class PnsRouter {
 
     const world = new PnsNode();
     this.mWorld = world;
+    this.mCommitted = [];
 
     world.beginBulkAdd();
     this.mIface?.syncWorld(world);
@@ -1570,9 +1573,29 @@ export class PnsRouter {
     }
 
     this.mIface?.commit();
+    this.mCommitted.push({ removed: [...removed], added: [...updated.added] });
     this.mWorld?.commit(aNode);
 
     return true;
+  }
+
+  /**
+   * The world as {@link syncWorld} left it, by undoing what has been committed to
+   * it since. For a preview on an unchanged board: upstream syncs again for every
+   * mouse move, which on a large board is most of what one costs here.
+   */
+  rewindWorld(): void {
+    const world = this.mWorld;
+
+    if (!world) return;
+
+    world.killChildren();
+    world.clearRanks();
+    this.mPlacer = null;
+
+    for (const { removed, added } of this.mCommitted.reverse()) world.revert(added, removed);
+
+    this.mCommitted = [];
   }
 
   /** `DpPlacerHost::commitRouting( PnsNode )`. */

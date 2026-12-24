@@ -261,6 +261,40 @@ describe('DRAWING_TOOL::PlaceTuningPattern', () => {
     expect(h.frame.IsCurrentTool(PCB_ACTIONS.tuneSingleTrack)).toBe(false);
   }, 30_000);
 
+  it('a preview dragged about reads the same as one drawn straight there', () => {
+    // Each preview rewinds the world the first one synced; the direct one has only its own sync.
+    const lengths = (aAction: TOOL_ACTION, aVia: number[]): number[] => {
+      const h = open('diff_pair_uncoupled_tuning_drc');
+      h.sel.AddItemToSel(pattern(h.board), true);
+      h.mgr.RunAction(ACTIONS.doDelete);
+      h.mgr.RunAction(ACTIONS.selectionClear);
+      const [lane] = onNet(h.board, '/DIFF_P').sort((a, b) => b.GetLength() - a.GetLength());
+      const [a, b] = [lane!.GetStart(), lane!.GetEnd()];
+      const at = (t: number): Vec2 => ({
+        x: Math.round(a.x + (b.x - a.x) * t),
+        y: Math.round(a.y + (b.y - a.y) * t),
+      });
+      const items = (): number => [...(h.gen.Router() as PnsRouter).world().index()].length;
+
+      start(h, aAction);
+      click(h, at(0.1));
+      const sizes = aVia.map((t) => {
+        move(h, at(t));
+        return items();
+      });
+      expect(new Set(sizes).size).toBe(1); // nothing left behind, nothing lost
+      const placer = h.gen.Router()!.placer() as unknown as { tuningLengthResult(): number };
+      return [placer.tuningLengthResult(), sizes[0]!];
+    };
+
+    for (const action of [
+      PCB_ACTIONS.tuneDiffPair,
+      PCB_ACTIONS.tuneSkew,
+      PCB_ACTIONS.tuneSingleTrack,
+    ])
+      expect(lengths(action, [0.3, 0.9, 0.2, 0.6])).toEqual(lengths(action, [0.6]));
+  }, 60_000);
+
   it('will not tune a track that already belongs to a pattern', () => {
     const h = open('issue22536');
     const [t] = members(pattern(h.board, '9f7edeb4')).filter((x) => x.GetLength() > 1_000_000);

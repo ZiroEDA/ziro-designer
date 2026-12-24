@@ -1001,6 +1001,8 @@ export class DRAWING_TOOL extends PCB_TOOL_BASE {
         const generatorTool = this.m_toolMgr!.FindTool(
           'pcbnew.Generators',
         ) as unknown as GENERATOR_TOOL;
+        generatorTool.DropPreviewWorld();
+
         const selectionTool = this.m_toolMgr!.FindTool(
           'common.InteractiveSelection',
         ) as unknown as PCB_SELECTION_TOOL;

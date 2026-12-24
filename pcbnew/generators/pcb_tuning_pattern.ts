@@ -781,7 +781,7 @@ export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
     const layer = aTool.GetInterface()!.GetPNSLayerFromBoardLayer(this.GetLayer());
 
     aTool.ClearRouterChanges();
-    router.syncWorld();
+    aTool.SyncRouterWorld(aCommit === null);
 
     const resolver = router.getRuleResolver()!;
 

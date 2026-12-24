@@ -24,7 +24,8 @@
  * ## What replaces the R-tree, and what that costs
  *
  * Upstream's per-layer bucket is a copy-on-write R-tree. Here it is an
- * insertion-ordered array with a bounding-box test per entry. The *candidate
+ * insertion-ordered array with a bounding-box test per entry, narrowed by a
+ * uniform grid once the bucket is large enough for one to pay. The *candidate
  * set* is identical — an R-tree query is a bounding-box overlap query and
  * nothing more, with the exact test left to the visitor — so every collision
  * verdict is unchanged. Three differences are worth naming:
@@ -36,12 +37,13 @@
  *    it is in; the search then carries on with the tree's other leaves. Here it
  *    stops the bucket. Upstream's behaviour is not reproducible without its tree
  *    topology, and stopping is what its own documentation says happens.
- *  - **Complexity.** Linear per bucket rather than logarithmic. The buckets are
- *    per layer, so this is the honest cost of not porting the R-tree, and it is
- *    the piece to replace first if the router ever needs to be fast.
+ *  - **Complexity.** A query reads the grid cells its box covers, plus the few
+ *    items too long to file in cells. The hits are sorted back into insertion
+ *    order, so the grid changes nothing a visitor can see.
  *
  * `clone` is likewise a shallow array copy rather than a refcount bump: same
- * observable result, O(n) instead of O(1).
+ * observable result, O(n) instead of O(1). The copy builds its own grid if a
+ * query ever asks for one.
  *
  * ## Deferred mode
  *
@@ -86,15 +88,103 @@ export interface IndexVisitor {
   clearLayerContext?(): void;
 }
 
+/** One filed item. `seq` is its place in insertion order. */
+interface Entry {
+  item: PnsItem;
+  box: Box;
+  seq: number;
+}
+
+/** The grid's cell, 2 mm: a few track pitches, so a clearance query reads a handful. */
+const CELL = 2_000_000;
+
+/** An item covering more cells than this is kept in one list instead: a zone, a long track. */
+const MAX_CELLS = 64;
+
+/** Below this a scan beats building a grid. Every branch of a small change stays under it. */
+const GRID_THRESHOLD = 64;
+
+class EntryGrid {
+  private readonly cells = new Map<number, Entry[]>();
+  private readonly large = new Set<Entry>();
+
+  constructor(aEntries: Iterable<Entry>) {
+    for (const e of aEntries) this.add(e);
+  }
+
+  /** The keys of the cells `aBox` covers, or null when they are too many to be worth it. */
+  private keys(aBox: Box): number[] | null {
+    const x0 = Math.floor(aBox.minX / CELL);
+    const x1 = Math.floor(aBox.maxX / CELL);
+    const y0 = Math.floor(aBox.minY / CELL);
+    const y1 = Math.floor(aBox.maxY / CELL);
+
+    if (!((x1 - x0 + 1) * (y1 - y0 + 1) <= MAX_CELLS)) return null;
+
+    const keys: number[] = [];
+
+    // Board coordinates are 32-bit, so a cell index is under 2^12 either way.
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) keys.push(x * 8192 + y);
+
+    return keys;
+  }
+
+  add(aEntry: Entry): void {
+    const keys = this.keys(aEntry.box);
+
+    if (!keys) {
+      this.large.add(aEntry);
+      return;
+    }
+
+    for (const key of keys) {
+      const cell = this.cells.get(key);
+
+      if (cell) cell.push(aEntry);
+      else this.cells.set(key, [aEntry]);
+    }
+  }
+
+  remove(aEntry: Entry): void {
+    if (this.large.delete(aEntry)) return;
+
+    for (const key of this.keys(aEntry.box) ?? []) {
+      const cell = this.cells.get(key);
+      const i = cell?.indexOf(aEntry) ?? -1;
+
+      if (i >= 0) cell!.splice(i, 1);
+    }
+  }
+
+  /** The entries overlapping `aBox`, in insertion order; null to say "scan them all". */
+  query(aBox: Box): Entry[] | null {
+    const keys = this.keys(aBox);
+
+    if (!keys) return null;
+
+    const hits = new Set<Entry>();
+
+    for (const key of keys)
+      for (const e of this.cells.get(key) ?? []) if (boxesOverlap(e.box, aBox)) hits.add(e);
+
+    for (const e of this.large) if (boxesOverlap(e.box, aBox)) hits.add(e);
+
+    return [...hits].sort((a, b) => a.seq - b.seq);
+  }
+}
+
 /** One layer's bucket: `SHAPE_INDEX<ITEM*>` for that layer. */
 class LayerSubIndex {
-  private entries: { item: PnsItem; box: Box }[] = [];
+  private entries: Entry[] = [];
+  private nextSeq = 0;
+  private grid: EntryGrid | null = null;
 
   constructor(private readonly shapeLayer: number) {}
 
   clone(): LayerSubIndex {
     const c = new LayerSubIndex(this.shapeLayer);
-    c.entries = this.entries.map((e) => ({ item: e.item, box: e.box }));
+    c.entries = [...this.entries];
+    c.nextSeq = this.nextSeq;
     return c;
   }
 
@@ -108,11 +198,14 @@ class LayerSubIndex {
 
     if (!shape) return;
 
-    this.entries.push({ item: aItem, box: shapeBBox(shape) });
+    this.addWithBox(aItem, shapeBBox(shape));
   }
 
   addWithBox(aItem: PnsItem, aBox: Box): void {
-    this.entries.push({ item: aItem, box: aBox });
+    const entry = { item: aItem, box: aBox, seq: this.nextSeq++ };
+
+    this.entries.push(entry);
+    this.grid?.add(entry);
   }
 
   /**
@@ -123,12 +216,17 @@ class LayerSubIndex {
   remove(aItem: PnsItem): void {
     const i = this.entries.findIndex((e) => e.item === aItem);
 
-    if (i >= 0) this.entries.splice(i, 1);
+    if (i < 0) return;
+
+    const [entry] = this.entries.splice(i, 1);
+    this.grid?.remove(entry!);
   }
 
   /** `BulkLoad`: replaces all existing content. */
   bulkLoad(aItems: { item: PnsItem; box: Box }[]): void {
-    this.entries = aItems.map((e) => ({ item: e.item, box: e.box }));
+    this.entries = aItems.map((e, seq) => ({ item: e.item, box: e.box, seq }));
+    this.nextSeq = aItems.length;
+    this.grid = null;
   }
 
   /**
@@ -139,7 +237,9 @@ class LayerSubIndex {
     const box = inflate(shapeBBox(aShape), aMinDistance);
     let found = 0;
 
-    for (const e of this.entries) {
+    if (!this.grid && this.entries.length > GRID_THRESHOLD) this.grid = new EntryGrid(this.entries);
+
+    for (const e of this.grid?.query(box) ?? this.entries) {
       if (!boxesOverlap(e.box, box)) continue;
 
       found++;

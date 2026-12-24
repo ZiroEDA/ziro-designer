@@ -378,3 +378,73 @@ describe('PnsIndex.clone', () => {
     expect(c.query(seg(0, 1000, 0, 9, new PnsLayerRange(0)), 1000, v)).toBe(1);
   });
 });
+
+describe('a bucket large enough for the grid', () => {
+  // A fixed generator: the same 600 items every run, most of them short, some of them long.
+  const items = (): PnsSegment[] => {
+    let n = 12345;
+    const next = (aRange: number): number => {
+      n = (n * 1103515245 + 12345) % 2147483648;
+      return (n % aRange) - aRange / 2;
+    };
+
+    return Array.from({ length: 600 }, (_, i) => {
+      const [x, y] = [next(100_000_000), next(100_000_000)];
+      const [w, h] =
+        i % 20 ? [next(3_000_000), next(3_000_000)] : [next(90_000_000), next(90_000_000)];
+      const s = new PnsSegment({ a: { x, y }, b: { x: x + w, y: y + h } }, 1);
+      s.setLayers(new PnsLayerRange(0));
+      return s;
+    });
+  };
+
+  /** What a scan of every box finds, in the order the items were added. */
+  const scan = (aItems: PnsSegment[], aQuery: PnsSegment, d: number): PnsSegment[] => {
+    const box = (s: PnsSegment) => {
+      const { a, b } = s.seg();
+      return [
+        Math.min(a.x, b.x),
+        Math.min(a.y, b.y),
+        Math.max(a.x, b.x),
+        Math.max(a.y, b.y),
+      ] as const;
+    };
+    const q = box(aQuery);
+    return aItems.filter((s) => {
+      const e = box(s);
+      return e[0] <= q[2] + d && e[2] >= q[0] - d && e[1] <= q[3] + d && e[3] >= q[1] - d;
+    });
+  };
+
+  const check = (aIndex: PnsIndex, aItems: PnsSegment[]): number => {
+    let hits = 0;
+
+    for (const q of items().filter((_, i) => i % 5 === 0))
+      for (const d of [0, 200_000, 5_000_000]) {
+        const want = scan(aItems, q, d);
+        const c = collector();
+        expect(aIndex.query(q, d, c)).toBe(want.length);
+        expect(c.seen.map((s) => aItems.indexOf(s as PnsSegment))).toEqual(
+          want.map((s) => aItems.indexOf(s)),
+        );
+        hits += want.length;
+      }
+
+    return hits;
+  };
+
+  it('finds what a scan finds, in insertion order, through removals, additions and a clone', () => {
+    const all = items();
+    const index = new PnsIndex();
+    for (const s of all) index.add(s);
+    expect(check(index, all)).toBeGreaterThan(1000);
+
+    const copy = index.clone();
+    const removed = all.filter((_, i) => i % 7 === 0);
+    for (const s of removed) index.remove(s);
+    for (const s of removed.slice(0, 20)) index.add(s);
+
+    check(index, [...all.filter((_, i) => i % 7 !== 0), ...removed.slice(0, 20)]);
+    check(copy, all);
+  });
+});

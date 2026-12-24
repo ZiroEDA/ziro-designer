@@ -10,6 +10,7 @@ import type { BOARD_ITEM } from '../board_item.js';
 import type { PAD } from '../pad.js';
 import { PnsKind, type PnsItem } from '../router/pns_item.js';
 import { PNS_KICAD_IFACE, type PNS_KICAD_IFACE_DEPS } from '../router/pns_kicad_iface.js';
+import type { PnsNode } from '../router/pns_node.js';
 import type { PnsSolid } from '../router/pns_solid.js';
 import { PNS_TOOL_BASE } from '../router/pns_tool_base.js';
 import type { BOARD } from '../board.js';
@@ -74,6 +75,41 @@ export class PNS_KICAD_IFACE_GENERATOR extends PNS_KICAD_IFACE {
 export abstract class GENERATOR_TOOL_PNS_PROXY extends PNS_TOOL_BASE {
   protected override newInterface(aDeps: PNS_KICAD_IFACE_DEPS): PNS_KICAD_IFACE {
     return new PNS_KICAD_IFACE_GENERATOR(this.board(), aDeps);
+  }
+
+  /** The world the last preview synced, and the board it was synced from. */
+  private m_previewWorld: { world: PnsNode; board: BOARD; timeStamp: number } | null = null;
+
+  /**
+   * `Router()->SyncWorld()`. A preview (no commit) on a board that has not changed since the last
+   * one gets that world rewound instead: upstream syncs again for every mouse move, and here
+   * that is a third of a second on a large board. Anything committed starts from a fresh sync.
+   */
+  SyncRouterWorld(aPreview: boolean): void {
+    const router = this.Router()!;
+    const board = this.board();
+    const last = this.m_previewWorld;
+
+    if (
+      aPreview &&
+      last &&
+      last.world === router.world() &&
+      last.board === board &&
+      last.timeStamp === board.GetTimeStamp()
+    ) {
+      router.rewindWorld();
+      return;
+    }
+
+    router.syncWorld();
+    this.m_previewWorld = aPreview
+      ? { world: router.world(), board, timeStamp: board.GetTimeStamp() }
+      : null;
+  }
+
+  /** A tool is starting: whatever was synced for the last one is stale. */
+  DropPreviewWorld(): void {
+    this.m_previewWorld = null;
   }
 
   ClearRouterChanges(): void {
