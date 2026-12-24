@@ -115,6 +115,7 @@ import {
   mountUserFootprintsFolder,
   mountUserSymbolsFolder,
 } from './fs/user_symbols_mount.js';
+import { mountTeamLibraries } from './fs/team_libraries_mount.js';
 import { settings } from './prefs/settings.js';
 import { LoadGlobalDesignBlockTables } from '@ziroeda/common/design_block_library_adapter.js';
 import { PgmOrNull } from '@ziroeda/common/pgm_base.js';
@@ -531,6 +532,27 @@ export function App(): JSX.Element {
     return () => {
       cancelled = true;
       for (const u of unmounts) u();
+    };
+  }, [userId]);
+
+  // The libraries of the teams the user is on, where the editors reach them (`/Teams/<team>`),
+  // and the one row of the user's own tables that names them: again for each account.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the account is the trigger; the settings are one object for the app
+  useEffect(() => {
+    let unmount: (() => void) | null = null;
+    let cancelled = false;
+
+    mountTeamLibraries(settings, userId).then(
+      (u) => {
+        if (cancelled) u();
+        else unmount = u;
+      },
+      (e: unknown) => console.warn('Team libraries not mounted:', e),
+    );
+
+    return () => {
+      cancelled = true;
+      unmount?.();
     };
   }, [userId]);
 

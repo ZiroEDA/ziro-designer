@@ -253,10 +253,11 @@ describe('team libraries', () => {
   const T = '7e000000-0000-4000-8000-000000000001';
 
   it('finds a team’s library by the team and the mark, which everyone on it can read', async () => {
-    const row = { id: 'p1', uid: 'u1', user_id: 'owner' };
+    // The version too: a device whose copy is older brings the team's down again.
+    const row = { id: 'p1', uid: 'u1', user_id: 'owner', version: 4 };
     state.answer['projects select'] = () => ({ data: row, error: null });
     expect(await be().teamLibrary!(T)).toEqual(row);
-    expect(state.calls[0]!.cols).toBe('id, uid, user_id');
+    expect(state.calls[0]!.cols).toBe('id, uid, user_id, version');
     expect(state.calls[0]!.filters).toEqual([`team_id=${T}`, 'team_library=true']);
     state.answer['projects select'] = () => ({ data: null, error: null });
     expect(await be().teamLibrary!(T)).toBeNull();

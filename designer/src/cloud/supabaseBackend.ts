@@ -679,7 +679,7 @@ export function supabaseBackend(): CloudBackend {
     async teamLibrary(teamId) {
       const { data, error } = await db
         .from('projects')
-        .select('id, uid, user_id')
+        .select('id, uid, user_id, version')
         .eq('team_id', teamId)
         .eq('team_library', true)
         .maybeSingle();
@@ -688,7 +688,7 @@ export function supabaseBackend(): CloudBackend {
         return isMissingColumn(error)
           ? undefined
           : Promise.reject(new Error(`read the team's library: ${error.message}`));
-      return (data as { id: string; uid: string; user_id: string } | null) ?? null;
+      return (data as { id: string; uid: string; user_id: string; version: number } | null) ?? null;
     },
 
     async makeTeamLibrary(uid, teamId) {

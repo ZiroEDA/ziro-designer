@@ -72,23 +72,38 @@ export async function teamLibraryHere(
 async function here(
   userId: string,
   team: TeamRef,
-  row: { id: string; uid: string; user_id: string },
+  row: { id: string; uid: string; user_id: string; version?: number },
 ): Promise<string | null> {
-  const have = await localIdForCloudUid(row.uid);
-  if (have) {
-    await setTeamLibraryMarker(have, team.id);
-    return have;
-  }
   const own = row.user_id === userId;
-  try {
-    await pullProjectNow(userId, {
-      // Filed as any project is: the owner's under its row id, a member's under its uid.
-      localId: own ? row.id : row.uid,
+  const pull = (localId: string) =>
+    pullProjectNow(userId, {
+      localId,
       remoteId: row.id,
       uid: row.uid,
       ownerId: row.user_id,
       role: own ? 'owner' : team.role === 'viewer' ? 'viewer' : 'editor',
     });
+  const have = await localIdForCloudUid(row.uid);
+  if (have) {
+    await setTeamLibraryMarker(have, team.id);
+    // Somebody else on the team has changed it since this copy came down: theirs comes down, so
+    // a list shows what the team has. Not over changes of this device's own still to go up -
+    // the next push meets theirs and takes the cloud's copy then.
+    const meta = (await listSyncMeta()).find((m) => m.id === have);
+    if (
+      row.version !== undefined &&
+      meta &&
+      !meta.diverged &&
+      (meta.baseVersion ?? 0) < row.version
+    )
+      await pull(have).catch((e: unknown) =>
+        console.warn("The team's library was not refreshed:", e),
+      );
+    return have;
+  }
+  try {
+    // Filed as any project is: the owner's under its row id, a member's under its uid.
+    await pull(own ? row.id : row.uid);
   } catch (e) {
     throw new Error(
       own

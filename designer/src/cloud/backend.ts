@@ -486,7 +486,7 @@ export interface CloudBackend {
    */
   teamLibrary?(
     teamId: string,
-  ): Promise<{ id: string; uid: string; user_id: string } | null | undefined>;
+  ): Promise<{ id: string; uid: string; user_id: string; version?: number } | null | undefined>;
   /**
    * Make the signed-in team owner's project \a uid the team's library: into the team and marked
    * in one update. Refused for anyone but the team's owner, and for a team that has one.

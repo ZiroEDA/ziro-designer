@@ -21,6 +21,7 @@ import {
   listProjects,
   listSyncMeta,
   listTeamLibraries,
+  markSynced,
   readProjectFile,
   saveProject,
   setTeamLibraryMarker,
@@ -32,6 +33,8 @@ import { type PartFolder, partMove } from '@ziroeda/designer/src/workspace_bridg
 
 const push = vi.hoisted(() => ({
   ids: [] as string[],
+  /** The records brought down again from the cloud. */
+  pulls: [] as string[],
   /** Run for a push, before it is recorded: what somebody else's change would do to the record. */
   meddle: null as null | ((id: string) => Promise<void>),
 }));
@@ -40,6 +43,9 @@ vi.mock('@ziroeda/designer/src/cloud/sync.js', async (orig) => ({
   pushProject: async (_user: string, id: string) => {
     if (push.meddle) await push.meddle(id);
     push.ids.push(id);
+  },
+  pullProjectNow: async (_user: string, p: { localId: string }) => {
+    push.pulls.push(p.localId);
   },
 }));
 
@@ -221,6 +227,7 @@ describe('Batch Transfer into a team', () => {
   let made: { uid: string; team: string }[] = [];
   let teamRole: 'owner' | 'editor' | 'viewer' = 'editor';
   let libraryRow: 'ours' | 'none' | 'no-server' = 'ours';
+  let libraryVersion: number | undefined;
 
   const backend = () => ({
     async listTeams() {
@@ -255,7 +262,7 @@ describe('Batch Transfer into a team', () => {
       if (libraryRow === 'no-server') return undefined;
       if (libraryRow === 'none') return null;
       const uid = (await listSyncMeta()).find((m) => m.id === teamLibId)!.cloudUid!;
-      return { id: teamLibId, uid, user_id: OWNER };
+      return { id: teamLibId, uid, user_id: OWNER, version: libraryVersion };
     },
     async makeTeamLibrary(uid: string, team: string) {
       made.push({ uid, team });
@@ -264,7 +271,9 @@ describe('Batch Transfer into a team', () => {
 
   beforeEach(async () => {
     push.ids = [];
+    push.pulls = [];
     push.meddle = null;
+    libraryVersion = undefined;
     made = [];
     teamRole = 'editor';
     libraryRow = 'ours';
@@ -376,6 +385,24 @@ describe('Batch Transfer into a team', () => {
     );
     expect(push.ids).toEqual([teamLibId]);
     expect((await listProjectFiles(accountId))!.map((f) => f.name)).toEqual(['Mine.kicad_sym']);
+  });
+
+  it('brings the team’s copy down again when somebody on the team has changed it since', async () => {
+    libraryVersion = 5;
+    await handleRequest(ctx, { op: 'parts', kind: 'symbols', team: TEAM });
+    expect(push.pulls).toEqual([teamLibId]);
+  });
+
+  it('keeps this copy when it is current, and when it has changes of its own to send', async () => {
+    libraryVersion = 5;
+    // Pulled at version 5: the files are what the cloud holds (the record has none).
+    await markSynced(teamLibId, [], 5);
+    await handleRequest(ctx, { op: 'parts', kind: 'symbols', team: TEAM });
+    expect(push.pulls).toEqual([]);
+    // Older, but changed here since: the next push meets the team's, not a pull over it.
+    await markSynced(teamLibId, ['0'.repeat(64)], 3);
+    await handleRequest(ctx, { op: 'parts', kind: 'symbols', team: TEAM });
+    expect(push.pulls).toEqual([]);
   });
 
   it('marks a record the team’s row names as its library when the record lost its mark', async () => {
