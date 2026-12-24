@@ -361,6 +361,71 @@ function addTopAndBottom(
 }
 
 /**
+ * The body walls' `aThroughHoles->IntersectAny( RAYSEG2D( v0, v1 ) )` (layer_triangles.cpp:197):
+ * does this edge run through a plated through hole? It does when its midpoint lies in a hole's
+ * box - a drill ring is convex and the edge lies on it.
+ *
+ * KiCad asks a BVH (BVH_CONTAINER_2D); this asks a grid of square cells as big as the biggest
+ * hole, each hole filed under the cells its box touches, so an edge looks only at the holes of
+ * its own cell. Asking every hole, and measuring its box again, for every edge of the body was
+ * most of the time a board's 3D view took to build: the edges are mostly the holes' own, so that
+ * grows with the square of the holes.
+ */
+export function throughHoleEdgeTest(
+  holes: readonly (readonly (readonly [number, number])[])[][],
+): (a: [number, number], b: [number, number]) => boolean {
+  /** A point on a box's edge is in it: the edges of a ring lie on its box. */
+  const EPS = 1e-6;
+  const box = new Float64Array(holes.length * 4);
+  let size = 0;
+  holes.forEach((poly, i) => {
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    for (const q of poly[0]!) {
+      if (q[0] < minX) minX = q[0];
+      if (q[0] > maxX) maxX = q[0];
+      if (q[1] < minY) minY = q[1];
+      if (q[1] > maxY) maxY = q[1];
+    }
+    box.set([minX - EPS, minY - EPS, maxX + EPS, maxY + EPS], i * 4);
+    size = Math.max(size, maxX - minX + 2 * EPS, maxY - minY + 2 * EPS);
+  });
+  if (!(size > 0) || !Number.isFinite(size)) return () => false;
+  // No box is wider than a cell, so each is filed under at most four.
+  const cells = new Map<string, number[]>();
+  for (let i = 0; i < holes.length; i++) {
+    for (let cx = Math.floor(box[i * 4]! / size); cx <= Math.floor(box[i * 4 + 2]! / size); cx++)
+      for (
+        let cy = Math.floor(box[i * 4 + 1]! / size);
+        cy <= Math.floor(box[i * 4 + 3]! / size);
+        cy++
+      ) {
+        const k = `${cx},${cy}`;
+        const list = cells.get(k);
+        if (list) list.push(i);
+        else cells.set(k, [i]);
+      }
+  }
+  return (a, b) => {
+    const mx = (a[0] + b[0]) / 2,
+      my = (a[1] + b[1]) / 2;
+    const list = cells.get(`${Math.floor(mx / size)},${Math.floor(my / size)}`);
+    if (!list) return false;
+    for (const i of list)
+      if (
+        mx >= box[i * 4]! &&
+        mx <= box[i * 4 + 2]! &&
+        my >= box[i * 4 + 1]! &&
+        my <= box[i * 4 + 3]!
+      )
+        return true;
+    return false;
+  };
+}
+
+/**
  * `TRIANGLE_DISPLAY_LIST::AddToMiddleContours`: one quad per edge, its two
  * end normals each averaged with the neighbouring edge's when the turn is
  * under 60° (`dot > 0.5`), and the edge skipped when it runs through a
@@ -1018,30 +1083,7 @@ export function mount3DViewer(
       const p = polys3d(built.boardWithHoles);
       const hz = adapter.boardBodyThickness3DU / 2;
       addTopAndBottom(buf, p, hz, -hz);
-      const thID = polys3d(built.thID);
-      const inPlatedHole = (a: [number, number], b: [number, number]): boolean => {
-        const mx = (a[0] + b[0]) / 2,
-          my = (a[1] + b[1]) / 2;
-        for (const poly of thID) {
-          const ring = poly[0]!;
-          // a ring's bbox is enough: a drill ring is convex and the edge lies on it
-          let minX = Infinity,
-            minY = Infinity,
-            maxX = -Infinity,
-            maxY = -Infinity;
-          for (const q of ring) {
-            if (q[0] < minX) minX = q[0];
-            if (q[0] > maxX) maxX = q[0];
-            if (q[1] < minY) minY = q[1];
-            if (q[1] > maxY) maxY = q[1];
-          }
-          const eps = 1e-6;
-          if (mx >= minX - eps && mx <= maxX + eps && my >= minY - eps && my <= maxY + eps)
-            return true;
-        }
-        return false;
-      };
-      addMiddleContours(buf, p, -hz, hz, inPlatedHole);
+      addMiddleContours(buf, p, -hz, hz, throughHoleEdgeTest(polys3d(built.thID)));
       addMesh(
         toGeometry(buf),
         makeFixedFunctionMaterial(mats.epoxyBoard, lights, {

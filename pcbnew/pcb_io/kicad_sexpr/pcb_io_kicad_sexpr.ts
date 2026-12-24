@@ -3293,6 +3293,38 @@ export function ParseBoard(text: string, source = 'board'): BOARD {
 }
 
 /**
+ * `ParseBoard` in time slices: the parser hands the thread back to \a aYield at its
+ * `checkpoint()`s, between the board's top-level items, once \a aBudgetMs have gone by - the
+ * window's own work runs between them, as upstream's progress reporter refreshes it there. Null
+ * when \a aAbort turns true at one of them.
+ */
+export async function ParseBoardAsync(
+  text: string,
+  aYield: () => Promise<void>,
+  aAbort: () => boolean = () => false,
+  aBudgetMs = 8,
+  source = 'board',
+): Promise<BOARD | null> {
+  const steps = new PCB_IO_KICAD_SEXPR_PARSER(text, source).ParseSteps();
+  let sliceStart = performance.now();
+
+  for (;;) {
+    const r = steps.next();
+
+    if (r.done) {
+      if (r.value.Type() !== KICAD_T.PCB_T) throw new Error('Not a board file');
+      return r.value as BOARD;
+    }
+
+    if (performance.now() - sliceStart >= aBudgetMs) {
+      await aYield();
+      if (aAbort()) return null;
+      sliceStart = performance.now();
+    }
+  }
+}
+
+/**
  * `PCB_IO_KICAD_SEXPR::ImportFootprint` for a string: a `(footprint …)` file
  * parsed on its own, no board.
  */

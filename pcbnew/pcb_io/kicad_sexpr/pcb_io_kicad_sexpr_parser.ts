@@ -12,7 +12,10 @@
  * are in `pcb_io_kicad_sexpr_items.ts`, one function per method, split
  * only for file size; they are this class's methods in all but syntax.
  *
- * Not ported: the progress reporter (`checkpoint`), the user query for
+ * `checkpoint()`, where upstream lets the progress reporter refresh the window between a
+ * board's items, is where `ParseSteps` yields: `Parse` runs straight through it, and
+ * `ParseBoardAsync` (pcb_io_kicad_sexpr.ts) hands the thread back there, so a large board read
+ * on the window's thread does not freeze it. Not ported: the user query for
  * undefined-layer rescue (`m_queryUserCallback`; rescue is unconditional
  * here as it is when the GUI answers "Rescue"), and `m_resetKIIDMap`
  * (append-to-existing is not used).
@@ -1048,6 +1051,17 @@ export class PCB_IO_KICAD_SEXPR_PARSER extends DSNLEXER {
   }
 
   Parse(): BOARD_ITEM {
+    const steps = this.ParseSteps();
+
+    for (;;) {
+      const r = steps.next();
+
+      if (r.done) return r.value;
+    }
+  }
+
+  /** `Parse`, yielding at each `checkpoint()` of a board: between its top-level items. */
+  *ParseSteps(): Generator<void, BOARD_ITEM, void> {
     let item: BOARD_ITEM;
 
     this.m_groupInfos.length = 0;
@@ -1069,7 +1083,7 @@ export class PCB_IO_KICAD_SEXPR_PARSER extends DSNLEXER {
       case 'kicad_pcb':
         if (this.m_board === null) this.m_board = new BOARD();
 
-        item = this.parseBOARD();
+        item = yield* this.parseBOARD();
         break;
 
       case 'module': // legacy token
@@ -1101,9 +1115,9 @@ export class PCB_IO_KICAD_SEXPR_PARSER extends DSNLEXER {
     return item;
   }
 
-  private parseBOARD(): BOARD {
+  private *parseBOARD(): Generator<void, BOARD, void> {
     try {
-      return this.parseBOARD_unchecked();
+      return yield* this.parseBOARD_unchecked();
     } catch (parse_error) {
       if (parse_error instanceof PARSE_ERROR && this.m_tooRecent)
         throw new FUTURE_FORMAT_ERROR(parse_error, this.GetRequiredVersion());
@@ -1112,7 +1126,7 @@ export class PCB_IO_KICAD_SEXPR_PARSER extends DSNLEXER {
     }
   }
 
-  private parseBOARD_unchecked(): BOARD {
+  private *parseBOARD_unchecked(): Generator<void, BOARD, void> {
     let token: Tok;
     const properties = new Map<string, string>();
     const board = this.m_board!;
@@ -1129,6 +1143,9 @@ export class PCB_IO_KICAD_SEXPR_PARSER extends DSNLEXER {
     let item: BOARD_ITEM | null = null;
 
     for (token = this.NextTok(); token !== T.RIGHT; token = this.NextTok()) {
+      // checkpoint()
+      yield;
+
       if (token !== T.LEFT) this.Expecting(T.LEFT);
 
       token = this.NextTok();

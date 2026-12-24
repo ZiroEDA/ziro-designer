@@ -28,3 +28,25 @@ export function yieldToEventLoop(): Promise<void> {
     channel.port2.postMessage(null);
   });
 }
+
+/**
+ * Hand the thread back until nothing more urgent is waiting: for work nobody is waiting on, such
+ * as a picture drawn for another page. `yieldToEventLoop` resumes ahead of the other tasks, so
+ * a long job sliced with it still keeps them waiting until it ends - a page sharing this thread
+ * (an embedding page of the same site) got no turn for most of a second. Here the job resumes at
+ * `scheduler.postTask`'s background priority, behind every other task, or after a timer where
+ * there is no scheduler.
+ */
+export function yieldToBackground(): Promise<void> {
+  const s = (
+    globalThis as {
+      scheduler?: {
+        postTask?: (cb: () => void, options: { priority: 'background' }) => Promise<void>;
+      };
+    }
+  ).scheduler;
+
+  if (s?.postTask) return s.postTask(() => undefined, { priority: 'background' });
+
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}

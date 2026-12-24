@@ -6,12 +6,18 @@
  * as a jpeg. The viewer is the editor's own (3d-viewer/pcb3d.ts) with the board's stackup colours
  * and its 3D models, so the picture is the board the 3D view shows; only the background is the
  * asking page's - the colour it sits on, which that page names - and the navigator is left out.
+ *
+ * This page shares its thread with the page that embeds it (the two are one site, so the browser
+ * keeps them in one process), so every stage here hands the thread back before the next, behind
+ * whatever that page has to do: a picture drawn in one go froze the Workspace for half a second,
+ * every click and scroll with it.
  */
 import { EMBEDDED_FILES } from '@ziroeda/common/embedded_files.js';
 import { parseColor4d } from '@ziroeda/common/gal/color4d.js';
 import type { Viewer3D } from '@ziroeda/3d-viewer/viewer3d_types.js';
 import type { BOARD } from '@ziroeda/pcbnew/board.js';
-import { ParseBoard } from '@ziroeda/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.js';
+import { yieldToBackground } from '@ziroeda/common/yield_to_event_loop.js';
+import { ParseBoardAsync } from '@ziroeda/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.js';
 import { listProjectFiles, readProjectFile } from '../home/projectStore.js';
 import { MODELS3D_HOST } from '../libraryHosts.js';
 import { pickDocuments } from './preview.js';
@@ -55,7 +61,9 @@ async function draw(
   if (!bytes) return null;
   // A board with a model inside it is read with the zstd codec (see preview.ts).
   await EMBEDDED_FILES.InitCodec().catch(() => undefined);
-  const board = ParseBoard(new TextDecoder().decode(bytes));
+  // Read between the board's items, in slices: a board's text alone was the longest stall.
+  const board = await ParseBoardAsync(new TextDecoder().decode(bytes), yieldToBackground);
+  if (!board) return null;
   // A board with nothing on it - a new project's, until something is placed - draws as the page's
   // colour alone. That is no picture, so the page shows its default board, as for no board at all.
   if (isBare(board)) return null;
@@ -75,6 +83,7 @@ async function draw(
     import('@ziroeda/3d-viewer/pcb3d.js'),
     import('@ziroeda/3d-viewer/board_adapter_colors.js'),
   ]);
+  await yieldToBackground();
   const host = document.createElement('div');
   host.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;pointer-events:none;`;
   host.setAttribute('aria-hidden', 'true');
@@ -114,6 +123,7 @@ async function draw(
     v.setCamera({ rotationIncrement: TURN_Z_DEG });
     v.rotate('z', false);
     // The 3D frame's own first framing: one step in (1.26x) cuts a tilted board's corners off.
+    await yieldToBackground();
     const png = await v.snapshot();
     return png ? await toJpeg(png, width, height) : null;
   } finally {
