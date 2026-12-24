@@ -17,6 +17,7 @@ import {
   type UnsavedChangesResult,
 } from '@ziroeda/common/confirm.js';
 import { KIWAY_PLAYER } from '@ziroeda/common/kiway_player.js';
+import { Pgm } from '@ziroeda/common/pgm_base.js';
 import { unityScale } from '@ziroeda/common/eda_units.js';
 import { FRAME_T } from '@ziroeda/common/frame_type.js';
 import {
@@ -222,7 +223,19 @@ export class SIMULATOR_FRAME extends KIWAY_PLAYER {
     super.SaveSettings(aCfg);
     updateEeschemaSettings((cfg) => this.m_ui.SaveSettings(cfg.simulator));
 
-    if (this.ngspiceSettings().SaveToFile()) this.m_schematicFrame.OnModify();
+    this.saveNgspiceSettings();
+  }
+
+  /**
+   * The workbook's name and the compatibility mode into the project. Upstream leaves writing the
+   * project file to the schematic's next save; the window's save here does not write it, and a
+   * browser tab closes without asking, so it is written now.
+   */
+  private saveNgspiceSettings(): void {
+    if (!this.ngspiceSettings().SaveToFile()) return;
+
+    this.m_schematicFrame.OnModify();
+    Pgm().GetSettingsManager().SaveProject(this.Prj());
   }
 
   override CommonSettingsChanged(aFlags = 0): void {
@@ -502,6 +515,8 @@ export class SIMULATOR_FRAME extends KIWAY_PLAYER {
   /** Save plot settings to a file. */
   SaveWorkbook(aPath: string): boolean {
     if (!this.m_ui.SaveWorkbook(aPath)) return false;
+
+    this.saveNgspiceSettings();
 
     this.m_workbookModified = false;
     this.UpdateTitle();
