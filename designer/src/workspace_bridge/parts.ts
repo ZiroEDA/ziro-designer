@@ -10,6 +10,7 @@
  * other byte of the file stays as it was - nothing is re-serialised, so a library written by
  * another KiCad version is not rewritten in ours.
  */
+import { EMBEDDED_FILES } from '@ziroeda/common/embedded_files.js';
 import { readSchematic } from '@ziroeda/eeschema';
 import type { LIB_SYMBOL } from '@ziroeda/eeschema/lib_symbol.js';
 import { SCH_IO_KICAD_SEXPR_PARSER } from '@ziroeda/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr_parser.js';
@@ -303,6 +304,7 @@ export async function partSvg(
   if (kind === 'footprints') {
     const text = await read(`${part.lib}/${part.name}.kicad_mod`);
     if (text === null) return null;
+    await EMBEDDED_FILES.InitCodecFor(text);
     // `doFpExportSvg`: a board of its own with the footprint at the origin, unrotated.
     const fp = ParseFootprintFile(text, `${part.name}.kicad_mod`);
     fp.SetOrientationDegrees(0);

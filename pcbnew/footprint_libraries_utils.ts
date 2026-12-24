@@ -8,6 +8,7 @@
  * FOOTPRINT_LIBRARY_ADAPTER (`footprint_library_adapter.ts`).
  */
 
+import { EMBEDDED_FILES } from '@ziroeda/common/embedded_files.js';
 import { IO_ERROR } from '@ziroeda/common/exceptions.js';
 import { DisplayErrorMessage } from '@ziroeda/common/confirm.js';
 import { RECURSE_MODE } from '@ziroeda/common/eda_item.js';
@@ -326,6 +327,7 @@ export class FOOTPRINT_LIBRARIES_UTILS_MIXIN {
     // PCB_IO_KICAD_SEXPR registers first upstream; ours is not a PCB_IO yet
     // (pcb_io_mgr.ts), so its one footprint file is read here directly.
     if (file.path.toLowerCase().endsWith(`.${KiCadFootprintFileExtension}`)) {
+      await EMBEDDED_FILES.InitCodecFor(file.text);
       try {
         footprint = ParseFootprintFile(file.text, file.path);
         footprintName.value = footprint.GetFPID().GetLibItemName() || fpNameOf(file.path);

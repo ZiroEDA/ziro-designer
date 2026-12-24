@@ -9,6 +9,7 @@
  * test) implements this interface over its own library store and hands it to
  * the BOARD in place of `PROJECT_PCB::FootprintLibAdapter( GetProject() )`.
  */
+import { EMBEDDED_FILES } from '@ziroeda/common/embedded_files.js';
 import {
   type HOSTED_LIBRARY,
   hostedLibraryTable,
@@ -585,6 +586,8 @@ export class FOOTPRINT_LIBRARY_STORE implements FOOTPRINT_LIBRARY_ADAPTER {
     const text = await this.FootprintText(aNickname, aName);
 
     if (text === null) return null;
+
+    await EMBEDDED_FILES.InitCodecFor(text);
 
     return FootprintFromLibraryText(aNickname, aName, text, aKeepUUID);
   }

@@ -70,6 +70,11 @@ export interface ZIRO_PART {
   /** Site-relative: the provider serves the PDF; '' when there is none yet. */
   datasheet: string;
   /**
+   * Where the part is bought: the provider's own address, which forwards to the store of the day.
+   * Absent in an older catalogue, where a part opens its page on the provider's site.
+   */
+  page?: string;
+  /**
    * The symbol's name in its file, when the part number is not a usable one (a '/' or ','
    * in it); the part number otherwise.
    */
@@ -106,7 +111,22 @@ export function specValue(aPart: ZIRO_PART, aLabel: string): string {
   return partSpecs(aPart).find(([l]) => l === aLabel)?.[1] ?? '';
 }
 
+/**
+ * \a aHref on the provider's site \a aSite, or null when it is not a web address: the catalogue is
+ * downloaded, and a `javascript:` link in it must never become one.
+ */
+export function PartLink(aHref: string, aSite: string): string | null {
+  try {
+    const url = new URL(aHref, aSite);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface ZIRO_CATALOGUE {
+  /** The store the parts' `page` links open, for saying so. */
+  store?: { name: string };
   categories: ZIRO_CATEGORY[];
   parts: ZIRO_PART[];
 }

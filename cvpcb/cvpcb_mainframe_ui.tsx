@@ -100,6 +100,7 @@
  * measurement it came from.
  */
 
+import { EMBEDDED_FILES } from '@ziroeda/common/embedded_files.js';
 import type { HOSTED_LIBRARY } from '@ziroeda/common/libraries/library_manager.js';
 import { Button } from '@ziroeda/wx/controls.js';
 import {
@@ -604,10 +605,21 @@ export function DialogAssignFootprints({
 
   const [hostedIndex, setHostedIndex] = useState<FootprintIndexLibrary[]>([]);
   const [indexLoaded, setIndexLoaded] = useState(false);
+  // The project's footprints that carry their 3D model are readable once its codec is loaded.
+  const [codecReady, setCodecReady] = useState(EMBEDDED_FILES.CodecReady());
+  useEffect(() => {
+    const texts = [...projectLibs.values()].flatMap((fps) => [...fps.values()]);
+    if (codecReady || !texts.some((t) => t.includes('embedded_files'))) return;
+    void EMBEDDED_FILES.InitCodec().then(
+      () => setCodecReady(true),
+      () => undefined,
+    );
+  }, [projectLibs, codecReady]);
   // The hosted index carries each footprint's pad count, description and
   // keywords (FOOTPRINT_INFO's cached fields, see tools/libraries/fp_index.mjs);
   // the project's own `.pretty` files are already in memory, so theirs are
   // computed here the same way FOOTPRINT_INFO_IMPL::load does.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: codecReady is what makes a file that would not parse readable
   const index = useMemo<FootprintIndexLibrary[]>(
     () => [
       ...[...projectLibs].map(([name, fps]) => {
@@ -636,7 +648,7 @@ export function DialogAssignFootprints({
       }),
       ...hostedIndex,
     ],
-    [projectLibs, hostedIndex],
+    [projectLibs, hostedIndex, codecReady],
   );
 
   /**

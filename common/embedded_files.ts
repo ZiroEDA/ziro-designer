@@ -261,6 +261,15 @@ export class EMBEDDED_FILES {
     return zstdReady;
   }
 
+  /**
+   * Ahead of parsing \a aText on its own: the codec, when the file carries embedded data. A codec
+   * that will not load is left to the parse, which reports it.
+   */
+  static async InitCodecFor(aText: string): Promise<void> {
+    if (!zstdIsReady && aText.includes('embedded_files'))
+      await EMBEDDED_FILES.InitCodec().catch(() => undefined);
+  }
+
   static CodecReady(): boolean {
     return zstdIsReady;
   }

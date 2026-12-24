@@ -6,6 +6,7 @@
  * one comes from the footprint libraries as usual. One lookup per source, so a preview's effect
  * that depends on it does not rerun on every render.
  */
+import { EMBEDDED_FILES } from '@ziroeda/common/embedded_files.js';
 import type { FOOTPRINT } from '@ziroeda/pcbnew/footprint.js';
 import type { FOOTPRINT_SOURCE } from '@ziroeda/eeschema/widgets/panel_symbol_chooser.js';
 import { PCB_FOOTPRINT_PREVIEW_PANEL } from '../editors/pcb/footprint_preview_panel.js';
@@ -21,6 +22,8 @@ async function parseSource(aSource: FOOTPRINT_SOURCE): Promise<FOOTPRINT | null>
   const { ParseFootprintFile } = await import(
     '@ziroeda/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.js'
   );
+  // a footprint that carries its 3D model has it compressed
+  await EMBEDDED_FILES.InitCodecFor(text);
   try {
     return ParseFootprintFile(text, aSource.libId);
   } catch {

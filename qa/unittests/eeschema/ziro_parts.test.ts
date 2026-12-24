@@ -10,7 +10,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { LIB_ID } from '@ziroeda/common/lib_id.js';
 import { PGM_BASE, Pgm, SETTINGS_MANAGER, SetPgm } from '@ziroeda/common/pgm_base.js';
-import { ZIRO_PARTS_SOURCE, type ZIRO_PART } from '@ziroeda/eeschema/widgets/ziro_parts.js';
+import {
+  PartLink,
+  ZIRO_PARTS_SOURCE,
+  type ZIRO_PART,
+} from '@ziroeda/eeschema/widgets/ziro_parts.js';
 import { MEMORY_FILESYSTEM, wxMountFileSystem, wxReadFileSync } from '@ziroeda/wx/filefn.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { schFrame } from './support/sch_tool_harness.js';
@@ -150,6 +154,14 @@ describe('ZIRO_PARTS_SOURCE', () => {
     expect(await s.DatasheetUrl(PART)).toBe(`${BASE}/datasheets/Z1.pdf`);
   });
 
+  it("opens a part's link on the provider's site, and only ever a web address", () => {
+    expect(PartLink('/go/Z300001', BASE)).toBe(`${BASE}/go/Z300001`);
+    expect(PartLink('https://maker.example/a.pdf', BASE)).toBe('https://maker.example/a.pdf');
+    expect(PartLink('javascript:alert(1)', BASE)).toBe(null);
+    expect(PartLink('data:text/html,x', BASE)).toBe(null);
+    expect(PartLink('/go/Z1', 'not a site')).toBe(null);
+  });
+
   it('finds a symbol by its symbol name when the part number is not a usable one', async () => {
     // the catalogue's symbol_name for a part number with '/' or ',' in it: the file's symbol is R
     const s = source();
@@ -207,7 +219,9 @@ describe('the ZIRO Parts list sorts a value by what it is', () => {
       ] as [string, string][],
     };
     // resistors alone: their three specs, no inductor current, nothing blank
-    expect(listColumns(specColumns([resistor]))).toEqual([
+    expect(
+      listColumns(specColumns([resistor]), [resistor, { ...resistor, in_stock: true }]),
+    ).toEqual([
       'Part',
       'Resistance',
       'Tolerance',
@@ -219,6 +233,9 @@ describe('the ZIRO Parts list sorts a value by what it is', () => {
       'Stock',
       'Datasheet',
     ]);
+    // a catalogue that knows no price and no stock shows no empty Price or Stock column
+    const unpriced = listColumns([], [{ ...resistor, price: null }]);
+    expect(unpriced).toEqual(['Part', 'Package', 'Manufacturer', 'ZIRO Part#', 'Datasheet']);
     expect(filterTitles(specColumns([resistor]))).toEqual([
       'Package',
       'Manufacturer',

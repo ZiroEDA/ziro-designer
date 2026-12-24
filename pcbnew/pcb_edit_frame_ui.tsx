@@ -4083,6 +4083,7 @@ export function PcbEditor({
         [...wanted].map(async (fpid) => {
           const local = projectFootprints.get(fpid);
           if (local) {
+            await EMBEDDED_FILES.InitCodecFor(local);
             try {
               // `PCB_BASE_FRAME::loadFootprint`'s tail: nets cleared, the
               // board's default styles applied.

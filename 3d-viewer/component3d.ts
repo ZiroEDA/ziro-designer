@@ -338,9 +338,12 @@ export function mountComponents(
       const fullName = model.m_Filename.slice(model.m_Filename.lastIndexOf('/') + 1);
       report?.(wxFormat(_('Loading %s...'), fullName));
       // S3D_CACHE::load -> ResolvePath( aModelFile, aBasePath, aEmbeddedFilesStack ).
-      // The footprint's library path is not known here; nor are embedded files
-      // (the plain board view does not carry them).
-      const full = resolver.ResolvePath(model.m_Filename, '', []);
+      // The footprint's library path is not known here. A model embedded in the footprint is
+      // looked for there first, then in the board (create_scene.cpp:1678-1680).
+      const full = resolver.ResolvePath(model.m_Filename, '', [
+        fp.GetEmbeddedFiles(),
+        board.GetEmbeddedFiles(),
+      ]);
       if (full === '') continue;
       const where = wxFindMount(full);
       if (!where) continue;

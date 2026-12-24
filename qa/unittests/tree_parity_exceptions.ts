@@ -408,6 +408,8 @@ export const TREE_EXCEPTIONS: Record<string, string> = {
     'PANEL_SYMBOL_CHOOSER::constructRightPanel as its own widget, for the ZIRO Parts tab: the same previews and a 3D pane under them',
   'eeschema/widgets/ziro_parts.ts':
     "ZIRO: the ZIRO Parts tab's catalogue source - KiCad's remote-provider metadata, manifests and REMOTE_SYMBOL_IMPORT_JOB, plus our catalogue.json; not a KiCad file",
+  'eeschema/widgets/ziro_search.ts':
+    "ZIRO: the search behind the ZIRO Parts tab. KiCad shows a provider's own web page instead.",
   'gerbview/gerbview_settings_bridge.ts':
     "UNAUDITED: no KiCad file of this name - port it under KiCad's name, fold it into its owner, or justify it here",
   'gerbview/libc.ts': 'MISPLACED: not KiCad code (libc) - fold into external/libc',

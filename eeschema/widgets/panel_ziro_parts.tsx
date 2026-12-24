@@ -45,6 +45,7 @@ import type { LibSymbol } from '../types.js';
 import type { FOOTPRINT_SOURCE, PANEL_SYMBOL_CHOOSER_APP } from './panel_symbol_chooser.js';
 import { SymbolChooserRightPanel } from './symbol_chooser_right_panel.js';
 import {
+  PartLink,
   specColumns,
   specValue,
   type REMOTE_PROVIDER_CHOICE,
@@ -70,9 +71,16 @@ const TAIL_COLUMNS = [
   'Datasheet',
 ] as const;
 
-/** A list's columns: the part, then the specs its parts have, then the shop's own. */
-export function listColumns(aSpecs: readonly string[]): string[] {
-  return [...LEAD_COLUMNS, ...aSpecs, ...TAIL_COLUMNS];
+/**
+ * The columns of a list of \a aParts: the part, then the specs its parts have, then the shop's own.
+ * Price and Stock are there only when the catalogue says either about some part of the list.
+ */
+export function listColumns(aSpecs: readonly string[], aParts: readonly ZIRO_PART[]): string[] {
+  const said: Partial<Record<string, boolean>> = {
+    Price: aParts.some((p) => p.price != null),
+    Stock: aParts.some((p) => p.in_stock !== undefined),
+  };
+  return [...LEAD_COLUMNS, ...aSpecs, ...TAIL_COLUMNS].filter((c) => said[c] ?? true);
 }
 
 /** [data] The spec filters shown beside Package and Manufacturer: the first three a list has.
@@ -270,7 +278,7 @@ export const PanelZiroParts = forwardRef<
   // The list's columns follow the specs its parts have; the filters are the category's own, shown
   // when every part listed is of one category.
   const specs = useMemo(() => specColumns(inPage), [inPage]);
-  const columns = useMemo(() => listColumns(specs), [specs]);
+  const columns = useMemo(() => listColumns(specs, inPage), [specs, inPage]);
   const filters = useMemo(() => {
     const slug = inPage[0]?.category;
     if (!slug || inPage.some((p) => p.category !== slug)) return [];
@@ -374,11 +382,26 @@ export const PanelZiroParts = forwardRef<
     setSelected(rows[Math.max(0, Math.min(rows.length - 1, at + aBy))] ?? null);
   };
 
-  // The KiCad tab's details for the part's symbol, its price above and a way to report a mistake
-  // in it below.
+  // Where a part is bought: the provider's own address for it, whichever store that forwards to.
+  const pageOf = (aPart: ZIRO_PART): string =>
+    aPart.page ?? `part/${encodeURIComponent(aPart.zid)}`;
+  const storeName = catalogue?.store?.name;
+  const storeUrl = selected && site ? PartLink(pageOf(selected), site) : null;
+
+  // The KiCad tab's details for the part's symbol, its price and store above and a way to report a
+  // mistake in it below.
   const details = selected
-    ? `<b>${EscapeHTML(rupees(selected.price))}</b>${selected.price == null ? '' : ' per piece, incl. GST'}` +
-      (stockText(selected) ? ` &middot; ${EscapeHTML(stockText(selected))}` : '') +
+    ? [
+        selected.price == null && storeName
+          ? ''
+          : `<b>${EscapeHTML(rupees(selected.price))}</b>${selected.price == null ? '' : ' per piece, incl. GST'}`,
+        EscapeHTML(stockText(selected)),
+        storeName && storeUrl
+          ? `<a href="${EscapeHTML(storeUrl)}" target="_blank" rel="noopener noreferrer">${EscapeHTML(`View on ${storeName}`)}</a>`
+          : '',
+      ]
+        .filter((s) => s)
+        .join(' &middot; ') +
       '<br>' +
       (symbol ? generateAliasInfo(symbol) : EscapeHTML(selected.description)) +
       `<br><a href="${EscapeHTML(
@@ -388,20 +411,22 @@ export const PanelZiroParts = forwardRef<
 
   // The part opens its page on the provider's site, and the datasheet column its PDF, each in a
   // new tab: what a distributor's parts list links.
-  const link = (aHref: string, aText: string): ReactNode =>
-    site ? (
-      <a href={new URL(aHref, site).href} target="_blank" rel="noopener noreferrer">
+  const link = (aHref: string, aText: string): ReactNode => {
+    const url = site ? PartLink(aHref, site) : null;
+    return url ? (
+      <a href={url} target="_blank" rel="noopener noreferrer">
         {aText}
       </a>
     ) : (
       aText
     );
+  };
   const cell = (aRow: number, aCol: number): ReactNode => {
     const p = rows[aRow]!;
     const title = columns[aCol] ?? '';
     switch (title) {
       case 'Part':
-        return link(`part/${encodeURIComponent(p.zid)}`, p.mpn);
+        return link(pageOf(p), p.mpn);
       case 'Price':
         return rupees(p.price);
       case 'Stock':
