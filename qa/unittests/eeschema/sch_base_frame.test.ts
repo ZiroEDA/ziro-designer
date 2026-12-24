@@ -266,7 +266,8 @@ describe('CommonSettingsChanged', () => {
     expect(frame.GetColorSettings()).toBe(mgr.GetColorSettings('_builtin_default'));
 
     theme = 'dark_test';
-    frame.CommonSettingsChanged();
+    // SCH_BASE_FRAME's own; SCH_EDIT_FRAME adds its operating points (sch_edit_frame.cpp:1979).
+    SCH_BASE_FRAME.prototype.CommonSettingsChanged.call(frame);
 
     expect(frame.GetColorSettings()).toBe(dark);
     expect(loaded).toEqual([dark]);
