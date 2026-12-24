@@ -137,6 +137,7 @@ export function DataViewCtrl({
   cell,
   selection,
   onSelect,
+  onActivate,
   tableRef,
   ariaLabel,
   libTreeRowHeight = false,
@@ -168,6 +169,11 @@ export function DataViewCtrl({
   selection: number | null;
   /** wxEVT_DATAVIEW_SELECTION_CHANGED. */
   onSelect: (aRow: number) => void;
+  /**
+   * wxEVT_DATAVIEW_ITEM_ACTIVATED: a row double-clicked, or Enter on the selected one. A link in a
+   * cell keeps both for itself.
+   */
+  onActivate?: (aRow: number) => void;
   /** For `SetFocus()` and `EnsureVisible()`. */
   tableRef?: Ref<HTMLTableElement>;
   ariaLabel: string;
@@ -192,6 +198,14 @@ export function DataViewCtrl({
         ref={tableRef}
         tabIndex={0}
         aria-label={ariaLabel}
+        onKeyDown={
+          onActivate &&
+          ((e) => {
+            if (e.key !== 'Enter' || e.target !== e.currentTarget || selection === null) return;
+            e.preventDefault();
+            onActivate(selection);
+          })
+        }
       >
         <thead>
           <tr>
@@ -225,6 +239,12 @@ export function DataViewCtrl({
               aria-selected={selection === row}
               className={selection === row ? 'selected' : ''}
               onClick={() => onSelect(row)}
+              onDoubleClick={
+                onActivate &&
+                ((e) => {
+                  if (!(e.target as Element).closest('a')) onActivate(row);
+                })
+              }
             >
               {columns.map((c, col) => (
                 <td key={c}>{cell(row, col)}</td>

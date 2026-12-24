@@ -229,7 +229,7 @@ export const PanelZiroParts = forwardRef<
     frame: REMOTE_SYMBOL_IMPORT_FRAME | null;
     /** The selected part's ZIRO part number, or null: OK is possible with one. */
     onSelectionChanged: (aPart: string | null) => void;
-    /** Enter in the search: place the selected part, as OK does. */
+    /** Enter, or a double click on a row: place the selected part, as OK does. */
     onAccept: () => void;
     /** "Search in KiCad": the same words in the KiCad tab. */
     onSearchKiCad: (aQuery: string) => void;
@@ -634,6 +634,8 @@ export const PanelZiroParts = forwardRef<
                 cell={cell}
                 selection={selected ? rows.indexOf(selected) : null}
                 onSelect={(row) => setSelected(rows[row] ?? null)}
+                // as the KiCad tab's tree: Enter or a double click places the part
+                onActivate={onAccept}
                 sortable={sortable}
                 // by name: a list without that column (another category) shows no sort
                 sortColumn={sort && columns.includes(sort.col) ? columns.indexOf(sort.col) : null}
