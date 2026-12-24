@@ -12,6 +12,14 @@ the engineering detail (3,700+ commits since 29 June 2026).
 ## [Unreleased]
 
 ### Added
+- **Simulate your circuit.** The Simulator, from KiCad, is on the schematic editor's toolbar and
+  in the Inspect menu. It runs ngspice, the engine KiCad uses, inside your browser: operating
+  point, DC, AC, transient, noise, S-parameter and the other analyses. Click a wire or a pin to
+  plot it, read it with cursors and measurements, tune a part's value and watch the curves
+  follow, and save it all as a workbook in the project. Edit Simulation Model in a symbol's
+  properties gives a part a built-in model, or one from a SPICE or IBIS file; a model file on
+  your computer is copied into the project. Plots export as an image or CSV. KiCad's own
+  simulation demos open and run as they are.
 - **Build your first PCB, guided, inside the editors.** A guide walks you from an empty project to
   the files a factory needs: an LED keychain, in the order boards are really designed. It rings the
   button to press, watches what you do and says what went wrong, and a Back button undoes a step.
