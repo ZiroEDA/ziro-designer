@@ -54,6 +54,7 @@ import {
   ZIRO_PARTS_SOURCE,
 } from './ziro_parts.js';
 import { ZIRO_SEARCH } from './ziro_search.js';
+import { _ } from '@ziroeda/wx/translation.js';
 
 export interface PanelZiroPartsHandle {
   /** The selected part, downloaded into the project: what the place tool takes. */
@@ -241,7 +242,7 @@ export const PanelZiroParts = forwardRef<
 ) {
   const source = useMemo(() => new ZIRO_PARTS_SOURCE(provider), [provider]);
   const [catalogue, setCatalogue] = useState<ZIRO_CATALOGUE | null>(null);
-  const [status, setStatus] = useState('Loading...');
+  const [status, setStatus] = useState(() => _('Loading...'));
 
   // The provider's site, for each part's page and datasheet.
   const [site, setSite] = useState('');
@@ -486,7 +487,7 @@ export const PanelZiroParts = forwardRef<
       case 'Stock':
         return stockText(p);
       case 'Datasheet':
-        return p.datasheet ? link(p.datasheet, 'Datasheet') : '';
+        return p.datasheet ? link(p.datasheet, _('Datasheet')) : '';
       default:
         return fieldText(p, title);
     }
@@ -668,9 +669,9 @@ export const PanelZiroParts = forwardRef<
           app={app}
           symbol={symbol}
           unit={0}
-          symbolStatus={selected ? '' : 'No symbol selected'}
+          symbolStatus={selected ? '' : _('No symbol selected')}
           footprint={footprintSource?.libId ?? ''}
-          footprintStatus={selected ? '' : 'No footprint specified'}
+          footprintStatus={selected ? '' : _('No footprint specified')}
           {...(footprintSource ? { footprintSource } : {})}
           width={sashH}
         />

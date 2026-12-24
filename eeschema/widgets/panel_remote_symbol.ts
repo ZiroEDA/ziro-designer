@@ -36,6 +36,7 @@ import {
   type REMOTE_SYMBOL_IMPORT_FRAME,
   REMOTE_SYMBOL_IMPORT_JOB,
 } from '../remote_symbol_import_job.js';
+import { _ } from '@ziroeda/wx/translation.js';
 
 /** `#define REMOTE_SYMBOL_SESSION_VERSION 1` (panel_remote_symbol.h:51). */
 export const REMOTE_SYMBOL_SESSION_VERSION = 1;
@@ -98,7 +99,7 @@ export class PANEL_REMOTE_SYMBOL {
     const metadata = await this.m_providerClient.DiscoverProvider(aMetadataUrl, error);
 
     if (!metadata) {
-      this.m_events.showMessage(error.message || 'Unable to load remote provider metadata.');
+      this.m_events.showMessage(error.message || _('Unable to load remote provider metadata.'));
       return false;
     }
 
@@ -237,7 +238,7 @@ export class PANEL_REMOTE_SYMBOL {
     const sessionId = RemoteProviderJsonString(message, 'session_id');
 
     if (sessionId === '') {
-      this.sendRpcError(command, messageId, 'INVALID_PARAMETERS', 'Missing session identifier.');
+      this.sendRpcError(command, messageId, 'INVALID_PARAMETERS', _('Missing session identifier.'));
       return;
     }
 
@@ -246,7 +247,7 @@ export class PANEL_REMOTE_SYMBOL {
         command,
         messageId,
         'SESSION_MISMATCH',
-        'Session identifier did not match the active provider session.',
+        _('Session identifier did not match the active provider session.'),
       );
       return;
     }
@@ -322,7 +323,7 @@ export class PANEL_REMOTE_SYMBOL {
           command,
           messageId,
           'NO_PROVIDER',
-          'No remote provider is currently selected.',
+          _('No remote provider is currently selected.'),
         );
         return;
       }
@@ -363,7 +364,7 @@ export class PANEL_REMOTE_SYMBOL {
           command,
           messageId,
           'IMPORT_FAILED',
-          error.value || 'Unable to process provider payload.',
+          error.value || _('Unable to process provider payload.'),
         );
 
       return;
@@ -373,7 +374,7 @@ export class PANEL_REMOTE_SYMBOL {
       command,
       messageId,
       'UNKNOWN_COMMAND',
-      `Command '${command}' is not supported.`,
+      _("Command '%s' is not supported.").replace('%s', () => command),
     );
   }
 
@@ -386,7 +387,7 @@ export class PANEL_REMOTE_SYMBOL {
     const metadata = this.m_selectedProviderMetadata;
 
     if (!metadata) {
-      aError.value = 'Remote provider metadata is not loaded.';
+      aError.value = _('Remote provider metadata is not loaded.');
       return false;
     }
 
@@ -417,8 +418,9 @@ export class PANEL_REMOTE_SYMBOL {
         asset.download_url === '' ||
         asset.size_bytes <= 0
       ) {
-        aError.value =
-          'Manifest assets require asset_type, content_type, size_bytes, and download_url.';
+        aError.value = _(
+          'Manifest assets require asset_type, content_type, size_bytes, and download_url.',
+        );
         return false;
       }
 

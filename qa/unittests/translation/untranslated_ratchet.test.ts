@@ -61,8 +61,10 @@ const FRAMES: Record<string, number> = {
   // not another, which need reading one at a time.
   common: 1013,
   // 4215 -> 1337 (stage 2), the same way. 1286 with the simulator, whose own are data: SPICE
-  // tokens, units and model names.
-  eeschema: 1286,
+  // tokens, units and model names. 1305 with the ZIRO Parts tab, whose own are data too: the
+  // remote-provider protocol's values ('OK', 'none', 'KiCad'), CSS 'none', the units a search reads
+  // ('V', 'Hz') and the catalogue's column names. Its messages are marked.
+  eeschema: 1305,
   // 7613 -> 2030 (stage 2), the same way.
   pcbnew: 2030,
   // The tools, the same way (stage 2): 433 -> 128, 192 -> 52, 343 -> 127, 70 -> 19,

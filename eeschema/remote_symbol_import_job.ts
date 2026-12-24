@@ -319,7 +319,7 @@ export class REMOTE_SYMBOL_IMPORT_JOB {
         // [upstream fix] Not in 10.0.6, where the first download into a project fails here; KiCad
         // master's SaveRemoteSymbolToLibrary (remote_symbol_import_utils.cpp:219-224) creates it.
         if (!wxFileExists(outFile) && !this.m_frame!.CreateLibrary(nickname)) {
-          aError.value = `Unable to create '${outFile}'.`;
+          aError.value = _("Unable to create '%s'.").replace('%s', () => outFile);
           return false;
         }
 

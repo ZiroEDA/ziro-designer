@@ -23,6 +23,7 @@ import {
   REMOTE_SYMBOL_IMPORT_JOB,
 } from '../remote_symbol_import_job.js';
 import type { LibSymbol } from '../types.js';
+import { _ } from '@ziroeda/wx/translation.js';
 
 /** `REMOTE_PROVIDER_ENTRY` as the tab uses it: which provider, and where its metadata is. */
 export interface REMOTE_PROVIDER_CHOICE {
@@ -209,7 +210,7 @@ export class ZIRO_PARTS_SOURCE {
         .DiscoverProvider(this.m_choice.metadataUrl, error)
         .then((m) => {
           if (!m)
-            this.m_metadataError = error.message || 'Unable to load remote provider metadata.';
+            this.m_metadataError = error.message || _('Unable to load remote provider metadata.');
           return m;
         });
     }
