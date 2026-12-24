@@ -674,9 +674,8 @@ export class SIMULATOR_FRAME_UI extends wxEvtHandler {
     SIM_PLOT_COLORS.FillDefaultColorList(this.m_darkMode);
 
     this.Connect(EVT_SIM_CURSOR_UPDATE, () => this.onPlotCursorUpdate());
-    this.m_signalsGrid.Connect(
-      wxEVT_GRID_CELL_CHANGED,
-      (e: wxGridEvent) => void this.Serialize(() => this.onSignalsGridCellChanged(e)),
+    this.m_signalsGrid.Connect(wxEVT_GRID_CELL_CHANGED, (e: wxGridEvent) =>
+      this.onSignalsGridCellChanged(e),
     );
     this.m_cursorsGrid.Connect(wxEVT_GRID_CELL_CHANGED, (e: wxGridEvent) =>
       this.onCursorsGridCellChanged(e),
@@ -1098,17 +1097,28 @@ export class SIMULATOR_FRAME_UI extends wxEvtHandler {
     );
   }
 
-  private async onSignalsGridCellChanged(aEvent: wxGridEvent): Promise<void> {
+  private onSignalsGridCellChanged(aEvent: wxGridEvent): void {
     if (this.m_SuppressGridEvents > 0) return;
 
     const plotTab = this.currentPlotTab();
 
     if (!plotTab) return;
 
-    const row = aEvent.GetRow();
+    // Read now: with several rows toggled together, each one's turn ends in updateSignalsGrid(),
+    // which shows the rows still waiting as they were.
     const col = aEvent.GetCol();
-    const text = this.m_signalsGrid.GetCellValue(row, col);
-    const signalName = this.m_signalsGrid.GetCellValue(row, COL_SIGNAL_NAME);
+    const text = this.m_signalsGrid.GetCellValue(aEvent.GetRow(), col);
+    const signalName = this.m_signalsGrid.GetCellValue(aEvent.GetRow(), COL_SIGNAL_NAME);
+
+    void this.Serialize(() => this.changeSignal(plotTab, signalName, col, text));
+  }
+
+  private async changeSignal(
+    plotTab: SIM_PLOT_TAB,
+    signalName: string,
+    col: number,
+    text: string,
+  ): Promise<void> {
     const { vectorName, traceType } = this.vectorNameFromSignalName(plotTab, signalName);
 
     if (col === COL_SIGNAL_SHOW) {
