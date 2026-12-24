@@ -105,7 +105,6 @@ export async function projectKeyFor(
 export async function primeProjectKeys(backend: CloudBackend): Promise<void> {
   if (!backend.listProjectKeys || !account) return;
   const keys = account;
-  const forUser = userId;
   const rows = await backend.listProjectKeys();
   await Promise.all(
     rows
@@ -117,8 +116,9 @@ export async function primeProjectKeys(backend: CloudBackend): Promise<void> {
         } catch {
           return; // projectKeyFor reads it again, and says what is wrong with it
         }
-        // Not into a cache that has since been emptied for a sign-out or another account.
-        if (account === keys && userId === forUser) projectKeys.set(r.project_uid, key);
+        // Only while the session that asked is still the one: a sign-out, a lock or another
+        // account replaces it, and empties the cache these would otherwise land in.
+        if (account === keys) projectKeys.set(r.project_uid, key);
       }),
   );
 }
