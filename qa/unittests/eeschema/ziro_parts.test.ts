@@ -191,6 +191,39 @@ describe('ZIRO_PARTS_SOURCE', () => {
     expect(shown('2026-12-24T08:00:00Z', null).parts[0]!.in_stock).toBeUndefined();
   });
 
+  it('tells parts on the shelf from parts ordered in, and lists them in that order', async () => {
+    const { InStockFirst, stockDetails, stockText } = await import(
+      '@ziroeda/eeschema/widgets/panel_ziro_parts.js'
+    );
+    const part = (mpn: string, in_stock: boolean | null, days?: number, min_qty?: number) =>
+      WithPrices(
+        { categories: [], parts: [{ ...PART, mpn }] },
+        {
+          gst_included: false,
+          parts: { Z1: { price: 1, breaks: [], in_stock, days, min_qty, checked: '2026-12-24' } },
+        },
+        Date.parse('2026-12-24T09:00:00Z'),
+      ).parts[0]!;
+    const parts = [
+      part('OUT', false),
+      part('UNKNOWN', null),
+      part('ORDER', true, 10, 1),
+      part('SHELF', true, 1, 21),
+      part('ORDER2', true, 10),
+    ];
+    const order = (q: string) => InStockFirst(parts, q).map((p) => p.mpn);
+    expect(order('')).toEqual(['SHELF', 'ORDER', 'ORDER2', 'UNKNOWN', 'OUT']);
+    expect(order('out')).toEqual(['OUT', 'SHELF', 'ORDER', 'ORDER2', 'UNKNOWN']);
+    expect(parts.map(stockText)).toEqual(['Out of stock', '', 'On order', 'In stock', 'On order']);
+    expect(parts.map(stockDetails)).toEqual([
+      'Out of stock',
+      '',
+      'On order, ships in up to 10 days',
+      'In stock, ships in 1 day, minimum 21',
+      'On order, ships in up to 10 days',
+    ]);
+  });
+
   it('lists parts out of stock last, but not the very part asked for', async () => {
     const { OutOfStockLast } = await import('@ziroeda/eeschema/widgets/panel_ziro_parts.js');
     const parts = [

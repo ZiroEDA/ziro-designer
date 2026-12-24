@@ -60,10 +60,14 @@ export interface ZIRO_PART {
   size: string;
   /** Rupees per piece for one; null when the supplier lists no price. */
   price: number | null;
-  /** Cheaper from a quantity up: [from, rupees per piece], the first from 1. */
+  /** Cheaper from a quantity up: [from, rupees per piece], the first from the least sold. */
   price_breaks?: [number, number][];
   /** Whether it can be ordered now; absent when the catalogue does not say. */
   in_stock?: boolean;
+  /** Days until it ships: 1 is on the store's shelf, more is ordered in first. */
+  ship_days?: number;
+  /** The fewest the store sells, when that is more than one. */
+  min_qty?: number;
   category: string;
   sub: string;
   /** The footprint's name, without a library. */
@@ -136,6 +140,8 @@ export interface ZIRO_PRICES {
       breaks: [number, number][];
       /** null when the store does not say. */
       in_stock: boolean | null;
+      days?: number | null;
+      min_qty?: number | null;
       /** When the store was asked, ISO 8601. */
       checked: string;
     }
@@ -162,6 +168,8 @@ export function WithPrices(
         price: p.price,
         price_breaks: p.breaks,
         ...(p.in_stock === null ? {} : { in_stock: p.in_stock }),
+        ...(p.days ? { ship_days: p.days } : {}),
+        ...(p.min_qty && p.min_qty > 1 ? { min_qty: p.min_qty } : {}),
       };
     }),
   };

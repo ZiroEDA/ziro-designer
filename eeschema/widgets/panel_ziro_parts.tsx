@@ -103,9 +103,27 @@ function fieldText(aPart: ZIRO_PART, aTitle: string): string {
   }
 }
 
-/** A part's stock as the list and the details say it; '' when the catalogue does not know. */
-const stockText = (aPart: ZIRO_PART): string =>
-  aPart.in_stock === undefined ? '' : aPart.in_stock ? 'In stock' : 'Out of stock';
+/** [data] A part that ships within this many days is on the store's own shelf. */
+const SHELF_DAYS = 2;
+
+/** 0 on the store's shelf, 1 ordered in first, 2 the catalogue does not know, 3 out of stock. */
+export function stockRank(aPart: ZIRO_PART): number {
+  if (aPart.in_stock === undefined) return 2;
+  if (!aPart.in_stock) return 3;
+  return (aPart.ship_days ?? 0) <= SHELF_DAYS ? 0 : 1;
+}
+
+/** A part's stock as the list says it; '' when the catalogue does not know. */
+export const stockText = (aPart: ZIRO_PART): string =>
+  ['In stock', 'On order', '', 'Out of stock'][stockRank(aPart)]!;
+
+/** The same for the details, with when it ships and the fewest sold. */
+export function stockDetails(aPart: ZIRO_PART): string {
+  const ships = aPart.in_stock && aPart.ship_days;
+  const when = !ships ? '' : ships === 1 ? ', ships in 1 day' : `, ships in up to ${ships} days`;
+  const least = aPart.in_stock && aPart.min_qty ? `, minimum ${aPart.min_qty}` : '';
+  return stockText(aPart) + when + least;
+}
 
 const SI: Record<string, number> = { p: 1e-12, n: 1e-9, u: 1e-6, µ: 1e-6, m: 1e-3, k: 1e3, M: 1e6 };
 
@@ -123,7 +141,7 @@ function sortKey(aPart: ZIRO_PART, aTitle: string): string | number {
       return aPart.price ?? Number.NaN;
     case 'Stock':
       // In stock first when ascending.
-      return aPart.in_stock === undefined ? 2 : aPart.in_stock ? 0 : 1;
+      return stockRank(aPart);
     case 'Part':
       return aPart.mpn;
     case 'Package':
@@ -157,6 +175,13 @@ export function PriceTable(aPart: ZIRO_PART): string {
       `<td align="right">${EscapeHTML(rupees(unit))}</td></tr>`,
   );
   return `<table align="right"><tr><th align="right">Qty</th><th align="right">Price each</th></tr>${rows.join('')}</table>`;
+}
+
+/** \a aParts as the list opens: on the shelf, then ordered in, then the rest, else in their order. */
+export function InStockFirst(aParts: readonly ZIRO_PART[], aQuery: string): ZIRO_PART[] {
+  const asked = aQuery.trim().toLowerCase();
+  const rank = (p: ZIRO_PART) => (p.mpn.toLowerCase() === asked ? -1 : stockRank(p));
+  return [...aParts].sort((a, b) => rank(a) - rank(b));
 }
 
 /**
@@ -315,7 +340,7 @@ export const PanelZiroParts = forwardRef<
   // wxDataViewCtrl's sorting: a header click sorts by that column, a second one reverses.
   const [sort, setSort] = useState<{ col: string; ascending: boolean } | null>(null);
   const rows = useMemo(() => {
-    if (!sort) return OutOfStockLast(shown, query);
+    if (!sort) return InStockFirst(shown, query);
     const dir = sort.ascending ? 1 : -1;
     const sorted = [...shown].sort((a, b) => {
       const x = sortKey(a, sort.col);
@@ -423,7 +448,7 @@ export const PanelZiroParts = forwardRef<
                 ? ''
                 : ` per piece, ${catalogue?.gst_included === false ? 'excl.' : 'incl.'} GST`
             }`,
-        EscapeHTML(stockText(selected)),
+        EscapeHTML(stockDetails(selected)),
         storeName && storeUrl
           ? `<a href="${EscapeHTML(storeUrl)}" target="_blank" rel="noopener noreferrer">${EscapeHTML(`View on ${storeName}`)}</a>`
           : '',
