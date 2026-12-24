@@ -725,3 +725,39 @@ describe('DIALOG_LIB_SYMBOL_PROPERTIES details', () => {
     expect(order).toEqual(['Vendor', 'MPN']);
   });
 });
+
+describe('Edit Simulation Model...', () => {
+  it('opens on the library symbol, and Cancel leaves the fields alone', () => {
+    const { dlg } = setUp('r10');
+    render(<DialogLibSymbolProperties dlg={dlg} onClose={() => {}} />);
+    const names = rowNames(dlg);
+
+    fireEvent.click(screen.getByText('Edit Simulation Model...'));
+    expect(screen.getByText('Simulation Model Editor')).toBeTruthy();
+    fireEvent.click(screen.getAllByText('Cancel').at(-1)!);
+    expect(screen.queryByText('Simulation Model Editor')).toBeNull();
+    expect(rowNames(dlg)).toEqual(names);
+    expect(dlg.m_grid.GetNumberRows()).toBe(dlg.m_fields.size());
+  });
+
+  it('puts the model in the fields, and OK in the symbol', () => {
+    const { symbol, dlg } = setUp('r10');
+    dlg.TransferDataToWindow();
+    const sim = dlg.OnEditSpiceModel()!;
+
+    sim.TransferDataToWindow();
+    sim.m_rbBuiltinModel.SetValue(true);
+    sim.onRadioButton();
+    expect(sim.m_deviceChoice.GetStrings()).toContain('Capacitor');
+    sim.m_deviceChoice.SetStringSelection('Capacitor');
+    sim.onDeviceTypeChoice();
+    expect(sim.TransferDataFromWindow()).toBe(true);
+    dlg.OnSpiceModelEdited(sim);
+    expect(dlg.m_grid.GetNumberRows()).toBe(dlg.m_fields.size());
+    expect(dlg.TransferDataFromWindow()).toBe(true);
+
+    const fields: SCH_FIELD[] = [];
+    symbol.GetFields(fields);
+    expect(fields.find((f) => f.GetName() === 'Sim.Device')?.GetText()).toBe('C');
+  });
+});
