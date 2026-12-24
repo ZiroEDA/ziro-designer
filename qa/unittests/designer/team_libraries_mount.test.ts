@@ -295,6 +295,23 @@ describe('mounted', () => {
     await vi.waitFor(() => expect(push.ids).toEqual([libId]));
   });
 
+  it('mounts the team libraries on this device when the teams cannot be listed', async () => {
+    setCloudBackend({
+      async listTeams() {
+        throw new Error('offline');
+      },
+      teamLibrary: async () => null,
+    } as never);
+    const s = settings(userTable(SYMBOL));
+    unmount = await mountTeamLibraries(s as never, ME);
+    // Under the name its record was made with, the team's, and writable: it is the user's own.
+    expect(dec.decode(wxReadFileSync('/Teams/Lab/Symbols/Power.kicad_sym')!)).toBe(
+      '(kicad_symbol_lib)',
+    );
+    expect(wxWriteFileSync('/Teams/Lab/Symbols/Power.kicad_sym', enc.encode('(c)'))).toBe(true);
+    expect(rowsOf(SYMBOL, s.symLibTable).map((r) => r.name)).toEqual(['KiCad', 'Teams']);
+  });
+
   it('is read-only for a viewer of the team', async () => {
     role = 'viewer';
     unmount = await mountTeamLibraries(settings('') as never, ME);

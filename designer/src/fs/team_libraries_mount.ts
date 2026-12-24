@@ -30,7 +30,13 @@ import { _ } from '@ziroeda/wx/translation.js';
 import { cloudBackend } from '../cloud/cloudStore.js';
 import { pushProject } from '../cloud/sync.js';
 import { type TeamRef, teamLibraryHere } from '../cloud/team_libraries.js';
-import { listProjectFiles, readProjectFile, updateProjectFiles } from '../home/projectStore.js';
+import {
+  exportManifest,
+  listProjectFiles,
+  listTeamLibraries,
+  readProjectFile,
+  updateProjectFiles,
+} from '../home/projectStore.js';
 import type { USER_LIBRARY_TABLE_SETTINGS } from '../prefs/user_library_tables.js';
 import { USER_DIRS } from './chooser_places.js';
 
@@ -210,10 +216,16 @@ export async function mountTeamLibraries(
 
   const be = cloudBackend();
 
-  if (aUserId && be?.listTeams && be.teamLibrary) {
-    const taken = new Set<string>();
+  /** The libraries to mount: each team's, from the cloud; offline, the ones on this device. */
+  const libraries: { id: string; name: string; role: TeamRef['role'] }[] = [];
 
-    for (const t of await be.listTeams().catch(() => [])) {
+  if (aUserId && be?.listTeams && be.teamLibrary) {
+    const teams = await be.listTeams().catch((e: unknown) => {
+      console.warn('Teams not listed; the team libraries on this device are mounted:', e);
+      return null;
+    });
+
+    for (const t of teams ?? []) {
       const me = t.people.find((p) => p.user_id === aUserId)?.role ?? 'viewer';
       const ref: TeamRef = { id: t.id, name: t.name, role: role(me) };
       const id = await teamLibraryHere(aUserId, ref, false).catch((e: unknown) => {
@@ -221,8 +233,23 @@ export async function mountTeamLibraries(
         return null;
       });
 
-      if (!id) continue;
+      if (id) libraries.push({ id, name: t.name, role: ref.role });
+    }
 
+    // Offline, or the server unreachable: what this device has, under the name its record was
+    // made with (the team's) and the role it came down with - its owner's own record has none.
+    if (!teams)
+      for (const l of await listTeamLibraries()) {
+        const m = await exportManifest(l.id);
+        if (m) libraries.push({ id: l.id, name: m.name, role: m.cloudRole ?? 'owner' });
+      }
+  }
+
+  if (aUserId) {
+    const taken = new Set<string>();
+
+    for (const t of libraries) {
+      const { id } = t;
       const dir = teamDirName(t.name, taken);
       const fs = new MEMORY_FILESYSTEM();
       const files = (await listProjectFiles(id)) ?? [];
@@ -234,7 +261,7 @@ export async function mountTeamLibraries(
 
       // Read-only for a viewer, as KiCad treats a library file it cannot write; otherwise every
       // write goes back to the record, and up with the next push - one push for a burst of saves.
-      fs.ReadOnly = ref.role === 'viewer';
+      fs.ReadOnly = t.role === 'viewer';
 
       let timer: ReturnType<typeof setTimeout> | undefined;
       const changed = new Map<string, Uint8Array>();
