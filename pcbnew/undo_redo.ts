@@ -660,8 +660,11 @@ export class UNDO_REDO_MIXIN {
       const parentPcbGroup = parentGroup instanceof PCB_GROUP ? parentGroup : null;
       wrapper.GetItem()!.SetParentGroup(parentPcbGroup);
 
-      // Restore the group's member list, which BOARD::Remove() cleared above.
-      if (parentPcbGroup) parentPcbGroup.GetItems().add(wrapper.GetItem()!);
+      // Restore the group's member list, which BOARD::Remove() cleared above. Only for an item
+      // the board has: editing a tuning pattern adds tracks and takes them out again in one
+      // commit, and upstream hands those back to the pattern, which then saves dead members.
+      if (parentPcbGroup && this.GetBoard()!.ResolveItem(wrapper.GetItem()!.m_Uuid, true))
+        parentPcbGroup.GetItems().add(wrapper.GetItem()!);
 
       const group = wrapper.GetItem();
 
@@ -678,6 +681,20 @@ export class UNDO_REDO_MIXIN {
       // And prepare for a redo by updating group info based on current image
       const link = wrapper.GetLink();
       if (link) wrapper.SetLink(link);
+    }
+
+    // A redo walks the list backwards, so a group edited in the same command comes after the items
+    // that had just rejoined it, and clearing its list above dropped them again.
+    for (let ii = 0; ii < aList.GetCount(); ++ii) {
+      const wrapper = aList.GetItemWrapper(ii);
+      const item = wrapper.GetItem()!;
+
+      if (wrapper.GetStatus() === UNDO_REDO.DELETED) continue;
+
+      const parentGroup = item.GetParentGroup();
+
+      if (parentGroup instanceof PCB_GROUP && this.GetBoard()!.ResolveItem(item.m_Uuid, true))
+        parentGroup.GetItems().add(item);
     }
 
     if (this.IsType(FRAME_T.FRAME_PCB_EDITOR)) {

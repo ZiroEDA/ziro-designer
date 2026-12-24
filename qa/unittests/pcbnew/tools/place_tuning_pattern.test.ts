@@ -369,6 +369,30 @@ describe('PCB_TUNING_PATTERN edit points', () => {
     return points;
   };
 
+  it('undoing an edit gives back exactly the tracks it had, visible', () => {
+    const h = open('diff_pair_uncoupled_tuning_drc');
+    const g = pattern(h.board);
+    const before = copper(g);
+    const total = h.board.Tracks().length;
+
+    edit(h, g, 1, mm(-2.4, 0));
+    const after = copper(g);
+    expect(after).not.toEqual(before);
+
+    h.frame.RestoreCopyFromUndoList();
+    expect(h.board.Tracks()).toHaveLength(total);
+    expect(copper(pattern(h.board))).toEqual(before);
+    for (const t of members(pattern(h.board))) {
+      expect(h.board.Tracks()).toContain(t);
+      expect(h.view.IsVisible(t)).toBe(true);
+    }
+
+    h.frame.RestoreCopyFromRedoList();
+    expect(copper(pattern(h.board))).toEqual(after);
+    h.frame.RestoreCopyFromUndoList();
+    expect(copper(pattern(h.board))).toEqual(before);
+  });
+
   it('the end handle shortens it, the amplitude handle flattens it, the last one spreads it', () => {
     const h = open('issue22536');
     const g = pattern(h.board, '9f7edeb4');
