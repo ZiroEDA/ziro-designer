@@ -341,9 +341,10 @@ describe('a model file off the computer', () => {
     fs.Write('held.lib', new TextEncoder().encode(MODEL));
     const unmount = wxMountFileSystem('/mine', fs);
     const project = { GetProjectPath: () => '/mine/' };
-    const real = dlg.m_frame.Prj();
+    const { m_frame: frame } = dlg as unknown as { m_frame: EDA_DRAW_FRAME };
+    const real = frame.Prj();
 
-    dlg.m_frame.Prj = () =>
+    frame.Prj = () =>
       new Proxy(real, {
         get: (t, k) => (k in project ? project.GetProjectPath : Reflect.get(t, k)),
       });

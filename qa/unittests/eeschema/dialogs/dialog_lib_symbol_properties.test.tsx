@@ -729,7 +729,7 @@ describe('DIALOG_LIB_SYMBOL_PROPERTIES details', () => {
 describe('Edit Simulation Model...', () => {
   it('opens on the library symbol, and Cancel leaves the fields alone', () => {
     const { dlg } = setUp('r10');
-    render(<DialogLibSymbolProperties dlg={dlg} onClose={() => {}} />);
+    render(<DialogLibSymbolProperties dlg={dlg} units="mils" onClose={() => {}} />);
     const names = rowNames(dlg);
 
     fireEvent.click(screen.getByText('Edit Simulation Model...'));

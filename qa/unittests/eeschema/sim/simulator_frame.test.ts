@@ -109,7 +109,7 @@ it('a saved workbook is remembered by the project, and opens as it was', async (
   const again = await open(sch);
   expect(again.GetCurrentSimTab()!.GetSimCommand()).toBe('.tran 1u 10m');
   await run(again);
-  const [[, trace]] = plotTab(again).GetTraces() as [[string, { GetDataY(): ArrayLike<number> }]];
+  const [, trace] = [...plotTab(again).GetTraces()][0]!;
   // A 5 V sine through a diode into 10 uF: a diode drop below the peak
   expect(Math.max(...Array.from(trace.GetDataY()))).toBeGreaterThan(4);
   expect(Math.max(...Array.from(trace.GetDataY()))).toBeLessThan(5);

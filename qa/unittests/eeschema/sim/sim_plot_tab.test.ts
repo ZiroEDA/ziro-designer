@@ -50,12 +50,12 @@ class REC_DC extends wxClientDC {
     super({ canvas: {} } as CanvasRenderingContext2D, { x: w, y: h });
   }
 
-  private pen(): string {
+  private penText(): string {
     const pen = this.GetPen();
     return `pen=${hex(pen.GetColour())}/${pen.GetWidth()}/${pen.GetStyle() - 100}`;
   }
 
-  private brush(): string {
+  private brushText(): string {
     const brush = this.GetBrush();
     return brush.GetStyle() === wxBrushStyle.wxBRUSHSTYLE_TRANSPARENT
       ? 'brush=none'
@@ -72,20 +72,20 @@ class REC_DC extends wxClientDC {
     this.out.push(`text ${x} ${y} ${this.m_fg} [${t}]`);
   }
   override DrawLine(a: number | wxPoint, b: number | wxPoint, c?: number, d?: number): void {
-    this.out.push(`line ${a} ${b} ${c} ${d} ${this.pen()}`);
+    this.out.push(`line ${a} ${b} ${c} ${d} ${this.penText()}`);
   }
   override DrawLines(p: readonly wxPoint[]): void {
-    this.out.push(`lines ${this.pen()}${p.map(({ x, y }) => ` ${x},${y}`).join('')}`);
+    this.out.push(`lines ${this.penText()}${p.map(({ x, y }) => ` ${x},${y}`).join('')}`);
   }
   override DrawPoint(x: number, y: number): void {
-    this.out.push(`point ${x} ${y} ${this.pen()}`);
+    this.out.push(`point ${x} ${y} ${this.penText()}`);
   }
   override DrawRectangle(x: number, y: number, w: number, h: number): void {
-    this.out.push(`rect ${x} ${y} ${w} ${h} ${this.pen()} ${this.brush()}`);
+    this.out.push(`rect ${x} ${y} ${w} ${h} ${this.penText()} ${this.brushText()}`);
   }
   override DrawPolygon(p: readonly wxPoint[]): void {
     this.out.push(
-      `polygon ${this.pen()} ${this.brush()}${p.map(({ x, y }) => ` ${x},${y}`).join('')}`,
+      `polygon ${this.penText()} ${this.brushText()}${p.map(({ x, y }) => ` ${x},${y}`).join('')}`,
     );
   }
   override SetClippingRegion(x: number, y: number, w: number, h: number): void {
@@ -317,7 +317,10 @@ describe("the plot draws what KiCad's does", () => {
     const ours = run(read('txt'));
 
     const at = ours.findIndex((line, i) => line !== expected[i]);
-    const step = ours.slice(0, at + 1).findLast((line) => line.startsWith('>'));
+    const step = ours
+      .slice(0, at + 1)
+      .filter((line) => line.startsWith('>'))
+      .at(-1);
     expect(at === -1 ? null : { step, at, ours: ours[at], KiCad: expected[at] }).toBeNull();
     expect(ours.length).toBe(expected.length);
   });
