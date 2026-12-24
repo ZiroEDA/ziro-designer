@@ -31,6 +31,10 @@ import { useDialogControl } from '../../../ui/useDialogControl.js';
 import { DialogShim } from '@ziroeda/common/dialog_shim.js';
 import { _ } from '@ziroeda/wx/translation.js';
 
+/** [data] The dialog with a ZIRO Parts tab: room for its categories, list and previews side by
+ *  side. Without that tab it is KiCad's own size (`.ze-symbol-chooser`). */
+const ZIRO_PARTS_SIZE = { width: 1120, height: 720 } as const;
+
 export function DialogSymbolChooser({
   powerFilter = false,
   showFootprints = true,
@@ -134,6 +138,8 @@ export function DialogSymbolChooser({
       onClose={onCancel}
       className="ze-symbol-chooser"
       initialFocus={focusTarget}
+      // One size for both tabs, so switching never moves the window.
+      {...(remoteProvider ? { style: ZIRO_PARTS_SIZE } : {})}
     >
       <div className="ze-modal-body">
         {remoteProvider ? (
@@ -154,6 +160,11 @@ export function DialogSymbolChooser({
                     provider={remoteProvider.choice}
                     frame={remoteProvider.frame}
                     onSelectionChanged={setZiroPart}
+                    onAccept={acceptZiro}
+                    onSearchKiCad={(aQuery) => {
+                      setPage(0);
+                      panelRef.current?.SetSearchString(aQuery);
+                    }}
                     onError={DisplayErrorMessage}
                   />
                 ),

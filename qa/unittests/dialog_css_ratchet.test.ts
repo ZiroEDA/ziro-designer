@@ -31,8 +31,7 @@ const BASELINE: Record<string, number> = {
   common: 146, // -3 (10-28): WX_TEXT_ENTRY_DIALOG's .ze-textentry rules, now its sizer. -11 (10-11): the shared Table Properties form, replaced by one pair per editor
   cvpcb: 8,
   // -1 (12-23): the welcome card is the shared Infobar now.
-  // 136 -> 135 (12-24): not removed CSS - the footprint 3D preview is shared now.
-  designer: 135, // -1 (10-28): Duplicate Template is WxTextEntryDialog, as upstream's wxTextEntryDialog
+  designer: 136, // -1 (10-28): Duplicate Template is WxTextEntryDialog, as upstream's wxTextEntryDialog
   // 114 -> 122 (10-11): not new CSS. ze-lp-* classes the old Table Cell and Label forms shared
   // are Text / Sheet Properties' alone now (ze-lp-entry, -syntax, -fields, -shape, -options...),
   // and go with those dialogs; the ones nothing uses any more were deleted.

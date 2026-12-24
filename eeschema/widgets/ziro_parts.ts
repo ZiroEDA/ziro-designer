@@ -35,11 +35,16 @@ export interface REMOTE_PROVIDER_CHOICE {
 export interface ZIRO_SUBCATEGORY {
   slug: string;
   name: string;
+  /** Other words people call it by, space separated: "mlcc cer". */
+  keywords?: string;
 }
 
 export interface ZIRO_CATEGORY {
   slug: string;
   name: string;
+  keywords?: string;
+  /** What its parts are narrowed by, in order: spec labels, "Package" or "Manufacturer". */
+  filters?: string[];
   subs: ZIRO_SUBCATEGORY[];
 }
 

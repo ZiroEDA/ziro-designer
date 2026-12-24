@@ -139,6 +139,8 @@ export interface PanelSymbolChooserHandle {
   getSelected(): { symbol: LibSymbol; unit: number; fields: [string, string][] } | null;
   /** `GetFocusTarget()`: the tree's query control, for the dialog's `SetInitialFocus`. */
   GetFocusTarget(): HTMLInputElement | null;
+  /** ZIRO: the tree searched for \a aText, for ZIRO Parts' "Search in KiCad". */
+  SetSearchString(aText: string): void;
 }
 
 // The search string is preserved between openings of the dialog
@@ -215,6 +217,7 @@ export const PanelSymbolChooser = forwardRef<PanelSymbolChooserHandle, PanelSymb
     // pane's "Derived from" line and its inherited field rows.
     const [parentSymbol, setParentSymbol] = useState<LibSymbol | undefined>(undefined);
     const [fpOverride, setFpOverride] = useState('');
+    const [treeNonce, setTreeNonce] = useState(0);
     const fieldEdits = useRef<[string, string][]>([]);
     /** LIB_TREE::GetFocusTarget's control, filled in by the tree. */
     const queryCtrl = useRef<HTMLInputElement | null>(null);
@@ -455,8 +458,14 @@ export const PanelSymbolChooser = forwardRef<PanelSymbolChooserHandle, PanelSymb
           };
         },
         GetFocusTarget: () => queryCtrl.current,
+        SetSearchString: (aText) => {
+          if (powerFilter) gPowerSearchString = aText;
+          else gSymbolSearchString = aText;
+          // the tree reads its search as it is built
+          setTreeNonce((n) => n + 1);
+        },
       }),
-      [selectedNode, previewSymbol],
+      [selectedNode, previewSymbol, powerFilter],
     );
 
     const onPinLibrary = useCallback(
@@ -602,6 +611,7 @@ export const PanelSymbolChooser = forwardRef<PanelSymbolChooserHandle, PanelSymb
     const tree = (
       <div className="ze-chooser-treepane">
         <LibTree
+          key={treeNonce}
           escapeClearsSearch="fromSearch"
           adapter={adapter}
           recentSearchesKey={powerFilter ? 'power' : 'symbols'}

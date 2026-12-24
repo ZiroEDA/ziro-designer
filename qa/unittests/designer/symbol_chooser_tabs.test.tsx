@@ -61,6 +61,17 @@ describe('Choose Symbol with ZIRO Parts', () => {
     expect(tabs()[0]).toEqual(['KiCad', 'true']);
   });
 
+  it('keeps one size and place while the tabs are switched', () => {
+    open(true);
+    const box = () => screen.getByRole('dialog').getAttribute('style');
+    const kicad = box();
+    expect(kicad).toContain('1120px');
+    fireEvent.click(screen.getByRole('tab', { name: 'ZIRO Parts' }));
+    expect(box()).toBe(kicad);
+    fireEvent.click(screen.getByRole('tab', { name: 'KiCad' }));
+    expect(box()).toBe(kicad);
+  });
+
   it("is KiCad's dialog, with no tabs, without a provider", () => {
     open(false);
     expect(tabs()).toEqual([]);

@@ -14,11 +14,20 @@
 import { EscapeHTML } from '@ziroeda/common/string_utils.js';
 import { PagedDialogTree } from '@ziroeda/common/widgets/wx_treebook.js';
 import { Sash } from '@ziroeda/common/widgets/wx_splitter_window.js';
-import { CheckListBox } from '@ziroeda/wx/checklst.js';
+import { Combo } from '@ziroeda/wx/combobox.js';
 import { Button } from '@ziroeda/wx/controls.js';
 import { DataViewCtrl } from '@ziroeda/wx/dataview_ui.js';
-import { wxEXPAND, wxHORIZONTAL, wxLEFT, wxRIGHT, wxTOP } from '@ziroeda/wx/defs.js';
-import { BoxSizer, SizerItem, StaticBoxSizer } from '@ziroeda/wx/sizer.js';
+import {
+  wxALL,
+  wxBOTTOM,
+  wxEXPAND,
+  wxHORIZONTAL,
+  wxLEFT,
+  wxRIGHT,
+  wxTOP,
+  wxVERTICAL,
+} from '@ziroeda/wx/defs.js';
+import { BoxSizer, SizerItem } from '@ziroeda/wx/sizer.js';
 import { WxSearchCtrl } from '@ziroeda/wx/wx_search_ctrl.js';
 import {
   type ReactNode,
@@ -36,7 +45,6 @@ import type { LibSymbol } from '../types.js';
 import type { FOOTPRINT_SOURCE, PANEL_SYMBOL_CHOOSER_APP } from './panel_symbol_chooser.js';
 import { SymbolChooserRightPanel } from './symbol_chooser_right_panel.js';
 import {
-  partSpecs,
   specColumns,
   specValue,
   type REMOTE_PROVIDER_CHOICE,
@@ -44,6 +52,7 @@ import {
   type ZIRO_PART,
   ZIRO_PARTS_SOURCE,
 } from './ziro_parts.js';
+import { ZIRO_SEARCH } from './ziro_search.js';
 
 export interface PanelZiroPartsHandle {
   /** The selected part, downloaded into the project: what the place tool takes. */
@@ -130,12 +139,6 @@ function sortKey(aPart: ZIRO_PART, aTitle: string): string | number {
 /** Where a part request or an error report goes. */
 const PARTS_MAIL = 'admin@ziroeda.com';
 
-/** [data] A filter list's height: five rows of a GTK list (2 + 18 + 2) and its frame. */
-const FILTER_SIZE = [-1, 5 * 22 + 2] as const;
-
-/** µ searched as u, spaces ignored: "22uH" finds 22µH. */
-const norm = (s: string): string => s.toLowerCase().replace(/µ/g, 'u').replace(/\s+/g, '');
-
 const rupees = (n: number | null): string => (n == null ? 'Price on request' : `₹${n.toFixed(2)}`);
 
 /** Sorted the way a value reads: by its number first. */
@@ -145,17 +148,22 @@ function filterValues(aParts: readonly ZIRO_PART[], aTitle: string): string[] {
   );
 }
 
-/** The category tree's width, a viewer convenience kept in this browser only: the ZIRO tab has
- *  no KiCad setting to mirror. */
+/** The tab's column widths, a viewer convenience kept in this browser only: the ZIRO tab has no
+ *  KiCad setting to mirror. */
 const TREE_WIDTH_KEY = 'ziro.parts.tree_width';
+const PREVIEW_WIDTH_KEY = 'ziro.parts.preview_width';
 /** [px] the tree's stylesheet width (`.ze-paged-tree`), until the sash moves it. */
 const TREE_WIDTH_DEFAULT = 220;
-function readTreeWidth(): number {
+/** [px] narrow beside the list, which is what the tab is for, until the sash moves it. */
+const PREVIEW_WIDTH_DEFAULT = 260;
+/** [px] the selected part's details under the list. */
+const DETAILS_HEIGHT = 170;
+function readWidth(aKey: string, aDefault: number): number {
   try {
-    const w = Number(localStorage.getItem(TREE_WIDTH_KEY));
-    return w > 0 ? w : TREE_WIDTH_DEFAULT;
+    const w = Number(localStorage.getItem(aKey));
+    return w > 0 ? w : aDefault;
   } catch {
-    return TREE_WIDTH_DEFAULT;
+    return aDefault;
   }
 }
 
@@ -167,10 +175,17 @@ export const PanelZiroParts = forwardRef<
     frame: REMOTE_SYMBOL_IMPORT_FRAME | null;
     /** The selected part's ZIRO part number, or null: OK is possible with one. */
     onSelectionChanged: (aPart: string | null) => void;
+    /** Enter in the search: place the selected part, as OK does. */
+    onAccept: () => void;
+    /** "Search in KiCad": the same words in the KiCad tab. */
+    onSearchKiCad: (aQuery: string) => void;
     /** A message for the user: a failed download. */
     onError: (aMessage: string) => void;
   }
->(function PanelZiroParts({ app, provider, frame, onSelectionChanged, onError }, ref) {
+>(function PanelZiroParts(
+  { app, provider, frame, onSelectionChanged, onAccept, onSearchKiCad, onError },
+  ref,
+) {
   const source = useMemo(() => new ZIRO_PARTS_SOURCE(provider), [provider]);
   const [catalogue, setCatalogue] = useState<ZIRO_CATALOGUE | null>(null);
   const [status, setStatus] = useState('Loading...');
@@ -199,74 +214,74 @@ export const PanelZiroParts = forwardRef<
     };
   }, [source]);
 
-  // The tree: "All", then each category with its types. A type is a page; a category toggles.
+  // The tree: "All", then each category with its types: 'all', or 'category/type'.
   const [page, setPage] = useState('all');
+  // Every category is open until closed: with the few there are, their types are the choice.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const [query, setQuery] = useState('');
+  // The filters: one choice a title, '' for any.
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  // The matches outside the chosen type, asked for.
+  const [everywhere, setEverywhere] = useState(false);
+
+  const search = useMemo(() => (catalogue ? new ZIRO_SEARCH(catalogue) : null), [catalogue]);
+  const found = useMemo(() => search?.Find(query) ?? [], [search, query]);
+  const here = useMemo(
+    () => (page === 'all' ? found : found.filter((p) => `${p.category}/${p.sub}` === page)),
+    [found, page],
+  );
+  // The search looks in the chosen type first; with nothing there it shows what is elsewhere.
+  const inPage = everywhere || here.length === 0 ? found : here;
+  const elsewhere = inPage === found ? 0 : found.length - here.length;
+
   const sections = useMemo(() => {
     if (!catalogue) return [];
-    const count = (pred: (p: ZIRO_PART) => boolean) => catalogue.parts.filter(pred).length;
-    const label = (name: string, n: number) => (n ? `${name} (${n})` : name);
+    const count = new Map<string, number>();
+    for (const p of found) {
+      const type = `${p.category}/${p.sub}`;
+      count.set(p.category, (count.get(p.category) ?? 0) + 1);
+      count.set(type, (count.get(type) ?? 0) + 1);
+    }
+    const label = (aName: string, aKey: string) => `${aName} (${count.get(aKey) ?? 0})`;
+    // While searching, only where there are matches.
+    const listed = (aKey: string) => !query.trim() || (count.get(aKey) ?? 0) > 0;
     return [
-      { label: '', pages: [{ id: 'all', label: label('All', catalogue.parts.length) }] },
-      ...catalogue.categories.map((c) => ({
-        label: label(
-          c.name,
-          count((p) => p.category === c.slug),
-        ),
-        pages: c.subs.map((s) => ({
-          id: `${c.slug}/${s.slug}`,
-          label: label(
-            s.name,
-            count((p) => p.category === c.slug && p.sub === s.slug),
-          ),
+      { label: '', pages: [{ id: 'all', label: `All (${found.length})` }] },
+      ...catalogue.categories
+        .filter((c) => listed(c.slug))
+        .map((c) => ({
+          label: label(c.name, c.slug),
+          slug: c.slug,
+          pages: c.subs
+            .map((s) => ({
+              id: `${c.slug}/${s.slug}`,
+              label: label(s.name, `${c.slug}/${s.slug}`),
+            }))
+            .filter((s) => listed(s.id)),
         })),
-      })),
     ];
-  }, [catalogue]);
+  }, [catalogue, found, query]);
+  // The tree names a section by its label, which carries the count: closed ones are kept by slug.
+  const collapsedLabels = useMemo(
+    () => new Set(sections.filter((s) => 'slug' in s && collapsed.has(s.slug)).map((s) => s.label)),
+    [sections, collapsed],
+  );
 
-  // Collapsed until opened, as a long tree starts.
-  useEffect(() => {
-    setCollapsed(new Set(sections.filter((s) => s.label !== '').map((s) => s.label)));
-  }, [sections]);
-
-  const [query, setQuery] = useState('');
-  const [chosen, setChosen] = useState<Record<string, ReadonlySet<string>>>({});
-
-  const inPage = useMemo(() => {
-    const parts = catalogue?.parts ?? [];
-    const [cat, sub] = page.split('/');
-    const q = norm(query);
-    return parts.filter(
-      (p) =>
-        (page === 'all' || (p.category === cat && p.sub === sub)) &&
-        (!q ||
-          norm(
-            [
-              p.mpn,
-              p.zid,
-              p.maker,
-              p.value,
-              p.size,
-              p.description,
-              ...partSpecs(p).map(([, v]) => v),
-            ].join(' '),
-          ).includes(q)),
-    );
-  }, [catalogue, page, query]);
-
-  // The list's columns and filters follow what its parts are chosen by: a resistor's
-  // resistance and power, an inductor's rated current, an IC's description.
+  // The list's columns follow the specs its parts have; the filters are the category's own, shown
+  // when every part listed is of one category.
   const specs = useMemo(() => specColumns(inPage), [inPage]);
   const columns = useMemo(() => listColumns(specs), [specs]);
-  const filters = useMemo(() => filterTitles(specs), [specs]);
+  const filters = useMemo(() => {
+    const slug = inPage[0]?.category;
+    if (!slug || inPage.some((p) => p.category !== slug)) return [];
+    return catalogue?.categories.find((c) => c.slug === slug)?.filters ?? filterTitles(specs);
+  }, [inPage, catalogue, specs]);
   const sortable = useMemo(() => columns.map((c) => c !== 'Datasheet'), [columns]);
+  const active = useMemo(() => filters.filter((f) => chosen[f]), [filters, chosen]);
 
   const shown = useMemo(
-    () =>
-      inPage.filter((p) =>
-        filters.every((t) => !chosen[t]?.size || chosen[t]!.has(fieldText(p, t))),
-      ),
-    [inPage, chosen, filters],
+    () => inPage.filter((p) => active.every((f) => fieldText(p, f) === chosen[f])),
+    [inPage, active, chosen],
   );
 
   // wxDataViewCtrl's sorting: a header click sorts by that column, a second one reverses.
@@ -290,10 +305,12 @@ export const PanelZiroParts = forwardRef<
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
 
-  // A selection that left the list is no selection.
+  // A selection that left the list is no selection; a search selects its best match, so Enter
+  // places it.
   useEffect(() => {
-    if (selected && !shown.includes(selected)) setSelected(null);
-  }, [shown, selected]);
+    if (selected && rows.includes(selected)) return;
+    setSelected(query.trim() ? (rows[0] ?? null) : null);
+  }, [rows, selected, query]);
 
   useEffect(() => {
     onSelectionChanged(selected?.zid ?? null);
@@ -335,35 +352,27 @@ export const PanelZiroParts = forwardRef<
     [source, frame, onError],
   );
 
-  const settings = app.settings;
-  const [sashH, setSashH] = useState(settings.eeschema.sym_chooser.sash_pos_h);
-  const [sashV, setSashV] = useState(settings.eeschema.sym_chooser.sash_pos_v);
-  const [treeW, setTreeW] = useState(readTreeWidth);
+  const [sashH, setSashH] = useState(() => readWidth(PREVIEW_WIDTH_KEY, PREVIEW_WIDTH_DEFAULT));
+  const [treeW, setTreeW] = useState(() => readWidth(TREE_WIDTH_KEY, TREE_WIDTH_DEFAULT));
   const bodyRef = useRef<HTMLDivElement>(null);
-  const bodyBox = () => bodyRef.current?.getBoundingClientRect();
-
-  const setSashHPos = useCallback(
-    (w: number) => {
-      setSashH(w);
-      settings.updateEeschema((s) => (s.sym_chooser.sash_pos_h = w));
-    },
-    [settings],
-  );
-  const setTreeWidth = useCallback((w: number) => {
-    setTreeW(w);
-    try {
-      localStorage.setItem(TREE_WIDTH_KEY, String(w));
-    } catch {
-      // storage blocked: the width lasts for this dialog only
-    }
+  const bodyWidth = () => bodyRef.current?.getBoundingClientRect().width ?? 0;
+  const keepWidth = useCallback((aKey: string, aSet: (w: number) => void) => {
+    return (w: number) => {
+      aSet(w);
+      try {
+        localStorage.setItem(aKey, String(w));
+      } catch {
+        // storage blocked: the width lasts for this dialog only
+      }
+    };
   }, []);
-  const setSashVPos = useCallback(
-    (h: number) => {
-      setSashV(h);
-      settings.updateEeschema((s) => (s.sym_chooser.sash_pos_v = h));
-    },
-    [settings],
-  );
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => searchRef.current?.focus(), []);
+  const step = (aBy: number) => {
+    const at = selected ? rows.indexOf(selected) : -1;
+    setSelected(rows[Math.max(0, Math.min(rows.length - 1, at + aBy))] ?? null);
+  };
 
   // The KiCad tab's details for the part's symbol, its price above and a way to report a mistake
   // in it below.
@@ -407,150 +416,186 @@ export const PanelZiroParts = forwardRef<
   const mail = (aSubject: string, aBody: string): string =>
     `mailto:${PARTS_MAIL}?subject=${encodeURIComponent(aSubject)}&body=${encodeURIComponent(aBody)}`;
 
+  const clearFilters = active.length > 0 && (
+    <Button label="Clear Filters" onClick={() => setChosen({})} />
+  );
+
   return (
-    <div className="ze-chooser-panel" ref={bodyRef}>
-      <PagedDialogTree
-        sections={sections}
-        page={page}
-        collapsed={collapsed}
-        onToggleSection={(label) =>
-          setCollapsed((c) => {
-            const next = new Set(c);
-            next.has(label) ? next.delete(label) : next.add(label);
-            return next;
-          })
-        }
-        onSelect={(id) => {
-          setPage(id);
-          setChosen({});
-        }}
-        width={treeW}
-      />
-      <Sash
-        edge="right"
-        size={treeW}
-        min={120}
-        max={(bodyBox()?.width ?? 0) - sashH - 300}
-        onResize={setTreeWidth}
-      />
-      <div className="ze-chooser-treepane">
-        <BoxSizer orient={wxHORIZONTAL}>
-          <SizerItem proportion={1} flag={wxEXPAND | wxLEFT | wxRIGHT | wxTOP} border={5}>
-            <WxSearchCtrl
-              value={query}
-              onChange={setQuery}
-              onCancel={() => setQuery('')}
-              descriptiveText="Search part number, value, maker or ZIRO part no."
-              ariaLabel="Search ZIRO parts"
-            />
-          </SizerItem>
-          {/* A distributor's "request a new part": the part you could not find, by mail. */}
-          <SizerItem flag={wxRIGHT | wxTOP} border={5}>
-            <Button
-              label="Request Part..."
-              onClick={() =>
-                window.open(
-                  mail(
-                    'Part request',
-                    `Part number:\nManufacturer:\nQuantity:\nLink (if any):\n\nSearched for: ${query}`,
-                  ),
-                  '_blank',
-                )
-              }
-            />
-          </SizerItem>
-        </BoxSizer>
-        {inPage.length > 0 && (
-          <BoxSizer orient={wxHORIZONTAL}>
-            {filters.map((title) => {
-              const k = title;
-              const values = filterValues(inPage, k);
-              const on = chosen[k] ?? new Set<string>();
-              return (
-                <SizerItem key={k} proportion={1} flag={wxEXPAND | wxLEFT | wxTOP} border={5}>
-                  <StaticBoxSizer label={title} orient={wxHORIZONTAL}>
-                    <SizerItem proportion={1} flag={wxEXPAND}>
-                      <CheckListBox
-                        items={values}
-                        checked={values.map((v) => on.has(v))}
-                        onCheck={(i, aOn) =>
-                          setChosen((c) => {
-                            const next = new Set(c[k]);
-                            aOn ? next.add(values[i]!) : next.delete(values[i]!);
-                            return { ...c, [k]: next };
-                          })
-                        }
-                        ariaLabel={title}
-                        size={FILTER_SIZE}
-                      />
-                    </SizerItem>
-                  </StaticBoxSizer>
+    <div className="ze-chooser-panel column">
+      {/* One search over the whole tab: it finds categories, types and parts together. */}
+      <BoxSizer orient={wxHORIZONTAL}>
+        <SizerItem proportion={1} flag={wxEXPAND | wxALL} border={5}>
+          <WxSearchCtrl
+            value={query}
+            onChange={(q) => {
+              setQuery(q);
+              setEverywhere(false);
+            }}
+            onCancel={() => setQuery('')}
+            inputRef={searchRef}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') step(1);
+              else if (e.key === 'ArrowUp') step(-1);
+              else if (e.key === 'Enter' && selected) onAccept();
+              else return;
+              e.preventDefault();
+            }}
+            descriptiveText="Search parts and categories: 100nF 0603, tantalum 10uF, GRM188..."
+            ariaLabel="Search ZIRO parts"
+          />
+        </SizerItem>
+        {/* A distributor's "request a new part": the part you could not find, by mail. */}
+        <SizerItem flag={wxTOP | wxRIGHT | wxBOTTOM} border={5}>
+          <Button
+            label="Request Part..."
+            onClick={() =>
+              window.open(
+                mail(
+                  'Part request',
+                  `Part number:\nManufacturer:\nQuantity:\nLink (if any):\n\nSearched for: ${query}`,
+                ),
+                '_blank',
+              )
+            }
+          />
+        </SizerItem>
+      </BoxSizer>
+      <div className="ze-chooser-panel" ref={bodyRef}>
+        <PagedDialogTree
+          sections={sections}
+          page={inPage === here ? page : 'all'}
+          collapsed={collapsedLabels}
+          onToggleSection={(label) => {
+            const section = sections.find((s) => s.label === label);
+            if (!section || !('slug' in section)) return;
+            setCollapsed((c) => {
+              const next = new Set(c);
+              next.has(section.slug) ? next.delete(section.slug) : next.add(section.slug);
+              return next;
+            });
+          }}
+          onSelect={(id) => {
+            setPage(id);
+            setChosen({});
+            setEverywhere(false);
+          }}
+          width={treeW}
+        />
+        <Sash
+          edge="right"
+          size={treeW}
+          min={120}
+          max={bodyWidth() - sashH - 300}
+          onResize={keepWidth(TREE_WIDTH_KEY, setTreeW)}
+        />
+        <div className="ze-chooser-treepane">
+          {filters.length > 0 && (
+            <BoxSizer orient={wxHORIZONTAL}>
+              {filters.map((title) => (
+                <SizerItem
+                  key={title}
+                  proportion={1}
+                  flag={wxEXPAND | wxLEFT | wxTOP | wxBOTTOM}
+                  border={5}
+                >
+                  <Combo
+                    value={chosen[title] ?? ''}
+                    options={[
+                      { value: '', label: `${title}: any` },
+                      // what the other filters leave, so no choice leads to an empty list
+                      ...filterValues(
+                        inPage.filter((p) =>
+                          active.every((f) => f === title || fieldText(p, f) === chosen[f]),
+                        ),
+                        title,
+                      ).map((v) => ({ value: v, label: v })),
+                    ]}
+                    onChange={(v) => setChosen((c) => ({ ...c, [title]: v }))}
+                    ariaLabel={title}
+                  />
                 </SizerItem>
-              );
-            })}
-          </BoxSizer>
-        )}
-        <div className="ze-chooser-panel column">
-          {status || shown.length === 0 ? (
-            <div className="ze-muted">
-              {status ||
-                (inPage.length
-                  ? 'No parts match these filters.'
-                  : 'No parts in this category yet.')}
-            </div>
-          ) : (
-            <DataViewCtrl
-              columns={columns}
-              rowCount={rows.length}
-              cell={cell}
-              selection={selected ? rows.indexOf(selected) : null}
-              onSelect={(row) => setSelected(rows[row] ?? null)}
-              sortable={sortable}
-              // by name: a list without that column (another category) shows no sort
-              sortColumn={sort && columns.includes(sort.col) ? columns.indexOf(sort.col) : null}
-              sortAscending={sort?.ascending ?? true}
-              onSort={(col) =>
-                setSort((s) => {
-                  const title = columns[col] ?? '';
-                  return { col: title, ascending: s?.col === title ? !s.ascending : true };
-                })
-              }
-              ariaLabel="ZIRO parts"
-              libTreeRowHeight
+              ))}
+              {clearFilters && (
+                <SizerItem flag={wxLEFT | wxTOP | wxBOTTOM} border={5}>
+                  {clearFilters}
+                </SizerItem>
+              )}
+            </BoxSizer>
+          )}
+          {elsewhere > 0 && query.trim() !== '' && (
+            <BoxSizer orient={wxHORIZONTAL}>
+              <SizerItem flag={wxLEFT | wxBOTTOM} border={5}>
+                <Button
+                  label={`${elsewhere} more in other categories`}
+                  onClick={() => setEverywhere(true)}
+                />
+              </SizerItem>
+            </BoxSizer>
+          )}
+          <div className="ze-chooser-panel column">
+            {status || rows.length === 0 ? (
+              <BoxSizer orient={wxVERTICAL}>
+                <SizerItem flag={wxALL} border={5}>
+                  <span className="ze-muted">
+                    {status ||
+                      (query.trim() ? `No parts match "${query.trim()}".` : 'No parts here yet.')}
+                  </span>
+                </SizerItem>
+                {!status && query.trim() !== '' && (
+                  <SizerItem flag={wxLEFT} border={5}>
+                    <Button label="Search in KiCad" onClick={() => onSearchKiCad(query.trim())} />
+                  </SizerItem>
+                )}
+              </BoxSizer>
+            ) : (
+              <DataViewCtrl
+                columns={columns}
+                rowCount={rows.length}
+                cell={cell}
+                selection={selected ? rows.indexOf(selected) : null}
+                onSelect={(row) => setSelected(rows[row] ?? null)}
+                sortable={sortable}
+                // by name: a list without that column (another category) shows no sort
+                sortColumn={sort && columns.includes(sort.col) ? columns.indexOf(sort.col) : null}
+                sortAscending={sort?.ascending ?? true}
+                onSort={(col) =>
+                  setSort((s) => {
+                    const title = columns[col] ?? '';
+                    return { col: title, ascending: s?.col === title ? !s.ascending : true };
+                  })
+                }
+                ariaLabel="ZIRO parts"
+                libTreeRowHeight
+              />
+            )}
+          </div>
+          {selected && (
+            <div
+              className="ze-libtree-details external"
+              style={{ height: DETAILS_HEIGHT, flex: 'none' }}
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: generateAliasInfo and EscapeHTML escape all catalogue data
+              dangerouslySetInnerHTML={{ __html: details }}
             />
           )}
         </div>
         <Sash
-          edge="top"
-          size={sashV}
-          min={60}
-          max={(bodyBox()?.height ?? 0) - 120}
-          onResize={setSashVPos}
+          edge="left"
+          size={sashH}
+          min={180}
+          max={bodyWidth() - treeW - 300}
+          onResize={keepWidth(PREVIEW_WIDTH_KEY, setSashH)}
         />
-        <div
-          className="ze-libtree-details external"
-          style={{ height: sashV, flex: 'none' }}
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: generateAliasInfo and EscapeHTML escape all catalogue data
-          dangerouslySetInnerHTML={{ __html: details }}
+        <SymbolChooserRightPanel
+          app={app}
+          symbol={symbol}
+          unit={0}
+          symbolStatus={selected ? '' : 'No symbol selected'}
+          footprint={footprintSource?.libId ?? ''}
+          footprintStatus={selected ? '' : 'No footprint specified'}
+          {...(footprintSource ? { footprintSource } : {})}
+          width={sashH}
         />
       </div>
-      <Sash
-        edge="left"
-        size={sashH}
-        min={180}
-        max={(bodyBox()?.width ?? 0) - 220}
-        onResize={setSashHPos}
-      />
-      <SymbolChooserRightPanel
-        app={app}
-        symbol={symbol}
-        unit={0}
-        symbolStatus={selected ? '' : 'No symbol selected'}
-        footprint={footprintSource?.libId ?? ''}
-        footprintStatus={selected ? '' : 'No footprint specified'}
-        {...(footprintSource ? { footprintSource } : {})}
-        width={sashH}
-      />
     </div>
   );
 });
