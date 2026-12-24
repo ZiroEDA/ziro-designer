@@ -224,8 +224,8 @@ it('a tuned value is run, and only Save puts it in the schematic', async () => {
 
   frame.AddTuner(sch.GetCurrentSheet(), r1);
   frame.AddTuner(sch.GetCurrentSheet(), r1);
-  const [tuner, ...more] = frame.GetUI().GetTuners();
-  expect(more).toEqual([]);
+  const [tuner] = frame.GetUI().GetTuners();
+  expect(frame.GetUI().GetTuners().length).toBe(1);
   // Half to twice the value
   expect([tuner!.GetMin().ToDouble(), tuner!.GetMax().ToDouble()]).toEqual([5000, 20000]);
 
