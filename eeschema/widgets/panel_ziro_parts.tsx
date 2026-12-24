@@ -58,6 +58,8 @@ import { ZIRO_SEARCH } from './ziro_search.js';
 export interface PanelZiroPartsHandle {
   /** The selected part, downloaded into the project: what the place tool takes. */
   accept(): Promise<{ nickname: string; name: string } | null>;
+  /** The search box, for a dialog that opens on this tab. */
+  GetFocusTarget(): HTMLElement | null;
 }
 
 /** The columns every list has, around the spec columns its parts bring. */
@@ -345,6 +347,7 @@ export const PanelZiroParts = forwardRef<
     return { libId: `ziro:${selected.footprint}`, text: () => source.FootprintText(selected) };
   }, [selected, source]);
 
+  const searchRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(
     ref,
     () => ({
@@ -356,6 +359,7 @@ export const PanelZiroParts = forwardRef<
         if (!imported) onError(error.value || `Unable to download ${part.mpn}.`);
         return imported;
       },
+      GetFocusTarget: () => searchRef.current,
     }),
     [source, frame, onError],
   );
@@ -375,7 +379,6 @@ export const PanelZiroParts = forwardRef<
     };
   }, []);
 
-  const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => searchRef.current?.focus(), []);
   const step = (aBy: number) => {
     const at = selected ? rows.indexOf(selected) : -1;

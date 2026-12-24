@@ -76,6 +76,13 @@ export function DialogSymbolChooser({
     );
   }, [onOk, keepSymbol, placeAllUnits]);
 
+  // Opens on the tab used last, KiCad's libraries the first time.
+  const [page, setPage] = useDialogControl(title, 'page', 0);
+  const onZiroTab = !!remoteProvider && page === 1;
+  // The notebook keeps every page mounted, and this one loads a catalogue: built when its tab is
+  // first opened, so A on KiCad costs what it does without it.
+  const [ziroOpened, setZiroOpened] = useState(onZiroTab);
+  const ziroRef = useRef<PanelZiroPartsHandle>(null);
   // `SetInitialFocus( m_chooserPanel->GetFocusTarget() )` (dialog_symbol_chooser.cpp:102): the
   // filter, read when the dialog is shown - the tree's own focus() on mount lands while the
   // window is still hidden for its first layout, and a hidden control takes no focus, so
@@ -83,20 +90,12 @@ export function DialogSymbolChooser({
   const focusTarget = useMemo(
     () => ({
       get current(): HTMLElement | null {
-        return panelRef.current?.GetFocusTarget() ?? null;
+        return (onZiroTab ? ziroRef : panelRef).current?.GetFocusTarget() ?? null;
       },
     }),
-    [],
+    [onZiroTab],
   );
 
-  // KiCad's libraries first, and always the tab the dialog opens on: not remembered, so A is
-  // KiCad's chooser every time.
-  const [page, setPage] = useState(0);
-  const onZiroTab = !!remoteProvider && page === 1;
-  // The notebook keeps every page mounted, and this one loads a catalogue: built when its tab is
-  // first opened, so A costs what it does without it.
-  const [ziroOpened, setZiroOpened] = useState(false);
-  const ziroRef = useRef<PanelZiroPartsHandle>(null);
   // Not controls, so not remembered: the selected ZIRO part, and OK's download of it.
   const [ziroPart, setZiroPart] = useState<string | null>(null);
   const [download, setDownload] = useState<'idle' | 'running'>('idle');

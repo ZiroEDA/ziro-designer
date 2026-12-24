@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 ZiroEDA and contributors.
 /**
- * ZIRO: Choose Symbol with a parts provider is a notebook - KiCad's chooser first and always the
- * tab it opens on, ZIRO Parts second and not built until it is opened (its catalogue is thousands
+ * ZIRO: Choose Symbol with a parts provider is a notebook - KiCad's chooser first, ZIRO Parts
+ * second, opening on the tab used last. ZIRO Parts is not built until it is opened (its catalogue is thousands
  * of parts, and the notebook keeps every page mounted: it froze the dialog behind the KiCad tab).
  */
 import { forwardRef } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { settings } from '@ziroeda/designer/src/prefs/settings.js';
 import { DataViewCtrl } from '@ziroeda/wx/dataview_ui.js';
 
 vi.mock('@ziroeda/eeschema/widgets/panel_symbol_chooser.js', () => ({
@@ -26,7 +27,11 @@ const { DialogSymbolChooser } = await import(
   '@ziroeda/designer/src/editors/schematic/dialogs/dialog_symbol_chooser.js'
 );
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // as on a first ever open: the dialog remembers its tab
+  settings.setDialogControl('Choose Symbol', 'page', 0);
+});
 
 const open = (aProvider: boolean) =>
   render(
@@ -52,13 +57,19 @@ describe('Choose Symbol with ZIRO Parts', () => {
     expect(screen.queryByTestId('ziro')).toBeNull();
   });
 
-  it('builds ZIRO Parts when its tab is opened, and opens on KiCad again next time', () => {
+  it('builds ZIRO Parts when its tab is opened, and opens on the tab used last', () => {
     open(true);
     fireEvent.click(screen.getByRole('tab', { name: 'ZIRO Parts' }));
     expect(screen.queryByTestId('ziro')).not.toBeNull();
     cleanup();
     open(true);
+    expect(tabs()[1]).toEqual(['ZIRO Parts', 'true']);
+    expect(screen.queryByTestId('ziro')).not.toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'KiCad' }));
+    cleanup();
+    open(true);
     expect(tabs()[0]).toEqual(['KiCad', 'true']);
+    expect(screen.queryByTestId('ziro')).toBeNull();
   });
 
   it('keeps one size and place while the tabs are switched', () => {
