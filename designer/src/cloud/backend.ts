@@ -413,6 +413,11 @@ export interface CloudBackend {
    * it; the encrypted path refuses to run without it rather than guessing.
    */
   getProjectKey?(projectUid: string): Promise<ProjectKeyRow | null>;
+  /**
+   * Every key row of the signed-in user's own, in one request: what a list of projects needs
+   * before it can read their names, which would otherwise be one round trip per project.
+   */
+  listProjectKeys?(): Promise<(ProjectKeyRow & { project_uid: string })[]>;
   /** Write (or replace) a key row. The server enforces who may write which. */
   putProjectKey?(
     projectUid: string,

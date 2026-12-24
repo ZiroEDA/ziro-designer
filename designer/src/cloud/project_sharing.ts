@@ -29,6 +29,8 @@ export interface SharingState {
   pending: { token: string; email: string; role: string }[];
   /** The project key, when this session can open it: what a link carries in its fragment. */
   key: Uint8Array | null;
+  /** Who owns it; null when the server shows this user no such project. */
+  ownerId?: string | null;
 }
 
 /** Everything the panel shows, read fresh: the server decides, never a value held from before. */
@@ -41,6 +43,7 @@ export async function readSharing(uid: string): Promise<SharingState> {
     be.pendingInvites ? be.pendingInvites(uid) : Promise.resolve([]),
   ]);
   return {
+    ownerId: row?.user_id ?? null,
     linkAccess: row?.link_access ?? null,
     people: roster,
     pending: invitationsStillWaiting(invites, roster),

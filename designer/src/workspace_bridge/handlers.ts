@@ -384,10 +384,12 @@ export async function handleRequest(ctx: BridgeContext, r: BridgeRequest): Promi
 
     case 'sharing': {
       needCloud(ctx);
-      const p = await projectOf(ctx, r.uid);
+      // From the project's own row, which the sharing is read with: not the whole account's list,
+      // which the workspace asks this of once for every project it shows.
       const s = await readSharing(r.uid);
+      if (!s.ownerId) throw new Error('That project is not in this account.');
       const reply: BridgeSharing = {
-        isOwner: p.role === 'owner',
+        isOwner: s.ownerId === userIdOf(ctx),
         linkAccess: s.linkAccess,
         people: s.people.map((m) => ({
           userId: m.user_id,

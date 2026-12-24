@@ -104,6 +104,14 @@ export function supabaseBackend(): CloudBackend {
     return db.storage.from(BUCKET);
   };
 
+  /**
+   * The signed-in user's id, from the session this client already holds. getUser() asks the
+   * auth server every time - a round trip before each query that only narrows itself to the
+   * user's own rows. The server checks the token whatever the id says.
+   */
+  const me = async (): Promise<string | undefined> =>
+    (await db.auth.getSession()).data.session?.user.id;
+
   return {
     async listProjects() {
       // `uid` and `user_id` come back because this listing now spans two
@@ -212,12 +220,12 @@ export function supabaseBackend(): CloudBackend {
       // Own rows only. The roster policy deliberately shows every member of a
       // project to every other member, so without this filter a user on a
       // three-person project reads back two roles that are not theirs.
-      const me = (await db.auth.getUser()).data.user?.id;
-      if (!me) return [];
+      const id = await me();
+      if (!id) return [];
       const { data, error } = await db
         .from('project_members')
         .select('project_uid, role')
-        .eq('user_id', me);
+        .eq('user_id', id);
       // A database without the membership migration has no such table, and the
       // answer there is the true one: this user is a member of nothing.
       if (error) return [];
@@ -334,15 +342,15 @@ export function supabaseBackend(): CloudBackend {
     },
 
     async inviteByEmail(uid, email, role) {
-      const me = (await db.auth.getUser()).data.user?.id;
-      if (!me) throw new Error('sign in to invite somebody');
+      const id = await me();
+      if (!id) throw new Error('sign in to invite somebody');
       // Lower-cased because that is what redemption compares against, and an
       // address typed with a capital would otherwise never match.
       const { error } = await db.from('project_invites').insert({
         project_uid: uid,
         email: email.trim().toLowerCase(),
         role,
-        created_by: me,
+        created_by: id,
       });
       if (error) throw new Error(`invite ${email}: ${error.message}`);
     },
@@ -391,8 +399,8 @@ export function supabaseBackend(): CloudBackend {
     },
 
     async leaveProject(uid) {
-      const me = (await db.auth.getUser()).data.user?.id;
-      if (!me) throw new Error(`leave project ${uid}: not signed in`);
+      const id = await me();
+      if (!id) throw new Error(`leave project ${uid}: not signed in`);
       // The `project_members_leave` policy permits exactly this row and no
       // other, so a user can always show themselves out and can never remove
       // anybody else.
@@ -400,7 +408,7 @@ export function supabaseBackend(): CloudBackend {
         .from('project_members')
         .delete()
         .eq('project_uid', uid)
-        .eq('user_id', me);
+        .eq('user_id', id);
       if (error) throw new Error(`leave project ${uid}: ${error.message}`);
     },
 
@@ -446,10 +454,22 @@ export function supabaseBackend(): CloudBackend {
         .from('project_keys')
         .select('enc_key, how')
         .eq('project_uid', projectUid)
-        .eq('user_id', (await db.auth.getUser()).data.user?.id ?? '')
+        .eq('user_id', (await me()) ?? '')
         .maybeSingle<{ enc_key: string; how: 'master' | 'sealed' }>();
       if (error) throw new Error(`project key ${projectUid}: ${error.message}`);
       return data;
+    },
+    async listProjectKeys() {
+      // The user's own rows only: the policy also shows an owner the rows sealed to their
+      // members, which this user cannot open.
+      const id = await me();
+      if (!id) return [];
+      const { data, error } = await db
+        .from('project_keys')
+        .select('project_uid, enc_key, how')
+        .eq('user_id', id);
+      if (error) throw new Error(`project keys: ${error.message}`);
+      return (data ?? []) as { project_uid: string; enc_key: string; how: 'master' | 'sealed' }[];
     },
     async putProjectKey(projectUid, userId, encKey, how) {
       const { error } = await db

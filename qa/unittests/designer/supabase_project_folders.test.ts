@@ -20,6 +20,10 @@ const state = {
   calls: [] as Call[],
   /** What a call answers, by `table op`; a function sees the call. */
   answer: {} as Record<string, (c: Call) => { data: unknown; error: unknown }>,
+  /** Who the session this client holds is for; null signed out. */
+  me: 'me' as string | null,
+  /** How many times the auth server was asked who is signed in. */
+  askedAuth: 0,
 };
 
 function builder(table: string) {
@@ -79,6 +83,16 @@ vi.mock('@ziroeda/designer/src/auth/supabaseClient.js', () => ({
     from: (table: string) => builder(table),
     rpc: () => Promise.resolve({ data: [], error: null }),
     storage: { from: () => ({}) },
+    auth: {
+      getSession: async () => ({
+        data: { session: state.me ? { user: { id: state.me } } : null },
+        error: null,
+      }),
+      getUser: async () => {
+        state.askedAuth++;
+        return { data: { user: state.me ? { id: state.me } : null }, error: null };
+      },
+    },
   },
 }));
 
@@ -93,6 +107,46 @@ const missingColumn = (col: string) => ({
 beforeEach(() => {
   state.calls = [];
   state.answer = {};
+  state.me = 'me';
+  state.askedAuth = 0;
+});
+
+describe('whose rows a query asks for', () => {
+  it("reads the user's own key rows in one request, with the id the session holds", async () => {
+    state.answer['project_keys select'] = () => ({
+      data: [{ project_uid: 'u1', enc_key: 'k', how: 'master' }],
+      error: null,
+    });
+    expect(await be().listProjectKeys!()).toEqual([
+      { project_uid: 'u1', enc_key: 'k', how: 'master' },
+    ]);
+    expect(state.calls).toEqual([
+      {
+        table: 'project_keys',
+        op: 'select',
+        cols: 'project_uid, enc_key, how',
+        filters: ['user_id=me'],
+      },
+    ]);
+    expect(state.askedAuth).toBe(0);
+  });
+
+  it('asks the auth server nothing before a key or a membership query', async () => {
+    await be().getProjectKey!('u1');
+    await be().listMemberships!();
+    expect(state.calls.map((c) => [c.table, c.filters])).toEqual([
+      ['project_keys', ['project_uid=u1', 'user_id=me']],
+      ['project_members', ['user_id=me']],
+    ]);
+    expect(state.askedAuth).toBe(0);
+  });
+
+  it('asks for nobody when signed out', async () => {
+    state.me = null;
+    expect(await be().listProjectKeys!()).toEqual([]);
+    expect(await be().listMemberships!()).toEqual([]);
+    expect(state.calls).toEqual([]);
+  });
 });
 
 describe('folders', () => {

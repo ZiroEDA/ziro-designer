@@ -97,6 +97,33 @@ export async function projectKeyFor(
 }
 
 /**
+ * Every key the user holds under their master key, fetched in one request and cached, so a list
+ * of projects opens their names with one round trip rather than one per project. A key sealed to
+ * the user - a share not yet opened on any device of theirs - is left to projectKeyFor, which
+ * opens it and wraps it under the master key for next time.
+ */
+export async function primeProjectKeys(backend: CloudBackend): Promise<void> {
+  if (!backend.listProjectKeys || !account) return;
+  const keys = account;
+  const forUser = userId;
+  const rows = await backend.listProjectKeys();
+  await Promise.all(
+    rows
+      .filter((r) => r.how === 'master' && !projectKeys.has(r.project_uid))
+      .map(async (r) => {
+        let key: Uint8Array;
+        try {
+          key = await decryptSecret(keys.masterKey, base64ToBytes(r.enc_key));
+        } catch {
+          return; // projectKeyFor reads it again, and says what is wrong with it
+        }
+        // Not into a cache that has since been emptied for a sign-out or another account.
+        if (account === keys && userId === forUser) projectKeys.set(r.project_uid, key);
+      }),
+  );
+}
+
+/**
  * A brand-new key for a project this user owns, wrapped under their master
  * key and stored. Idempotent: an existing row wins, so two devices creating
  * keys for the same project at once cannot leave each other unable to read.

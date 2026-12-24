@@ -58,6 +58,7 @@ import {
 import {
   ensureProjectKeyFor,
   forgetCachedProjectKey,
+  primeProjectKeys,
   projectKeyFor,
   saveProjectKeyFor,
   replaceCachedProjectKey,
@@ -284,7 +285,11 @@ export async function cloudCatalog(): Promise<
 > {
   const be = need();
   if (!be.listCatalog) return [];
-  const rows = await be.listCatalog();
+  const [rows] = await Promise.all([
+    be.listCatalog(),
+    // The keys to every name, together; a key it misses is read by itself, as before.
+    primeProjectKeys(be).catch((e: unknown) => console.warn('Project keys not read at once:', e)),
+  ]);
   const named = await mapLimit(rows, 6, async (r) => {
     let name = r.name ?? '';
     if (r.enc_meta) {
