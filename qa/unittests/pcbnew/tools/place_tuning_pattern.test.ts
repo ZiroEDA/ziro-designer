@@ -312,6 +312,20 @@ describe('DRAWING_TOOL::PlaceTuningPattern', () => {
       expect(lengths(action, [0.3, 0.9, 0.2, 0.6])).toEqual(lengths(action, [0.6]));
   }, 60_000);
 
+  it('a preview reuses the world it synced only while the board stays as it was', () => {
+    const h = open('issue22536');
+    const world = () => (h.gen.Router() as PnsRouter).world();
+
+    h.gen.SyncRouterWorld(true);
+    const first = world();
+    h.gen.SyncRouterWorld(true);
+    expect(world() === first).toBe(true);
+
+    h.board.IncrementTimeStamp();
+    h.gen.SyncRouterWorld(true);
+    expect(world() === first).toBe(false);
+  }, 30_000);
+
   it('will not tune a track that already belongs to a pattern', () => {
     const h = open('issue22536');
     const [t] = members(pattern(h.board, '9f7edeb4')).filter((x) => x.GetLength() > 1_000_000);
