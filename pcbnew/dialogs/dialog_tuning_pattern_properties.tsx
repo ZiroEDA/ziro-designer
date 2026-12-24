@@ -12,13 +12,8 @@
  * form state, and `tuningPatternTransferFromWindow` is the only place that
  * writes back into a settings object.
  *
- * `ShowPropertiesDialog` (`generators/pcb_tuning_pattern.cpp`, the "Length
- * Tuning Settings" button/hotkey while an interactive meander placer is
- * active) is `PCB_TUNING_PATTERN`'s tool half, which is unbuilt here —
- * `generators/pcb_tuning_pattern.ts`'s own header says so, pending #636 stage
- * 3 (`GENERATOR_TOOL`). This file and its `_ui.tsx` are ported and tested
- * standalone, same as `dialog_reference_image_properties.ts`'s courtyard
- * cousins were before their tools landed.
+ * `PCB_TUNING_PATTERN.ShowPropertiesDialog` opens it, from the pattern's
+ * Properties and from the Length Tuning Settings hotkey while one is drawn.
  */
 
 import { type JSX, useState } from 'react';

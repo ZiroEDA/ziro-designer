@@ -12,6 +12,13 @@ the engineering detail (3,700+ commits since 29 June 2026).
 ## [Unreleased]
 
 ### Added
+- **Tune track lengths.** Tune Length of a Single Track, Tune Length of a Differential Pair and
+  Tune Skew of a Differential Pair, from KiCad, are in the PCB editor's Route menu and on its right
+  toolbar (hotkeys 7, 8 and 9). Click a track and move along it: the meanders are drawn as you go,
+  with the length, the limits from your net classes and rules, and whether it is tuned. Change the
+  spacing and amplitude while you draw, reshape a finished pattern by its handles, set a target
+  length in its properties, or delete it to get the straight track back. Patterns from KiCad boards
+  can be edited the same way.
 - **Simulate your circuit.** The Simulator, from KiCad, is on the schematic editor's toolbar and
   in the Inspect menu. It runs ngspice, the engine KiCad uses, inside your browser: operating
   point, DC, AC, transient, noise, S-parameter and the other analyses. Click a wire or a pin to

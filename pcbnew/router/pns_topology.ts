@@ -224,14 +224,12 @@ export type PnsBoardPadHandle = object;
 
 /**
  * The `ROUTER_IFACE` and `LENGTH_DELAY_CALCULATION` calls `AssembleTuningPath`
- * makes, and the only part of `pns_topology.cpp` that cannot be ported into
- * this tree.
+ * makes. `PNS_KICAD_IFACE.tuningHost` answers them.
  *
  * All four need the live `BOARD`: `OptimiseTraceInPad`/`OptimiseTraceInVia`
  * clip a trace against a pad's effective polygon or a via's effective shape on
  * a given board layer, and `IsPointInsideViaPad` is the same question for a
- * point. `pcbnew/length_delay_calculation/` has no counterpart here, exactly as
- * `MeanderRouterIface` says of its own calls.
+ * point.
  *
  * **The host is optional and its absence is not a degraded mode.** Upstream
  * guards every one of these behind `parent && parent->Type() == PCB_VIA_T` (or

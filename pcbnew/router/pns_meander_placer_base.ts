@@ -63,8 +63,7 @@
  * standalone abstract class carrying the same method names.
  *
  * `PNS::ROUTER`, `ROUTER_IFACE` and `TOPOLOGY::AssembleTuningPath` /
- * `AssembleDiffPair` do not exist in this tree either; they arrive as
- * {@link MeanderPlacerHost}. `SHAPE_LINE_CHAIN::Split` is not on
+ * `AssembleDiffPair` arrive as {@link MeanderPlacerHost}, which `pns_router.ts` answers. `SHAPE_LINE_CHAIN::Split` is not on
  * {@link PnsLineChain}, so both overloads live here as {@link chainSplitAt} /
  * {@link chainSplitRange} — the meander placers are their only callers.
  *
@@ -179,9 +178,8 @@ export interface TuningPathResult {
 /**
  * `PNS::ROUTER` plus the two `TOPOLOGY` assemblers, as the placers use them.
  *
- * `pns_topology.ts` ports `AssembleTrivialPath` and says in its own docblock
- * that `AssembleTuningPath` is not ported; `AssembleDiffPair` likewise. Both
- * are host calls here rather than a fork of that file.
+ * The assemblers are `pns_topology.ts`'s; they need the board behind the
+ * router, so the placers reach them through the router rather than directly.
  */
 export interface MeanderPlacerHost {
   iface(): MeanderRouterIface;
