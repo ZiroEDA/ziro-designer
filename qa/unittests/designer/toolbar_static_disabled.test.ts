@@ -131,9 +131,7 @@ const UNBUILT: Readonly<Record<string, readonly string[]>> = {
     // `routeDiffPair` came off with `ROUTER_TOOL` in PNS_MODE_ROUTE_DIFF_PAIR:
     // `PnsSession` drives the ported `PnsDiffPairPlacer`, and the head reaches
     // the canvas through the iface's DisplayItem hook.
-    'tuneSingleTrack',
-    'tuneDiffPair',
-    'tuneSkew',
+    // The three tuning tools came off with `DRAWING_TOOL::PlaceTuningPattern`.
     // `drawRuleArea` came off with the tool: `PCB_ACTIONS::drawRuleArea` is
     // the SAME `DRAWING_TOOL::DrawZone` as Add Zone with `m_keepout` set, so
     // it shares `POLYGON_GEOM_MANAGER` and `POLYGON_ITEM` with the other three

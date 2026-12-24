@@ -146,7 +146,7 @@ import { SHAPE_POLY_SET } from '@ziroeda/kimath/src/geometry/shape_poly_set.js';
 import { EuclideanNormI, SquaredEuclideanNorm } from '@ziroeda/kimath/src/math/vector2.js';
 import { BOARD_CONNECTED_ITEM } from '../board_connected_item.js';
 import { BOARD_ITEM } from '../board_item.js';
-import { type DRC_CONSTRAINT, DRC_CONSTRAINT_T } from '../drc/drc_rule.js';
+import { DRC_CONSTRAINT, DRC_CONSTRAINT_T } from '../drc/drc_rule.js';
 import type { DRC_ENGINE } from '../drc/drc_engine.js';
 import type { PAD } from '../pad.js';
 import { PADSTACK } from '../padstack.js';
@@ -164,6 +164,16 @@ import { BEZIER_GEOM_MANAGER, BEZIER_STEPS } from '@ziroeda/common/index.js';
 import { SHAPE_T } from '@ziroeda/common/eda_shape.js';
 import type { Vec2 } from '@ziroeda/kimath/src/math/vector2.js';
 import { TestSegmentHit } from '@ziroeda/kimath/src/trigo.js';
+import { GENERAL_COLLECTOR } from '../collectors.js';
+import {
+  fromPNSMode,
+  LENGTH_TUNING_MODE,
+  PCB_TUNING_PATTERN,
+} from '../generators/pcb_tuning_pattern.js';
+import { copyMeanderSettings } from '../router/pns_meander.js';
+import type { PnsMeanderPlacerBase } from '../router/pns_meander_placer_base.js';
+import type { PnsRouterMode } from '../router/pns_router.js';
+import type { GENERATOR_TOOL } from './generator_tool.js';
 import { ConnectBoardShapes } from '../fix_board_shape.js';
 import { PCB_GROUP } from '../pcb_group.js';
 import type { EDA_ITEM } from '@ziroeda/common/eda_item.js';
@@ -282,8 +292,7 @@ export function bezierChainSeed(points: BezierPoints): Vec2[] {
 // ---------------------------------------------------------------------------
 // DRAWING_TOOL (pcbnew/tools/drawing_tool.cpp), on the live BOARD.
 //
-// Every handler setTransitions binds but two: SetAnchor, the footprint
-// editor's; and PlaceTuningPattern, which waits on PCB_TUNING_PATTERN.
+// Every handler setTransitions binds but SetAnchor, the footprint editor's.
 // ---------------------------------------------------------------------------
 
 /** `DRAWING_TOOL::MODE`. */
@@ -965,6 +974,309 @@ export class DRAWING_TOOL extends PCB_TOOL_BASE {
           INTERACTIVE_PLACEMENT_OPTIONS.IPO_REPEAT | INTERACTIVE_PLACEMENT_OPTIONS.IPO_SINGLE_CLICK,
         );
 
+        return 0;
+      }.bind(this),
+    );
+  }
+
+  /** `DRAWING_TOOL::PlaceTuningPattern` (generators/pcb_tuning_pattern.cpp). */
+  *PlaceTuningPattern(aEvent: TOOL_EVENT): COROUTINE_BODY<number> {
+    if (this.m_isFootprintEditor) return 0;
+
+    return yield* this.scoped(
+      DRAWING_MODE.TUNING,
+      function* (this: DRAWING_TOOL) {
+        const HITTEST_THRESHOLD_PIXELS = 5;
+        const frame = this.m_frame!;
+        const view = this.m_view!;
+        const controls = this.m_controls!;
+
+        this.m_toolMgr!.RunAction(ACTIONS.selectionClear);
+
+        frame.PushTool(aEvent);
+        this.Activate();
+
+        const board = frame.GetBoard()!;
+        const bds = board.GetDesignSettings();
+        const generatorTool = this.m_toolMgr!.FindTool(
+          'pcbnew.Generators',
+        ) as unknown as GENERATOR_TOOL;
+        const selectionTool = this.m_toolMgr!.FindTool(
+          'common.InteractiveSelection',
+        ) as unknown as PCB_SELECTION_TOOL;
+        const routerMode = aEvent.Parameter<PnsRouterMode>();
+        const mode = fromPNSMode(routerMode);
+
+        let meanderSettings = copyMeanderSettings(
+          mode === LENGTH_TUNING_MODE.SINGLE
+            ? bds.m_SingleTrackMeanderSettings
+            : mode === LENGTH_TUNING_MODE.DIFF_PAIR
+              ? bds.m_DiffPairMeanderSettings
+              : bds.m_SkewMeanderSettings,
+        );
+
+        const guide = selectionTool.getCollectorsGuide();
+        let pickerItem: BOARD_CONNECTED_ITEM | null = null;
+        let tuningPattern: PCB_TUNING_PATTERN | null = null;
+
+        // Add a VIEW_GROUP that serves as a preview for the new item
+        this.m_preview.Clear();
+        view.Add(this.m_preview);
+
+        // Upstream keeps references to the pattern's targets across the assignment, so what it
+        // puts back is what it just assigned: the pattern takes the tool's settings whole.
+        const applyCommonSettings = (aPattern: PCB_TUNING_PATTERN): void =>
+          aPattern.SetSettings(meanderSettings);
+
+        const updateHoverStatus = (): void => {
+          this.m_preview.FreeItems();
+
+          if (pickerItem) {
+            const dummyPattern = PCB_TUNING_PATTERN.CreateNew(
+              generatorTool,
+              frame,
+              pickerItem,
+              mode,
+            );
+
+            dummyPattern.SetPosition(pickerItem.GetFocusPosition());
+            dummyPattern.SetEnd(pickerItem.GetFocusPosition());
+
+            applyCommonSettings(dummyPattern);
+
+            dummyPattern.EditStart(generatorTool, board, null);
+            dummyPattern.Update(generatorTool, board, null);
+
+            for (const item of dummyPattern.GetPreviewItems(generatorTool, frame))
+              this.m_preview.Add(item);
+
+            generatorTool.Router()!.stopRouting();
+          }
+
+          view.Update(this.m_preview);
+        };
+
+        const updateTuningPattern = (): void => {
+          if (tuningPattern && !equal(tuningPattern.GetPosition(), tuningPattern.GetEnd())) {
+            tuningPattern.EditStart(generatorTool, board, null);
+            tuningPattern.Update(generatorTool, board, null);
+
+            this.m_preview.FreeItems();
+
+            for (const item of tuningPattern.GetPreviewItems(generatorTool, frame, true))
+              this.m_preview.Add(item);
+
+            view.Update(this.m_preview);
+          }
+        };
+
+        const placer = (): PnsMeanderPlacerBase | null =>
+          generatorTool.Router()!.placer() as unknown as PnsMeanderPlacerBase | null;
+
+        const selectFirst = (): void =>
+          frame.ShowInfoBarWarning(_('Select a track to tune first.'));
+
+        for (let evt = yield* this.Wait(); evt; evt = yield* this.Wait()) {
+          const cursorPos = controls.GetMousePosition();
+          const pattern = tuningPattern as PCB_TUNING_PATTERN | null;
+          const picked = pickerItem as BOARD_CONNECTED_ITEM | null;
+
+          if (
+            evt.IsCancelInteractive() ||
+            evt.IsActivate() ||
+            (pattern && evt.IsAction(ACTIONS.undo))
+          ) {
+            if (pattern) {
+              // First click already made; clean up tuning pattern preview
+              pattern.EditCancel(generatorTool, board, null);
+              tuningPattern = null;
+            } else {
+              break;
+            }
+          } else if (evt.IsMotion()) {
+            if (!pattern) {
+              // First click not yet made; we're in highlight-net-under-cursor mode
+              const collector = new GENERAL_COLLECTOR();
+              collector.m_Threshold = KiROUND(view.ToWorld(HITTEST_THRESHOLD_PIXELS));
+
+              guide.SetIncludeSecondary(
+                frame.GetDisplayOptions().m_ContrastModeDisplay === HIGH_CONTRAST_MODE.NORMAL,
+              );
+              guide.SetPreferredLayer(frame.GetActiveLayer());
+
+              collector.Collect(
+                board as unknown as BOARD_ITEM,
+                [KICAD_T.PCB_TRACE_T, KICAD_T.PCB_ARC_T],
+                toVECTOR2I(cursorPos),
+                guide,
+              );
+
+              if (collector.GetCount() > 1)
+                selectionTool.GuessSelectionCandidates(collector, toVECTOR2I(cursorPos));
+
+              pickerItem = null;
+
+              let min_dist_sq = Number.MAX_VALUE;
+
+              for (let i = 0; i < collector.GetCount(); i++) {
+                const candidate = collector.At(i) as unknown as PCB_TRACK;
+                const candidatePos =
+                  candidate.Type() === KICAD_T.PCB_ARC_T
+                    ? (candidate as PCB_ARC).GetMid()
+                    : candidate.GetCenter();
+                const dist_sq = SquaredEuclideanNorm(sub(cursorPos, candidatePos));
+
+                if (dist_sq < min_dist_sq) {
+                  min_dist_sq = dist_sq;
+                  pickerItem = candidate;
+                }
+              }
+
+              updateHoverStatus();
+            } else {
+              // First click already made; we're in preview-tuning-pattern mode
+              pattern.SetEnd(toVECTOR2I(cursorPos));
+              pattern.UpdateSideFromEnd();
+
+              updateTuningPattern();
+            }
+          } else if (evt.IsClick(BUT_LEFT)) {
+            if (picked && !pattern) {
+              // First click; create a tuning pattern
+              if (picked.GetParentGroup() instanceof PCB_TUNING_PATTERN) {
+                frame.ShowInfoBarWarning(
+                  _('Unable to tune segments inside other tuning patterns.'),
+                );
+              } else {
+                this.m_preview.FreeItems();
+
+                frame.SetActiveLayer(picked.GetLayer());
+
+                const newPattern = PCB_TUNING_PATTERN.CreateNew(generatorTool, frame, picked, mode);
+                tuningPattern = newPattern;
+
+                applyCommonSettings(newPattern);
+
+                const actual = { value: 0 };
+                const closestPt = { x: 0, y: 0 };
+
+                // An artificially-large clearance: this can't *not* collide
+                if (
+                  picked
+                    .GetEffectiveShape()
+                    .Collide(toVECTOR2I(cursorPos), Math.trunc(2147483647 / 2), actual, closestPt)
+                ) {
+                  newPattern.SetPosition({ ...closestPt });
+                  newPattern.SetEnd({ ...closestPt });
+                }
+
+                this.m_preview.Add(newPattern.Clone());
+              }
+            } else if (picked && pattern) {
+              // Second click; we're done
+              const commit = new BOARD_COMMIT(frame);
+
+              pattern.EditStart(generatorTool, board, commit);
+              pattern.Update(generatorTool, board, commit);
+              pattern.EditFinish(generatorTool, board, commit);
+
+              commit.Push(_('Tune'));
+
+              tuningPattern = null;
+              pickerItem = null;
+            }
+          } else if (evt.IsClick(BUT_RIGHT)) {
+            this.m_menu.ShowContextMenu(new PCB_SELECTION());
+          } else if (
+            evt.IsAction(PCB_ACTIONS.spacingIncrease) ||
+            evt.IsAction(PCB_ACTIONS.spacingDecrease)
+          ) {
+            if (pattern) {
+              const p = placer();
+
+              if (p) {
+                p.spacingStep(evt.IsAction(PCB_ACTIONS.spacingIncrease) ? 1 : -1);
+                pattern.SetSpacing(p.meanderSettings().spacing);
+                meanderSettings.spacing = p.meanderSettings().spacing;
+
+                updateTuningPattern();
+              }
+            } else {
+              selectFirst();
+            }
+          } else if (
+            evt.IsAction(PCB_ACTIONS.amplIncrease) ||
+            evt.IsAction(PCB_ACTIONS.amplDecrease)
+          ) {
+            if (pattern) {
+              const p = placer();
+
+              if (p) {
+                p.amplitudeStep(evt.IsAction(PCB_ACTIONS.amplIncrease) ? 1 : -1);
+                pattern.SetMaxAmplitude(p.meanderSettings().maxAmplitude);
+                meanderSettings.maxAmplitude = p.meanderSettings().maxAmplitude;
+
+                updateTuningPattern();
+              }
+            } else {
+              selectFirst();
+            }
+          } else if (
+            evt.IsAction(PCB_ACTIONS.properties) ||
+            evt.IsAction(PCB_ACTIONS.lengthTunerSettings)
+          ) {
+            let constraint = new DRC_CONSTRAINT();
+            const [startItem] = pattern ? pattern.GetBoardItems() : [];
+
+            if (startItem)
+              constraint = bds.m_DRCEngine!.EvalRules(
+                DRC_CONSTRAINT_T.LENGTH_CONSTRAINT,
+                startItem,
+                null,
+                startItem.GetLayer(),
+              );
+
+            const next = yield* this.RunMainStackModal(() =>
+              frame.ShowTuningPatternPropertiesDialog(
+                copyMeanderSettings(meanderSettings),
+                routerMode,
+                constraint,
+              ),
+            );
+
+            if (next) {
+              meanderSettings = next;
+
+              if (pattern) applyCommonSettings(pattern);
+
+              updateTuningPattern();
+            }
+          } else if (IsZoneFillAction(evt)) {
+            // TODO: It'd be nice to be able to say "don't allow any non-trivial editing actions",
+            // but we don't at present have that, so we just knock out some of the egregious ones.
+            wxBell();
+          } else {
+            evt.SetPassEvent();
+          }
+
+          controls.CaptureCursor(tuningPattern !== null);
+          controls.SetAutoPan(tuningPattern !== null);
+        }
+
+        controls.CaptureCursor(false);
+        controls.SetAutoPan(false);
+        controls.ForceCursorPosition(false);
+        controls.ShowCursor(false);
+        frame.GetCanvas()!.SetCurrentCursor(KICURSOR.ARROW);
+
+        this.m_preview.FreeItems();
+        view.Remove(this.m_preview);
+
+        frame.GetCanvas()!.Refresh();
+
+        if (tuningPattern) selectionTool.AddItemToSel(tuningPattern);
+
+        frame.PopTool(aEvent);
         return 0;
       }.bind(this),
     );
@@ -3214,6 +3526,9 @@ export class DRAWING_TOOL extends PCB_TOOL_BASE {
     this.Go(S(this.DrawTable), PCB_ACTIONS.drawTable.MakeEvent());
     this.Go(S(this.PlaceReferenceImage), PCB_ACTIONS.placeReferenceImage.MakeEvent());
     this.Go(S(this.DrawBarcode), PCB_ACTIONS.placeBarcode.MakeEvent());
+    this.Go(S(this.PlaceTuningPattern), PCB_ACTIONS.tuneSingleTrack.MakeEvent());
+    this.Go(S(this.PlaceTuningPattern), PCB_ACTIONS.tuneDiffPair.MakeEvent());
+    this.Go(S(this.PlaceTuningPattern), PCB_ACTIONS.tuneSkew.MakeEvent());
     this.Go(S(this.PlaceImportedGraphics), PCB_ACTIONS.placeImportedGraphics.MakeEvent());
     this.Go(S(this.PlaceImportedGraphics), PCB_ACTIONS.ddImportGraphics.MakeEvent());
     // TRANSITIONAL: the remaining handlers are bound as they are ported.

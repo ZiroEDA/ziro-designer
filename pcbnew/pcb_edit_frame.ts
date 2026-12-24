@@ -171,6 +171,7 @@ import { escapeIpc, unescapeString } from '@ziroeda/common/string_utils.js';
 import { type KIID, kiidPathAsString } from '@ziroeda/common/kiid.js';
 import type { EDA_BASE_FRAME } from '@ziroeda/common/eda_base_frame.js';
 import type { SelectionFilter } from './dialogs/dialog_filter_selection.js';
+import { GENERATOR_TOOL } from './tools/generator_tool.js';
 import { PCB_POINT_EDITOR } from './tools/pcb_point_editor.js';
 import { PCB_SELECTION_TOOL } from './tools/pcb_selection_tool.js';
 import { EDIT_TOOL } from './tools/edit_tool.js';
@@ -2323,7 +2324,8 @@ export class PCB_EDIT_FRAME extends PCB_BASE_EDIT_FRAME {
     this.m_toolManager.RegisterTool(new PCB_VIEWER_TOOLS());
     this.m_toolManager.RegisterTool(new CONVERT_TOOL());
     this.m_toolManager.RegisterTool(new PCB_GROUP_TOOL());
-    // Not ported: GENERATOR_TOOL; SCRIPTING_TOOL (no Python in the browser).
+    this.m_toolManager.RegisterTool(new GENERATOR_TOOL());
+    // Not ported: SCRIPTING_TOOL (no Python in the browser).
     this.m_toolManager.RegisterTool(new PROPERTIES_TOOL());
     // Not ported: MULTICHANNEL_TOOL.
     this.m_toolManager.RegisterTool(new EMBED_TOOL());

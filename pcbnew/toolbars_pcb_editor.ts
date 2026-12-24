@@ -21,12 +21,6 @@ import { wxFormat } from '@ziroeda/wx/wxstring.js';
 const sep: ToolEntry = 'sep';
 
 /**
- * Not yet implemented in the web canvas, shown greyed in its upstream
- * position (repo convention) until each tool is ported end-to-end.
- */
-const todo = { disabled: true } as const;
-
-/**
  * The `AppendControl` slots. The frame supplies each widget through
  * `Toolbar`'s `controls` prop, exactly as KiCad registers a factory per
  * control with `RegisterCustomToolbarControlFactory`
@@ -281,15 +275,13 @@ export const PCB_RIGHT_TOOLBAR: ToolEntry[] = [
         id: 'tuneSingleTrack',
         icon: 'tuneSingleTrack',
         title: 'Tune Length of a Single Track (7)',
-        ...todo,
       },
       {
         id: 'tuneDiffPair',
         icon: 'tuneDiffPair',
         title: 'Tune Length of a Differential Pair (8)',
-        ...todo,
       },
-      { id: 'tuneSkew', icon: 'tuneSkew', title: 'Tune Skew of a Differential Pair (9)', ...todo },
+      { id: 'tuneSkew', icon: 'tuneSkew', title: 'Tune Skew of a Differential Pair (9)' },
     ],
   },
   {

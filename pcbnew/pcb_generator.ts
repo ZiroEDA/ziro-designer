@@ -6,12 +6,10 @@
  * `PCB_GROUP` whose members are produced by a generator (the tuning
  * patterns), with an origin and a property bag. Abstract: the tool hooks
  * (`EditStart`/`Update`/`EditFinish`/`EditCancel`/`Remove`) and the names
- * are the concrete generator's (`PCB_TUNING_PATTERN`, #636 stage 3 with the
- * GENERATOR_TOOL).
+ * are the concrete generator's (`PCB_TUNING_PATTERN`), called by GENERATOR_TOOL.
  *
- * Not here: `GetPreviewItems`/`ShowPropertiesDialog` (the frame surface,
- * stage 3/6) and the `GENERATOR_ORDER` property registration, which is
- * compiled out upstream.
+ * Not here: the `GENERATOR_ORDER` property registration, which is compiled out
+ * upstream.
  */
 
 import { pcbIUScale } from '@ziroeda/common/eda_units.js';
@@ -26,7 +24,12 @@ import { BOX2I } from '@ziroeda/kimath/src/math/box2.js';
 import { type VECTOR2I, add } from '@ziroeda/kimath/src/math/vector2.js';
 import { RotatePoint } from '@ziroeda/kimath/src/trigo.js';
 import type { BOARD } from './board.js';
-import { type BOARD_COMMIT_LIKE, BOARD_ITEM } from './board_item.js';
+import type { EDA_ITEM } from '@ziroeda/common/eda_item.js';
+import type { EDIT_POINTS } from '@ziroeda/common/tool/edit_points.js';
+import type { BOARD_COMMIT } from './board_commit.js';
+import { BOARD_ITEM } from './board_item.js';
+import type { PCB_BASE_EDIT_FRAME } from './pcb_base_edit_frame.js';
+import type { GENERATOR_TOOL } from './tools/generator_tool.js';
 import {
   ENUM_MAP,
   type INSPECTABLE_ITEM,
@@ -48,12 +51,6 @@ import { PROPERTY_MANAGER, REGISTER_TYPE } from '@ziroeda/common/properties/prop
 import { PCB_GROUP } from './pcb_group.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { _HKI } from '@ziroeda/include/i18n_utility.js';
-
-/** The `GENERATOR_TOOL` the hooks take. -- GENERATOR_TOOL pending (#636 stage 3) */
-export type GENERATOR_TOOL_LIKE = object;
-
-/** The `EDIT_POINTS` the edit-point hooks take. -- EDIT_POINTS pending (#636 stage 3) */
-export type EDIT_POINTS_LIKE = object;
 
 export abstract class PCB_GENERATOR extends PCB_GROUP {
   protected m_generatorType = '';
@@ -92,26 +89,40 @@ export abstract class PCB_GENERATOR extends PCB_GROUP {
     return newGenerator;
   }
 
-  abstract EditStart(aTool: GENERATOR_TOOL_LIKE, aBoard: BOARD, aCommit: BOARD_COMMIT_LIKE): void;
+  abstract EditStart(aTool: GENERATOR_TOOL, aBoard: BOARD, aCommit: BOARD_COMMIT | null): void;
 
-  abstract Update(aTool: GENERATOR_TOOL_LIKE, aBoard: BOARD, aCommit: BOARD_COMMIT_LIKE): boolean;
+  abstract Update(aTool: GENERATOR_TOOL, aBoard: BOARD, aCommit: BOARD_COMMIT | null): boolean;
 
-  abstract EditFinish(aTool: GENERATOR_TOOL_LIKE, aBoard: BOARD, aCommit: BOARD_COMMIT_LIKE): void;
+  abstract EditFinish(aTool: GENERATOR_TOOL, aBoard: BOARD, aCommit: BOARD_COMMIT | null): void;
 
-  abstract EditCancel(aTool: GENERATOR_TOOL_LIKE, aBoard: BOARD, aCommit: BOARD_COMMIT_LIKE): void;
+  abstract EditCancel(aTool: GENERATOR_TOOL, aBoard: BOARD, aCommit: BOARD_COMMIT | null): void;
 
-  abstract Remove(aTool: GENERATOR_TOOL_LIKE, aBoard: BOARD, aCommit: BOARD_COMMIT_LIKE): void;
+  abstract Remove(aTool: GENERATOR_TOOL, aBoard: BOARD, aCommit: BOARD_COMMIT | null): void;
 
-  MakeEditPoints(aEditPoints: EDIT_POINTS_LIKE): boolean {
+  MakeEditPoints(_aEditPoints: EDIT_POINTS): boolean {
     return true;
   }
 
-  UpdateFromEditPoints(aEditPoints: EDIT_POINTS_LIKE): boolean {
+  UpdateFromEditPoints(_aEditPoints: EDIT_POINTS): boolean {
     return true;
   }
 
-  UpdateEditPoints(aEditPoints: EDIT_POINTS_LIKE): boolean {
+  UpdateEditPoints(_aEditPoints: EDIT_POINTS): boolean {
     return true;
+  }
+
+  /** `GetPreviewItems( GENERATOR_TOOL*, PCB_BASE_EDIT_FRAME*, bool )`. */
+  GetPreviewItems(
+    _aTool: GENERATOR_TOOL,
+    _aFrame: PCB_BASE_EDIT_FRAME,
+    _aStatusItemsOnly = false,
+  ): EDA_ITEM[] {
+    return [];
+  }
+
+  /** `ShowPropertiesDialog( PCB_BASE_EDIT_FRAME* )`: resolves when the dialog has closed. */
+  ShowPropertiesDialog(_aEditFrame: PCB_BASE_EDIT_FRAME): Promise<void> {
+    return Promise.resolve();
   }
 
   override GetBoundingBox(): BOX2I {

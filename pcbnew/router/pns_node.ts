@@ -152,7 +152,7 @@ export interface DpNetPair {
  * item virtual. See the note in `pns_item.ts`.
  */
 export interface PnsRuleResolver {
-  clearance(a: PnsItem, b: PnsItem, useClearanceEpsilon?: boolean): number;
+  clearance(a: PnsItem, b: PnsItem | null, useClearanceEpsilon?: boolean): number;
   /** Default false. When true, physical rules run even between same-net items. */
   hasUserDefinedPhysicalConstraint?(): boolean;
 
@@ -174,7 +174,7 @@ export interface PnsRuleResolver {
   queryConstraint(
     type: PnsConstraintType,
     itemA: PnsItem,
-    itemB: PnsItem,
+    itemB: PnsItem | null,
     layer: number,
   ): PnsConstraint | null;
 

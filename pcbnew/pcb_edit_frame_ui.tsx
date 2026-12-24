@@ -265,7 +265,7 @@ import { WXK } from '@ziroeda/wx/wx_keycodes.js';
 import { type DIALOG_MOVE_EXACT, DialogMoveExact } from './dialogs/dialog_move_exact.js';
 import { WX_UNIT_ENTRY_DIALOG } from '@ziroeda/common/dialogs/dialog_unit_entry.js';
 import { WX_MULTI_ENTRY_DIALOG } from '@ziroeda/common/dialogs/dialog_multi_unit_entry.js';
-import { DIALOG_CREATE_ARRAY, DialogCreateArray } from './dialogs/dialog_create_array.js';
+import { type DIALOG_CREATE_ARRAY, DialogCreateArray } from './dialogs/dialog_create_array.js';
 import type { ARRAY_OPTIONS } from '@ziroeda/common/array_options.js';
 import { type DIALOG_OUTSET_ITEMS, DialogOutsetItems } from './dialogs/dialog_outset_items.js';
 import {
@@ -720,6 +720,10 @@ const TOOL_MANAGER_TOOLS: Readonly<Record<string, TOOL_ACTION>> = {
   // ROUTER_TOOL::MainLoop
   routeSingleTrack: PCB_ACTIONS.routeSingleTrack,
   routeDiffPair: PCB_ACTIONS.routeDiffPair,
+  // DRAWING_TOOL::PlaceTuningPattern
+  tuneSingleTrack: PCB_ACTIONS.tuneSingleTrack,
+  tuneDiffPair: PCB_ACTIONS.tuneDiffPair,
+  tuneSkew: PCB_ACTIONS.tuneSkew,
 };
 
 // Friendly names for the "Current Tool" status-bar field (field 6), shown while
@@ -737,6 +741,9 @@ const PCB_TOOL_MSGS: Record<string, string> = {
   selectSetRect: _HKI('Select item(s)'),
   selectSetLasso: _HKI('Select item(s)'),
   routeSingleTrack: _HKI('Route Single Track'),
+  tuneSingleTrack: _HKI('Tune Length of a Single Track'),
+  tuneDiffPair: _HKI('Tune Length of a Differential Pair'),
+  tuneSkew: _HKI('Tune Skew of a Differential Pair'),
   drawVia: _HKI('Place Vias'),
   drawZone: _HKI('Draw Filled Zones'),
   drawLine: _HKI('Draw Lines'),
@@ -2501,6 +2508,12 @@ export function PcbEditor({
         new Promise<IMPORT_GRAPHICS_RESULT | null>((resolve) => setImportGfxDlg({ resolve })),
       showBarcodePropertiesDialog: (aDialog) =>
         itemDialogsRef.current!.hooks.showBarcodePropertiesDialog(aDialog),
+      showTuningPatternPropertiesDialog: (aSettings, aMode, aConstraint) =>
+        itemDialogsRef.current!.hooks.showTuningPatternPropertiesDialog(
+          aSettings,
+          aMode,
+          aConstraint,
+        ),
       showTextBoxPropertiesDialog: (aDialog) =>
         itemDialogsRef.current!.hooks.showTextBoxPropertiesDialog(aDialog),
       showImageFileDialog: () => itemDialogsRef.current!.hooks.showImageFileDialog(),
@@ -6657,6 +6670,9 @@ export function PcbEditor({
         break;
       case 'zoneUnfillAll':
         runAction(PCB_ACTIONS.zoneUnfillAll);
+        break;
+      case 'regenerateAllTuning':
+        runAction(PCB_ACTIONS.regenerateAllTuning);
         break;
       // `PCB_ACTIONS::boardReannotate` -> `BOARD_REANNOTATE_TOOL::ShowReannotateDialog`.
       case 'boardReannotate':

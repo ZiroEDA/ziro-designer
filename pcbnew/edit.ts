@@ -29,6 +29,7 @@ import type { PCB_BARCODE } from './pcb_barcode.js';
 import type { PCB_DIMENSION_BASE } from './pcb_dimension.js';
 import type { PCB_MARKER } from './pcb_marker.js';
 import type { PCB_REFERENCE_IMAGE } from './pcb_reference_image.js';
+import type { PCB_GENERATOR } from './pcb_generator.js';
 import type { PCB_SHAPE } from './pcb_shape.js';
 import type { PCB_TABLE } from './pcb_table.js';
 import type { PCB_TARGET } from './pcb_target.js';
@@ -127,7 +128,7 @@ export class EDIT_MIXIN {
         break;
 
       case KICAD_T.PCB_GENERATOR_T:
-        // PCB_GENERATOR::ShowPropertiesDialog is not ported (no generator has a dialog yet).
+        void (aItem as unknown as PCB_GENERATOR).ShowPropertiesDialog(this);
         break;
 
       case KICAD_T.PCB_MARKER_T:

@@ -47,6 +47,14 @@ import {
   type DIALOG_BARCODE_PROPERTIES,
 } from './dialogs/dialog_barcode_properties.js';
 import { DialogBarcodeProperties } from './dialogs/dialog_barcode_properties.js';
+import {
+  DialogTuningPatternProperties,
+  type TuningPatternMode,
+} from './dialogs/dialog_tuning_pattern_properties.js';
+import { type DRC_CONSTRAINT, DRC_CONSTRAINT_OPTIONS } from './drc/drc_rule.js';
+import { minOptMaxOf } from './generators/pcb_tuning_pattern.js';
+import type { MeanderSettings } from './router/pns_meander.js';
+import type { PnsRouterMode } from './router/pns_router.js';
 import { DialogCopperZones } from './dialogs/dialog_copper_zones.js';
 import type {
   DIALOG_DIMENSION_PROPERTIES,
@@ -217,6 +225,7 @@ export function usePcbItemDialogs(aEnv: PCB_ITEM_DIALOGS_ENV): {
       | 'showTablePropertiesDialog'
       | 'showTableCellPropertiesDialog'
       | 'showBarcodePropertiesDialog'
+      | 'showTuningPatternPropertiesDialog'
       | 'showZoneSettingsDialog'
       | 'showImageFileDialog'
       | 'showPushPadPropertiesDialog'
@@ -274,6 +283,12 @@ export function usePcbItemDialogs(aEnv: PCB_ITEM_DIALOGS_ENV): {
     dialog: DIALOG_TABLECELL_PROPERTIES;
     resolve: () => void;
   } | null>(null);
+  const [tuning, setTuning] = useState<{
+    settings: MeanderSettings;
+    mode: TuningPatternMode;
+    constraint: DRC_CONSTRAINT;
+    resolve: (aSettings: MeanderSettings | null) => void;
+  } | null>(null);
   const [barcode, setBarcode] = useState<{
     dialog: DIALOG_BARCODE_PROPERTIES;
     preview: (v: BarcodeValues) => BarcodePreview;
@@ -320,6 +335,19 @@ export function usePcbItemDialogs(aEnv: PCB_ITEM_DIALOGS_ENV): {
       ),
     showTableCellPropertiesDialog: (aDialog: DIALOG_TABLECELL_PROPERTIES) =>
       new Promise<void>((resolve) => setCells({ dialog: aDialog, resolve })),
+    showTuningPatternPropertiesDialog: (
+      aSettings: MeanderSettings,
+      aMode: PnsRouterMode,
+      aConstraint: DRC_CONSTRAINT,
+    ) =>
+      new Promise<MeanderSettings | null>((resolve) =>
+        setTuning({
+          settings: aSettings,
+          mode: aMode as TuningPatternMode,
+          constraint: aConstraint,
+          resolve,
+        }),
+      ),
     showBarcodePropertiesDialog: (aDialog: DIALOG_BARCODE_PROPERTIES) =>
       new Promise<boolean>((resolve) =>
         setBarcode({
@@ -557,6 +585,27 @@ export function usePcbItemDialogs(aEnv: PCB_ITEM_DIALOGS_ENV): {
       {pad && (
         // DIALOG_PAD_PROPERTIES on the live PAD: OK is one BOARD_COMMIT.
         <DialogPadProperties dialog={pad} onClose={() => setPad(null)} />
+      )}
+      {tuning && (
+        <DialogTuningPatternProperties
+          units={units}
+          settings={tuning.settings}
+          mode={tuning.mode}
+          constraint={{
+            isNull: tuning.constraint.IsNull(),
+            name: tuning.constraint.GetName(),
+            value: minOptMaxOf(tuning.constraint.GetValue()),
+            spaceDomain: tuning.constraint.GetOption(DRC_CONSTRAINT_OPTIONS.SPACE_DOMAIN),
+          }}
+          onOk={(aSettings) => {
+            setTuning(null);
+            tuning.resolve(aSettings);
+          }}
+          onClose={() => {
+            setTuning(null);
+            tuning.resolve(null);
+          }}
+        />
       )}
       {barcode && (
         <DialogBarcodeProperties

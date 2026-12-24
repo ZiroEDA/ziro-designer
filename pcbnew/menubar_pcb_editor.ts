@@ -286,7 +286,10 @@ export function buildPcbMenus(
           shortcut: 'B',
         },
         { label: _('Unfill All Zones'), action: () => h.action('zoneUnfillAll') },
-        { label: _('Update All Tuning Patterns'), disabled: dis },
+        {
+          label: _('Update All Tuning Patterns'),
+          action: () => h.action('regenerateAllTuning'),
+        },
         { sep: true },
         // `ACTIONS::deleteTool` — the interactive one, which keeps deleting
         // what you click until it is cancelled. Not the same command as Delete.
@@ -728,9 +731,26 @@ export function buildPcbMenus(
           action: () => h.tool('routeDiffPair'),
         },
         { sep: true },
-        { label: _('Tune Length of a Single Track'), disabled: dis },
-        { label: _('Tune Length of a Differential Pair'), disabled: dis },
-        { label: _('Tune Skew of a Differential Pair'), disabled: dis },
+        // `PCB_ACTIONS::tuneSingleTrack` and its two siblings, hotkeys 7, 8 and 9
+        // (pcb_actions.cpp:2627-2662).
+        {
+          label: _('Tune Length of a Single Track'),
+          icon: 'tuneSingleTrack',
+          shortcut: '7',
+          action: () => h.tool('tuneSingleTrack'),
+        },
+        {
+          label: _('Tune Length of a Differential Pair'),
+          icon: 'tuneDiffPair',
+          shortcut: '8',
+          action: () => h.tool('tuneDiffPair'),
+        },
+        {
+          label: _('Tune Skew of a Differential Pair'),
+          icon: 'tuneSkew',
+          shortcut: '9',
+          action: () => h.tool('tuneSkew'),
+        },
         { sep: true },
         {
           label: _('Interactive Router Settings...'),

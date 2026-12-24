@@ -7,20 +7,18 @@
  * track (single, differential pair, or pair skew), stored in the file as
  * a `(generated (type "tuning_pattern") …)` with its baseline and settings.
  *
- * The item half is here whole: construction, the properties the file
- * carries (`GetProperties` / `SetProperties`), the outline, the
- * transforms, hit testing, the accessors. The tool half — `CreateNew`,
- * `EditStart` / `Update` / `EditFinish` / `EditCancel` / `Remove`, the
- * edit points, `ViewDraw`, `ShowPropertiesDialog`, `GetPreviewItems`,
- * `TUNING_STATUS_VIEW_ITEM` — drives the PNS router through
- * `GENERATOR_TOOL` and `BOARD_COMMIT` and lands with them
- * (-- pending (#636 stage 3)). `m_settings` is the router's
+ * The item half: construction, the properties the file carries
+ * (`GetProperties` / `SetProperties`), the outline, the transforms, hit
+ * testing, the accessors. The tool half - `CreateNew`, `EditStart` / `Update` /
+ * `EditFinish` / `EditCancel` / `Remove`, the edit points - drives
+ * GENERATOR_TOOL's router. `DRAWING_TOOL::PlaceTuningPattern`, which upstream
+ * defines in this file, is in drawing_tool.ts. `m_settings` is the router's
  * `MeanderSettings` (pns_meander.ts), which is `PNS::MEANDER_SETTINGS`.
  */
 
-import { type EDA_DRAW_FRAME_LIKE } from '@ziroeda/common/eda_item.js';
-import { IN_EDIT } from '@ziroeda/common/eda_item_flags.js';
-import { pcbIUScale } from '@ziroeda/common/eda_units.js';
+import { EDA_ITEM, type EDA_DRAW_FRAME_LIKE } from '@ziroeda/common/eda_item.js';
+import { IN_EDIT, IS_NEW } from '@ziroeda/common/eda_item_flags.js';
+import { type EdaUnits, messageTextFromValue, pcbIUScale } from '@ziroeda/common/eda_units.js';
 import { GAL_LAYER_ID, PCB_LAYER_ID, F_Cu } from '@ziroeda/common/layer_id.js';
 import { LSET } from '@ziroeda/common/lset.js';
 import { COORD_TYPES_T } from '@ziroeda/common/origin_transforms.js';
@@ -55,7 +53,37 @@ import { SHAPE_LINE_CHAIN } from '@ziroeda/kimath/src/geometry/shape_line_chain.
 import { CornerStrategy, SHAPE_POLY_SET } from '@ziroeda/kimath/src/geometry/shape_poly_set.js';
 import { BOX2I } from '@ziroeda/kimath/src/math/box2.js';
 import { KiROUND } from '@ziroeda/kimath/src/math/util.js';
-import { type VECTOR2I, add } from '@ziroeda/kimath/src/math/vector2.js';
+import {
+  ECOORD_MAX,
+  EuclideanNorm,
+  Perpendicular,
+  ResizeI,
+  SquaredEuclideanNorm,
+  type VECTOR2I,
+  add,
+  divideI,
+  sub,
+} from '@ziroeda/kimath/src/math/vector2.js';
+import { SEG } from '@ziroeda/kimath/src/geometry/seg.js';
+import { SHAPE_ARC } from '@ziroeda/kimath/src/geometry/shape_arc.js';
+import type { MINOPTMAX } from '@ziroeda/core/minoptmax.js';
+import { EDIT_POINT, type EDIT_POINTS } from '@ziroeda/common/tool/edit_points.js';
+import { GRID_CONSTRAINT_TYPE } from '@ziroeda/common/tool/edit_constraints.js';
+import { EVENTS } from '@ziroeda/common/tool/actions.js';
+import { DRAW_CONTEXT } from '@ziroeda/common/preview_items/draw_context.js';
+import { GetConstantGlyphHeight } from '@ziroeda/common/preview_items/preview_utils.js';
+import {
+  type Color4d,
+  fromHSL,
+  parseColor4d,
+  toHSL,
+  withAlpha,
+} from '@ziroeda/common/gal/color4d.js';
+import { FONT } from '@ziroeda/common/font/font.js';
+import { METRICS } from '@ziroeda/common/font/font_metrics.js';
+import { GR_TEXT_H_ALIGN_T, TEXT_ATTRIBUTES } from '@ziroeda/common/font/text_attributes.js';
+import type { VIEW } from '@ziroeda/common/view/view.js';
+import { wxFormat } from '@ziroeda/wx/wxstring.js';
 import { RotatePoint } from '@ziroeda/kimath/src/trigo.js';
 import type { BOARD } from '../board.js';
 import type { BOARD_CONNECTED_ITEM } from '../board_connected_item.js';
@@ -63,31 +91,49 @@ import { BOARD_ITEM } from '../board_item.js';
 import { GENERATORS_MGR } from '../generators_mgr.js';
 import type { NETCLASS } from '@ziroeda/common/netclass.js';
 import type { NETINFO_ITEM } from '../netinfo.js';
-import type { BOARD_COMMIT_LIKE } from '../board_item.js';
-import {
-  type EDIT_POINTS_LIKE,
-  type GENERATOR_TOOL_LIKE,
-  PCB_GENERATOR,
-} from '../pcb_generator.js';
+import { BOARD_COMMIT } from '../board_commit.js';
+import { DRC_CONSTRAINT, DRC_CONSTRAINT_OPTIONS, DRC_CONSTRAINT_T } from '../drc/drc_rule.js';
+import type { MinOptMax } from '../drc/drc_rule_view.js';
+import type { PCB_BASE_EDIT_FRAME } from '../pcb_base_edit_frame.js';
+import type { GENERATOR_TOOL } from '../tools/generator_tool.js';
+import { PCB_GENERATOR } from '../pcb_generator.js';
 import { PCB_GROUP } from '../pcb_group.js';
-import { PCB_TRACK } from '../pcb_track.js';
+import { PCB_ARC, PCB_TRACK } from '../pcb_track.js';
+import { type PnsItem, PnsKind, type PnsLinkedItem } from '../router/pns_item.js';
+import type { PnsArc } from '../router/pns_arc.js';
+import type { PNS_KICAD_IFACE } from '../router/pns_kicad_iface.js';
+import { PnsLine, PnsLineChain } from '../router/pns_line.js';
+import { ObstacleSet, PnsConstraintType } from '../router/pns_node.js';
+import { PnsSegment } from '../router/pns_segment.js';
+import { PnsSolid } from '../router/pns_solid.js';
+import { PnsDpMeanderPlacer } from '../router/pns_dp_meander_placer.js';
+import {
+  PNS_COLLISION,
+  PNS_HOVER_ITEM,
+  ROUTER_PREVIEW_ITEM,
+} from '../router/router_preview_item.js';
 import {
   MEANDER_DELAY_UNCONSTRAINED,
   MEANDER_LENGTH_UNCONSTRAINED,
   type MeanderSettings,
   MeanderSide,
   MeanderStyle,
+  copyMeanderSettings,
   defaultMeanderSettings,
   minOptMaxMax,
   minOptMaxMin,
   minOptMaxOpt,
   setTargetLength,
   setTargetLengthDelay,
+  setTargetLengthDelayFromConstraint,
+  setTargetLengthFromConstraint,
   setTargetSkew,
   setTargetSkewDelay,
+  setTargetSkewDelayFromConstraint,
+  setTargetSkewFromConstraint,
 } from '../router/pns_meander.js';
-import { PnsTuningStatus } from '../router/pns_meander_placer_base.js';
-import { PnsRouterMode } from '../router/pns_router.js';
+import { PnsMeanderPlacerBase, PnsTuningStatus } from '../router/pns_meander_placer_base.js';
+import { type PnsRouter, PnsRouterMode } from '../router/pns_router.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { _HKI } from '@ziroeda/include/i18n_utility.js';
 
@@ -165,24 +211,373 @@ function sideToString(aValue: MeanderSide): string {
   }
 }
 
-/** `PNS::MEANDER_SETTINGS`'s copy: the same values in a new object. */
-function copyMeanderSettings(aSettings: MeanderSettings): MeanderSettings {
-  return {
-    ...aSettings,
-    targetLength: { ...aSettings.targetLength },
-    targetLengthDelay: { ...aSettings.targetLengthDelay },
-    targetSignalLength: { ...aSettings.targetSignalLength },
-    targetSignalLengthDelay: { ...aSettings.targetSignalLengthDelay },
-    targetSkew: { ...aSettings.targetSkew },
-    targetSkewDelay: { ...aSettings.targetSkewDelay },
-  };
+const DEG2RAD = (deg: number): number => (deg * Math.PI) / 180.0;
+
+/** `static fromPNSMode( PNS::ROUTER_MODE )`. */
+export function fromPNSMode(aRouterMode: PnsRouterMode): LENGTH_TUNING_MODE {
+  switch (aRouterMode) {
+    case PnsRouterMode.PNS_MODE_TUNE_DIFF_PAIR:
+      return LENGTH_TUNING_MODE.DIFF_PAIR;
+    case PnsRouterMode.PNS_MODE_TUNE_DIFF_PAIR_SKEW:
+      return LENGTH_TUNING_MODE.DIFF_PAIR_SKEW;
+    default:
+      return LENGTH_TUNING_MODE.SINGLE;
+  }
 }
 
-const DEG2RAD = (deg: number): number => (deg * Math.PI) / 180.0;
+/** `MINOPTMAX<int>` as the router's settings hold it. */
+export function minOptMaxOf(aValue: MINOPTMAX): MinOptMax {
+  const out: MinOptMax = {};
+
+  if (aValue.HasMin()) out.min = aValue.Min();
+  if (aValue.HasOpt()) out.opt = aValue.Opt();
+  if (aValue.HasMax()) out.max = aValue.Max();
+
+  return out;
+}
+
+const isTimeDomain = (aConstraint: DRC_CONSTRAINT): boolean =>
+  aConstraint.GetOption(DRC_CONSTRAINT_OPTIONS.TIME_DOMAIN);
+
+/** The two targets a length constraint sets, one from its value and one from `MINOPTMAX<int>()`. */
+function setLengthTargets(
+  aSettings: MeanderSettings,
+  aValue: MinOptMax,
+  aIsTimeDomain: boolean,
+): void {
+  setTargetLengthDelayFromConstraint(aSettings, aIsTimeDomain ? aValue : {});
+  setTargetLengthFromConstraint(aSettings, aIsTimeDomain ? {} : aValue);
+  aSettings.isTimeDomain = aIsTimeDomain;
+}
+
+/** `wxSYS_COLOUR_BTNFACE` / `BTNTEXT`, as ROUTER_STATUS_VIEW_ITEM cites them. */
+const BTNFACE: Color4d = parseColor4d('#373737');
+const BTNTEXT: Color4d = parseColor4d('#f7f7f7');
+
+/** `TUNING_STATUS_VIEW_ITEM`: the length read-out beside the cursor while tuning. */
+export class TUNING_STATUS_VIEW_ITEM extends EDA_ITEM {
+  protected m_frame: PCB_BASE_EDIT_FRAME;
+  protected m_pos: VECTOR2I = { x: 0, y: 0 };
+  protected m_min = 0.0;
+  protected m_max = 0.0;
+  protected m_current = 0.0;
+  protected m_currentLabel = '';
+  protected m_currentText = '';
+  protected m_minText = '';
+  protected m_maxText = '';
+  protected m_isTimeDomain = false;
+
+  constructor(aFrame: PCB_BASE_EDIT_FRAME) {
+    // `EDA_ITEM( NOT_USED )`: never added to anything, just a preview
+    super(KICAD_T.NOT_USED);
+    this.m_frame = aFrame;
+  }
+
+  override GetClass(): string {
+    return 'TUNING_STATUS';
+  }
+
+  override GetPosition(): VECTOR2I {
+    return this.m_pos;
+  }
+
+  override SetPosition(aPos: VECTOR2I): void {
+    this.m_pos = aPos;
+  }
+
+  private text(aValue: number, aAddUnitLabel: boolean): string {
+    return this.m_frame.GetUnitsProvider().MessageTextFromValue(
+      aValue,
+      aAddUnitLabel,
+      this.m_isTimeDomain ? 'time' : 'distance',
+    );
+  }
+
+  SetMinMax(aMin: number, aMax: number): void {
+    this.m_min = aMin;
+    this.m_minText = this.text(aMin, false);
+    this.m_max = aMax;
+    this.m_maxText = this.text(aMax, false);
+  }
+
+  ClearMinMax(): void {
+    this.m_min = 0.0;
+    this.m_minText = '---';
+    this.m_max = Number.MAX_VALUE;
+    this.m_maxText = '---';
+  }
+
+  SetCurrent(aCurrent: number, aLabel: string): void {
+    this.m_current = aCurrent;
+    this.m_currentText = this.text(aCurrent, true);
+    this.m_currentLabel = aLabel;
+  }
+
+  SetIsTimeDomain(aIsTimeDomain: boolean): void {
+    this.m_isTimeDomain = aIsTimeDomain;
+  }
+
+  override ViewBBox(): BOX2I {
+    // this is an edit-time artefact; no reason to try and be smart with the bounding box
+    // (besides, we can't tell the text extents without a view to know what the scale is)
+    const tmp = new BOX2I({ x: 0, y: 0 }, { x: 0, y: 0 });
+    tmp.SetMaximum();
+    return tmp;
+  }
+
+  override ViewGetLayers(): number[] {
+    return [GAL_LAYER_ID.LAYER_UI_START, GAL_LAYER_ID.LAYER_UI_START + 1];
+  }
+
+  override ViewDraw(aLayer: number, aView: VIEW): void {
+    const gal = aView.GetGAL()!;
+    const drawingDropShadows = aLayer === GAL_LAYER_ID.LAYER_UI_START;
+
+    gal.Save();
+    gal.Scale({ x: 1, y: 1 });
+
+    const headerDims = GetConstantGlyphHeight(gal, -2);
+    const textDims = GetConstantGlyphHeight(gal, -1);
+    const font = FONT.GetFont();
+    const fontMetrics = METRICS.Default();
+    const textAttrs = new TEXT_ATTRIBUTES();
+
+    const glyphWidth = textDims.GlyphSize.x;
+    const margin = { x: KiROUND(glyphWidth * 0.4), y: glyphWidth };
+    const size = {
+      x: glyphWidth * 25 + margin.x * 2,
+      y: headerDims.GlyphSize.y + textDims.GlyphSize.y,
+    };
+    const offset = { x: margin.x * 2, y: -(size.y + margin.y * 2) };
+    const origin = add(this.GetPosition(), offset);
+
+    if (drawingDropShadows) {
+      gal.SetIsFill(true);
+      gal.SetIsStroke(true);
+      gal.SetLineWidth(gal.GetScreenWorldMatrix().GetScale().x * 2);
+      gal.SetStrokeColor(BTNTEXT);
+      gal.SetFillColor(withAlpha(BTNFACE, 0.9));
+
+      gal.DrawRectangle(sub(origin, margin), add(add(origin, size), margin));
+      gal.Restore();
+      return;
+    }
+
+    // Choose colors with reasonable contrasting with the background
+    const { lightness } = toHSL(BTNFACE);
+    const red = fromHSL(0.0, 1.0, lightness < 0.5 ? 0.7 : 0.3);
+    const green = fromHSL(120.0, 1.0, lightness < 0.5 ? 0.8 : 0.2);
+
+    gal.SetIsFill(false);
+    gal.SetIsStroke(true);
+    gal.SetStrokeColor(BTNTEXT);
+    textAttrs.m_Halign = GR_TEXT_H_ALIGN_T.GR_TEXT_H_ALIGN_LEFT;
+
+    // Prevent text flipping when view is flipped
+    if (gal.IsFlippedX()) {
+      textAttrs.m_Mirrored = true;
+      textAttrs.m_Halign = GR_TEXT_H_ALIGN_T.GR_TEXT_H_ALIGN_RIGHT;
+    }
+
+    const draw = (aText: string, aPos: VECTOR2I): void =>
+      font.Draw(gal, aText, { ...aPos }, { x: 0, y: 0 }, textAttrs, fontMetrics);
+
+    textAttrs.m_Size = headerDims.GlyphSize;
+    textAttrs.m_StrokeWidth = headerDims.StrokeWidth;
+
+    const textPos = { ...origin };
+    draw(this.m_currentLabel, textPos);
+
+    textPos.x += glyphWidth * 11 + margin.x;
+    draw(_('min'), textPos);
+
+    textPos.x += glyphWidth * 7 + margin.x;
+    draw(_('max'), textPos);
+
+    textAttrs.m_Size = textDims.GlyphSize;
+    textAttrs.m_StrokeWidth = textDims.StrokeWidth;
+
+    textPos.x = origin.x;
+    textPos.y = origin.y + KiROUND(headerDims.LinePitch * 1.3);
+    gal.SetStrokeColor(this.m_current < this.m_min || this.m_current > this.m_max ? red : green);
+    draw(this.m_currentText, textPos);
+
+    textPos.x += glyphWidth * 11 + margin.x;
+    gal.SetStrokeColor(this.m_current < this.m_min ? red : green);
+    draw(this.m_minText, textPos);
+
+    textPos.x += glyphWidth * 7 + margin.x;
+    gal.SetStrokeColor(this.m_current > this.m_max ? red : green);
+    draw(this.m_maxText, textPos);
+
+    gal.Restore();
+  }
+}
+
+/** `static snapToNearestTrack( aP, aBoard, aNet, &aNearestTrack )`. */
+function snapToNearestTrack(
+  aP: VECTOR2I,
+  aBoard: BOARD,
+  aNet: NETINFO_ITEM | null,
+): { point: VECTOR2I; track: PCB_TRACK | null } {
+  let minDist_sq = ECOORD_MAX;
+  let closestPt = aP;
+  let nearestTrack: PCB_TRACK | null = null;
+
+  for (const track of aBoard.Tracks()) {
+    if (aNet && track.GetNet() !== aNet) continue;
+
+    const nearest =
+      track instanceof PCB_ARC
+        ? new SHAPE_ARC(
+            track.GetStart(),
+            track.GetMid(),
+            track.GetEnd(),
+            track.GetWidth(),
+          ).NearestPoint(aP)
+        : new SEG(track.GetStart(), track.GetEnd()).NearestPoint(aP);
+
+    const dist_sq = SquaredEuclideanNorm(sub(nearest, aP));
+
+    if (dist_sq < minDist_sq) {
+      minDist_sq = dist_sq;
+      closestPt = nearest;
+      nearestTrack = track;
+    }
+  }
+
+  return { point: { ...closestPt }, track: nearestTrack };
+}
+
+/**
+ * `static pickSegment( aRouter, aWhere, aLayer, aPointOut, aBaseline )`.
+ * Upstream's candidate slot 0 is never filled, so only slot 1 is here.
+ */
+function pickSegment(
+  aRouter: PnsRouter,
+  aWhere: VECTOR2I,
+  aLayer: number,
+  aBaseline: SHAPE_LINE_CHAIN | null = null,
+): { item: PnsLinkedItem; point: VECTOR2I } | null {
+  const sizes = aRouter.sizes();
+  const maxSlopRadius = sizes.clearance + Math.trunc(sizes.trackWidth / 2);
+
+  let best: { item: PnsLinkedItem; point: VECTOR2I } | null = null;
+  let dist = ECOORD_MAX;
+  let distBaseline = ECOORD_MAX;
+
+  for (const slopRadius of [0, maxSlopRadius]) {
+    for (const item of aRouter.queryHoverItems(aWhere, slopRadius).items()) {
+      if (!item.ofKind(PnsKind.SEGMENT_T | PnsKind.ARC_T)) continue;
+
+      if (!item.isRoutable()) continue;
+
+      if (!item.layers().overlaps(aLayer)) continue;
+
+      let nearest: VECTOR2I;
+      let target: VECTOR2I;
+
+      if (item.ofKind(PnsKind.ARC_T)) {
+        const a = (item as PnsArc).cArc();
+        const arc = new SHAPE_ARC(a.p0, a.arcMid, a.p1, a.width);
+
+        nearest = arc.NearestPoint(aWhere);
+        target = arc.GetArcMid();
+      } else {
+        const s = (item as PnsSegment).seg();
+
+        nearest = new SEG(s.a, s.b).NearestPoint(aWhere);
+        target = new BOX2I(s.a, sub(s.b, s.a)).Centre();
+      }
+
+      const d = SquaredEuclideanNorm(sub(nearest, aWhere));
+
+      if (d > dist) continue;
+
+      if (aBaseline && aBaseline.PointCount() > 0) {
+        const dcBaseline =
+          aBaseline.SegmentCount() > 0
+            ? aBaseline.SquaredDistance(target)
+            : SquaredEuclideanNorm(sub(aBaseline.CPoint(0), target));
+
+        if (dcBaseline > distBaseline) continue;
+
+        distBaseline = dcBaseline;
+      }
+
+      best = { item: item as PnsLinkedItem, point: nearest };
+      dist = d;
+    }
+  }
+
+  return best;
+}
+
+/** `static getPNSLine( aStart, aEnd, router, layer, aStartOut, aEndOut )`. */
+function getPNSLine(
+  aStart: VECTOR2I,
+  aEnd: VECTOR2I,
+  aRouter: PnsRouter,
+  aLayer: number,
+): { line: PnsLine; start: VECTOR2I; end: VECTOR2I } | null {
+  const world = aRouter.world();
+  const startItem = pickSegment(aRouter, aStart, aLayer);
+  const endItem = pickSegment(aRouter, aEnd, aLayer);
+
+  // An unset out-parameter upstream is VECTOR2I()
+  const start = startItem?.point ?? { x: 0, y: 0 };
+  const end = endItem?.point ?? { x: 0, y: 0 };
+
+  for (const testItem of [startItem, endItem]) {
+    if (!testItem) continue;
+
+    const line = world.assembleLine(testItem.item, null, false, false);
+    const oldChain = line.cLine().toShapeLineChain();
+
+    if (oldChain.PointOnEdge(start, 1) && oldChain.PointOnEdge(end, 1)) return { line, start, end };
+  }
+
+  return null;
+}
+
+/** `aChain.Split( aStart, aEnd, pre, mid, post )`. */
+function splitChain(
+  aChain: SHAPE_LINE_CHAIN,
+  aStart: VECTOR2I,
+  aEnd: VECTOR2I,
+): [SHAPE_LINE_CHAIN, SHAPE_LINE_CHAIN, SHAPE_LINE_CHAIN] {
+  const pre = new SHAPE_LINE_CHAIN();
+  const mid = new SHAPE_LINE_CHAIN();
+  const post = new SHAPE_LINE_CHAIN();
+
+  aChain.Split(aStart, aEnd, pre, mid, post);
+
+  return [pre, mid, post];
+}
+
+/** `PNS::LINE( aBase, aChain )`. */
+function lineWithChain(aBase: PnsLine, aChain: SHAPE_LINE_CHAIN): PnsLine {
+  const chain = new PnsLineChain();
+  chain.assignShapeLineChain(aChain);
+  return PnsLine.fromBase(aBase, chain);
+}
+
+const MODE_STATUS_TEXT = (aStatus: PnsTuningStatus): string => {
+  switch (aStatus) {
+    case PnsTuningStatus.TOO_LONG:
+      return _('too long');
+    case PnsTuningStatus.TOO_SHORT:
+      return _('too short');
+    case PnsTuningStatus.TUNED:
+      return _('tuned');
+    default:
+      return _('unknown');
+  }
+};
 
 export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
   static readonly GENERATOR_TYPE = 'tuning_pattern';
-  static readonly DISPLAY_NAME = 'Tuning Pattern';
+  static readonly DISPLAY_NAME = _HKI('Tuning Pattern');
 
   protected m_end: VECTOR2I;
 
@@ -257,19 +652,19 @@ export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
   }
 
   override GetItemDescription(_aUnitsProvider: UNITS_PROVIDER | null, _aFull: boolean): string {
-    return 'Tuning Pattern';
+    return _('Tuning Pattern');
   }
 
   override GetFriendlyName(): string {
-    return 'Tuning Pattern';
+    return _('Tuning Pattern');
   }
 
   override GetPluralName(): string {
-    return 'Tuning Patterns';
+    return _('Tuning Patterns');
   }
 
   override GetCommitMessage(): string {
-    return 'Edit Tuning Pattern';
+    return _('Edit Tuning Pattern');
   }
 
   override GetMenuImage(): string {
@@ -285,39 +680,744 @@ export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
     return _('unknown');
   }
 
-  // static CreateNew( GENERATOR_TOOL*, PCB_BASE_EDIT_FRAME*, BOARD_CONNECTED_ITEM*, LENGTH_TUNING_MODE )
-  //                                                     -- GENERATOR_TOOL pending (#636 stage 3)
+  static CreateNew(
+    _aTool: GENERATOR_TOOL,
+    _aFrame: PCB_BASE_EDIT_FRAME,
+    aStartItem: BOARD_CONNECTED_ITEM,
+    aMode: LENGTH_TUNING_MODE,
+  ): PCB_TUNING_PATTERN {
+    const board = aStartItem.GetBoard()!;
+    const bds = board.GetDesignSettings();
+    const layer = aStartItem.GetLayer();
+    const netclass = aStartItem.GetEffectiveNetClass();
 
-  EditStart(_aTool: GENERATOR_TOOL_LIKE, _aBoard: BOARD, _aCommit: BOARD_COMMIT_LIKE): void {
-    // -- GENERATOR_TOOL / PNS::ROUTER pending (#636 stage 3)
+    const pattern = new PCB_TUNING_PATTERN(board as unknown as BOARD_ITEM, layer, aMode);
+    const settings = copyMeanderSettings(
+      aMode === SINGLE
+        ? bds.m_SingleTrackMeanderSettings
+        : aMode === DIFF_PAIR
+          ? bds.m_DiffPairMeanderSettings
+          : bds.m_SkewMeanderSettings,
+    );
+
+    pattern.m_settings = settings;
+
+    if (aMode === SINGLE || aMode === DIFF_PAIR) {
+      const constraint = bds.m_DRCEngine!.EvalRules(
+        DRC_CONSTRAINT_T.LENGTH_CONSTRAINT,
+        aStartItem,
+        null,
+        layer,
+      );
+
+      if (!constraint.IsNull())
+        setLengthTargets(settings, minOptMaxOf(constraint.GetValue()), isTimeDomain(constraint));
+      else if (netclass.HasTuningProfile()) {
+        // Check if the tuning profile has time domain tuning enabled
+        if (PCB_TUNING_PATTERN.timeDomainTuningEnabled(board, netclass))
+          settings.isTimeDomain = true;
+      }
+    } else {
+      const constraint = bds.m_DRCEngine!.EvalRules(
+        DRC_CONSTRAINT_T.SKEW_CONSTRAINT,
+        aStartItem,
+        null,
+        layer,
+      );
+
+      if (!constraint.IsNull()) {
+        const value = minOptMaxOf(constraint.GetValue());
+
+        // Both arms as upstream writes them: the delay goes into the length delay
+        // target, and either one sets the time domain. EditStart settles both.
+        if (isTimeDomain(constraint)) {
+          setTargetSkewFromConstraint(settings, {});
+          setTargetLengthDelayFromConstraint(settings, value);
+        } else {
+          setTargetSkewFromConstraint(settings, value);
+          setTargetSkewDelayFromConstraint(settings, {});
+        }
+
+        settings.isTimeDomain = true;
+      }
+    }
+
+    pattern.SetFlags(IS_NEW);
+    settings.netClass = netclass;
+
+    return pattern;
   }
 
-  Update(_aTool: GENERATOR_TOOL_LIKE, _aBoard: BOARD, _aCommit: BOARD_COMMIT_LIKE): boolean {
-    return false; // -- GENERATOR_TOOL / PNS::ROUTER pending (#636 stage 3)
+  /** `TUNING_PROFILE::m_EnableTimeDomainTuning` of the net class's profile. */
+  private static timeDomainTuningEnabled(aBoard: BOARD, aNetClass: NETCLASS): boolean {
+    return aBoard.GetTuningProfiles().GetTuningProfile(aNetClass.GetTuningProfile())
+      .m_EnableTimeDomainTuning;
   }
 
-  EditFinish(_aTool: GENERATOR_TOOL_LIKE, _aBoard: BOARD, _aCommit: BOARD_COMMIT_LIKE): void {
-    // -- GENERATOR_TOOL / PNS::ROUTER pending (#636 stage 3)
+  /** The net's other half's offset from ours, halved: the pair's centreline. */
+  private centerlineOffsets(): [VECTOR2I, VECTOR2I] {
+    const coupled = this.m_baseLineCoupled;
+
+    if (this.m_tuningMode === DIFF_PAIR && coupled && coupled.SegmentCount() > 0) {
+      return [
+        divideI(sub(coupled.CPoint(0), this.m_origin), 2),
+        divideI(sub(coupled.CLastPoint(), this.m_end), 2),
+      ];
+    }
+
+    return [
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ];
   }
 
-  EditCancel(_aTool: GENERATOR_TOOL_LIKE, _aBoard: BOARD, _aCommit: BOARD_COMMIT_LIKE): void {
-    // -- GENERATOR_TOOL / PNS::ROUTER pending (#636 stage 3)
+  EditStart(aTool: GENERATOR_TOOL, aBoard: BOARD, aCommit: BOARD_COMMIT | null): void {
+    if (aCommit) {
+      if (this.IsNew()) aCommit.Add(this);
+      else aCommit.Modify(this);
+    }
+
+    this.SetFlags(IN_EDIT);
+
+    const router = aTool.Router()!;
+    const layer = aTool.GetInterface()!.GetPNSLayerFromBoardLayer(this.GetLayer());
+
+    aTool.ClearRouterChanges();
+    router.syncWorld();
+
+    const resolver = router.getRuleResolver()!;
+
+    if (!this.baselineValid()) this.initBaseLines(router, layer, aBoard);
+
+    if (this.m_updateSideFromEnd) {
+      let centerlineOffsetEnd: VECTOR2I = { x: 0, y: 0 };
+
+      if (
+        this.m_tuningMode === DIFF_PAIR &&
+        this.m_baseLineCoupled &&
+        this.m_baseLineCoupled.SegmentCount() > 0
+      ) {
+        centerlineOffsetEnd = divideI(
+          sub(this.m_baseLineCoupled.CLastPoint(), this.m_baseLine!.CLastPoint()),
+          2,
+        );
+      }
+
+      const last =
+        this.m_baseLine && this.m_baseLine.SegmentCount() > 0
+          ? this.m_baseLine.CSegment(-1)
+          : new SEG(this.m_origin, this.m_end);
+      const baseEnd = new SEG(add(last.A, centerlineOffsetEnd), add(last.B, centerlineOffsetEnd));
+
+      if (baseEnd.A.x !== baseEnd.B.x || baseEnd.A.y !== baseEnd.B.y) {
+        this.m_settings.initialSide =
+          baseEnd.Side(this.m_end) < 0
+            ? MeanderSide.MEANDER_SIDE_LEFT
+            : MeanderSide.MEANDER_SIDE_RIGHT;
+      }
+
+      this.m_updateSideFromEnd = false;
+    }
+
+    const snapped = snapToNearestTrack(this.m_origin, aBoard, null);
+    const track = snapped.track;
+    this.m_origin = snapped.point;
+
+    if (!track) return;
+
+    const netclass = track.GetEffectiveNetClass();
+    this.m_settings.netClass = netclass;
+
+    if (this.m_settings.overrideCustomRules) return;
+
+    const net = track.GetNet();
+    const dummy = (aTrack: PCB_TRACK | null, aNet: NETINFO_ITEM | null): PnsSegment => {
+      const item = new PnsSegment();
+      item.setParent(aTrack as unknown as Parameters<PnsItem['setParent']>[0]);
+      item.setNet(aNet);
+      return item;
+    };
+    const modified = (): void => aTool.GetManager()!.PostEvent(EVENTS.SelectedItemsModified);
+
+    let coupledItem: PnsSegment | null = null;
+
+    if (this.m_tuningMode !== SINGLE) {
+      const coupledNet = aBoard.DpCoupledNet(net);
+
+      coupledItem = dummy(
+        coupledNet ? snapToNearestTrack(this.m_origin, aBoard, coupledNet).track : null,
+        coupledNet,
+      );
+    }
+
+    if (this.m_tuningMode === DIFF_PAIR_SKEW) {
+      const constraint = resolver.queryConstraint(
+        PnsConstraintType.CT_DIFF_PAIR_SKEW,
+        dummy(track, net),
+        coupledItem,
+        layer,
+      );
+
+      if (constraint) {
+        setTargetSkewDelayFromConstraint(
+          this.m_settings,
+          constraint.isTimeDomain ? constraint.value : {},
+        );
+        setTargetSkewFromConstraint(
+          this.m_settings,
+          constraint.isTimeDomain ? {} : constraint.value,
+        );
+        this.m_settings.isTimeDomain = constraint.isTimeDomain;
+        modified();
+      }
+    } else {
+      const constraint = resolver.queryConstraint(
+        PnsConstraintType.CT_LENGTH,
+        dummy(track, net),
+        coupledItem,
+        layer,
+      );
+
+      if (constraint) {
+        setLengthTargets(this.m_settings, constraint.value, constraint.isTimeDomain);
+        modified();
+      } else if (netclass.HasTuningProfile()) {
+        this.m_settings.isTimeDomain = PCB_TUNING_PATTERN.timeDomainTuningEnabled(aBoard, netclass);
+        modified();
+      }
+    }
   }
 
-  Remove(_aTool: GENERATOR_TOOL_LIKE, _aBoard: BOARD, _aCommit: BOARD_COMMIT_LIKE): void {
-    // -- GENERATOR_TOOL / PNS::ROUTER pending (#636 stage 3)
+  protected baselineValid(): boolean {
+    const valid = (aChain: SHAPE_LINE_CHAIN | null): boolean =>
+      aChain !== null && aChain.PointCount() > 1;
+
+    if (this.m_tuningMode === DIFF_PAIR || this.m_tuningMode === DIFF_PAIR_SKEW)
+      return valid(this.m_baseLine) && valid(this.m_baseLineCoupled);
+
+    return valid(this.m_baseLine);
   }
 
-  override MakeEditPoints(_aEditPoints: EDIT_POINTS_LIKE): boolean {
-    return false; // -- EDIT_POINTS pending (#636 stage 3)
+  /** `initBaseLine`: the stretch of the net's line between the two points, or null. */
+  protected initBaseLine(
+    aRouter: PnsRouter,
+    aPNSLayer: number,
+    aBoard: BOARD,
+    aStart: VECTOR2I,
+    aEnd: VECTOR2I,
+    aNet: NETINFO_ITEM | null,
+  ): { start: VECTOR2I; end: VECTOR2I; baseLine: SHAPE_LINE_CHAIN | null } {
+    const start = snapToNearestTrack(aStart, aBoard, aNet).point;
+    const end = snapToNearestTrack(aEnd, aBoard, aNet).point;
+
+    const startItem = pickSegment(aRouter, start, aPNSLayer);
+    const endItem = pickSegment(aRouter, end, aPNSLayer);
+
+    if (!startItem || !endItem) return { start, end, baseLine: null };
+
+    const line = aRouter.world().assembleLine(startItem.item);
+    const [, mid] = splitChain(line.cLine().toShapeLineChain(), startItem.point, endItem.point);
+
+    return { start, end, baseLine: mid };
   }
 
-  override UpdateFromEditPoints(_aEditPoints: EDIT_POINTS_LIKE): boolean {
-    return false; // -- EDIT_POINTS pending (#636 stage 3)
+  protected initBaseLines(aRouter: PnsRouter, aPNSLayer: number, aBoard: BOARD): boolean {
+    this.m_baseLineCoupled = null;
+
+    const snapped = snapToNearestTrack(this.m_origin, aBoard, null);
+    this.m_origin = snapped.point;
+
+    if (!snapped.track) return false;
+
+    const net = snapped.track.GetNet();
+    const primary = this.initBaseLine(aRouter, aPNSLayer, aBoard, this.m_origin, this.m_end, net);
+
+    this.m_origin = primary.start;
+    this.m_end = primary.end;
+
+    if (!primary.baseLine) return false;
+
+    this.m_baseLine = primary.baseLine;
+
+    // Generate both baselines even if we're skewing.  We need the coupled baseline to run the
+    // DRC rules against.
+    if (this.m_tuningMode === DIFF_PAIR || this.m_tuningMode === DIFF_PAIR_SKEW) {
+      const coupledNet = aBoard.DpCoupledNet(net);
+
+      if (!coupledNet) return false;
+
+      const coupled = this.initBaseLine(
+        aRouter,
+        aPNSLayer,
+        aBoard,
+        this.m_origin,
+        this.m_end,
+        coupledNet,
+      );
+
+      if (!coupled.baseLine) return false;
+
+      this.m_baseLineCoupled = coupled.baseLine;
+    }
+
+    return true;
   }
 
-  override UpdateEditPoints(_aEditPoints: EDIT_POINTS_LIKE): boolean {
-    return false; // -- EDIT_POINTS pending (#636 stage 3)
+  protected removeToBaseline(
+    aRouter: PnsRouter,
+    aPNSLayer: number,
+    aBaseLine: SHAPE_LINE_CHAIN,
+  ): boolean {
+    const found = getPNSLine(aBaseLine.CPoint(0), aBaseLine.CLastPoint(), aRouter, aPNSLayer);
+
+    if (!found) return false;
+
+    const { line: pnsLine } = found;
+    const iface = aRouter.getInterface()!;
+    const world = aRouter.world();
+    const [pre, , post] = splitChain(pnsLine.cLine().toShapeLineChain(), found.start, found.end);
+
+    for (const li of pnsLine.links()) iface.removeItem(li);
+
+    world.removeLine(pnsLine);
+
+    const straightChain = new SHAPE_LINE_CHAIN();
+    straightChain.Append(pre);
+    straightChain.Append(aBaseLine);
+    straightChain.Append(post);
+    straightChain.Simplify();
+
+    const straightLine = lineWithChain(pnsLine, straightChain);
+
+    world.addLine(straightLine, false);
+
+    for (const li of straightLine.links()) iface.addItem(li);
+
+    return true;
+  }
+
+  /** `UNLOCKER`: this pattern unlocked while `aBody` runs. */
+  private unlocked<T>(aBody: () => T): T {
+    const wasLocked = this.IsLocked();
+    this.SetLocked(false);
+
+    try {
+      return aBody();
+    } finally {
+      if (wasLocked) this.SetLocked(true);
+    }
+  }
+
+  Remove(aTool: GENERATOR_TOOL, _aBoard: BOARD, aCommit: BOARD_COMMIT | null): void {
+    this.unlocked(() => {
+      this.SetFlags(IN_EDIT);
+
+      const router = aTool.Router()!;
+
+      router.syncWorld();
+
+      aCommit!.Remove(this);
+
+      aTool.ClearRouterChanges();
+
+      // PNS layers and PCB layers have different coding. so convert PCB layer to PNS layer
+      const pnslayer = aTool.GetInterface()!.GetPNSLayerFromBoardLayer(this.GetLayer());
+
+      if (this.baselineValid()) {
+        let success = this.removeToBaseline(router, pnslayer, this.m_baseLine!);
+
+        if (this.m_tuningMode === DIFF_PAIR)
+          success = this.removeToBaseline(router, pnslayer, this.m_baseLineCoupled!) && success;
+
+        if (!success) this.recoverBaseline(router, pnslayer);
+      }
+
+      for (const pnsChanges of aTool.GetRouterChanges()) {
+        for (const item of [...pnsChanges.removedItems]) {
+          item.ClearSelected();
+          aCommit!.Remove(item);
+        }
+
+        for (const item of [...pnsChanges.addedItems]) aCommit!.Add(item);
+      }
+    });
+  }
+
+  protected recoverBaseline(aRouter: PnsRouter, aPNSLayer: number): boolean {
+    const queryItem = new PnsSolid();
+    const chain = this.getOutline();
+
+    queryItem.setShape({
+      kind: 'poly',
+      pts: chain.CPoints().map((p) => ({ x: p.x, y: p.y })),
+      r: 0,
+    });
+    queryItem.setLayer(aPNSLayer);
+
+    let lineWidth = 0;
+
+    const obstacles = new ObstacleSet();
+    const branch = aRouter.world().branch();
+
+    branch.queryColliding(queryItem, obstacles, { useClearanceEpsilon: false });
+
+    for (const obs of obstacles.items()) {
+      const item = obs.item;
+
+      if (!item?.ofKind(PnsKind.SEGMENT_T | PnsKind.ARC_T)) continue;
+
+      const width = (item as PnsSegment).width();
+
+      if (lineWidth === 0 || width < lineWidth) lineWidth = width;
+
+      if (chain.PointInside(item.anchor(0), 10) && chain.PointInside(item.anchor(1), 10))
+        branch.removeItem(item);
+    }
+
+    if (lineWidth === 0) lineWidth = pcbIUScale.mmToIU(0.1); // Fallback
+
+    if (this.baselineValid()) {
+      const board = this.GetBoard()!;
+      const recoverNet = board.FindNet(this.m_lastNetName);
+      const recover = (aBaseLine: SHAPE_LINE_CHAIN, aNet: NETINFO_ITEM | null): void => {
+        const recoverLine = new PnsLine();
+
+        recoverLine.setLayer(aPNSLayer);
+        recoverLine.setWidth(lineWidth);
+        recoverLine.line().assignShapeLineChain(aBaseLine);
+        recoverLine.setNet(aNet);
+        branch.addLine(recoverLine, false);
+      };
+
+      recover(this.m_baseLine!, recoverNet);
+
+      if (this.m_tuningMode === DIFF_PAIR || this.m_tuningMode === DIFF_PAIR_SKEW)
+        recover(this.m_baseLineCoupled!, board.DpCoupledNet(recoverNet));
+    }
+
+    aRouter.commitRouting(branch);
+
+    return true;
+  }
+
+  protected resetToBaseline(
+    aTool: GENERATOR_TOOL,
+    aPNSLayer: number,
+    aBaseLine: SHAPE_LINE_CHAIN,
+    aPrimary: boolean,
+  ): boolean {
+    const router = aTool.Router()!;
+    const found = getPNSLine(aBaseLine.CPoint(0), aBaseLine.CLastPoint(), router, aPNSLayer);
+
+    if (!found) return true;
+
+    const { line: pnsLine } = found;
+    const branch = router.world().branch();
+    const straightChain = new SHAPE_LINE_CHAIN();
+    const [oldPre, , oldPost] = splitChain(
+      pnsLine.cLine().toShapeLineChain(),
+      found.start,
+      found.end,
+    );
+
+    straightChain.Append(oldPre);
+    straightChain.Append(aBaseLine);
+    straightChain.Append(oldPost);
+    straightChain.Simplify();
+
+    branch.removeLine(pnsLine);
+
+    let start = straightChain.NearestPoint(this.m_origin);
+    let end = straightChain.NearestPoint(this.m_end);
+
+    if (aPrimary) {
+      // Don't allow points too close
+      if (EuclideanNorm(sub(end, start)) < pcbIUScale.mmToIU(0.1)) {
+        start = found.start;
+        end = found.end;
+      }
+
+      this.m_origin = { ...start };
+      this.m_end = { ...end };
+    }
+
+    const [pre, mid, post] = splitChain(straightChain, start, end);
+    const newLineChain = new SHAPE_LINE_CHAIN();
+
+    newLineChain.Append(pre);
+    newLineChain.Append(mid);
+    newLineChain.Append(post);
+
+    if (aPrimary) this.m_baseLine = mid;
+    else this.m_baseLineCoupled = mid;
+
+    const newLine = lineWithChain(pnsLine, newLineChain);
+
+    branch.addLine(newLine, false);
+    router.commitRouting(branch);
+
+    const iface = aTool.GetInterface()!;
+    const clearance = iface.getRuleResolver()!.clearance(newLine, null);
+
+    iface.displayItem(newLine, clearance, true, PNS_COLLISION);
+
+    return true;
+  }
+
+  Update(aTool: GENERATOR_TOOL, aBoard: BOARD, _aCommit: BOARD_COMMIT | null): boolean {
+    if (!this.HasFlag(IN_EDIT)) return false;
+
+    return this.unlocked(() => this.update(aTool, aBoard));
+  }
+
+  private update(aTool: GENERATOR_TOOL, aBoard: BOARD): boolean {
+    const view = aTool.GetManager()!.GetView();
+    const router = aTool.Router()!;
+    const iface = aTool.GetInterface() as PNS_KICAD_IFACE;
+    const pcblayer = this.GetLayer();
+
+    iface.SetStartLayerFromPCBNew(pcblayer);
+
+    if (router.routingInProgress()) router.stopRouting();
+
+    // PNS layers and PCB layers have different coding. so convert PCB layer to PNS layer
+    const pnslayer = iface.GetPNSLayerFromBoardLayer(pcblayer);
+
+    if (!this.baselineValid()) {
+      this.initBaseLines(router, pnslayer, aBoard);
+    } else {
+      this.resetToBaseline(aTool, pnslayer, this.m_baseLine!, true);
+
+      this.m_origin = { ...this.m_baseLine!.CPoint(0) };
+      this.m_end = { ...this.m_baseLine!.CLastPoint() };
+
+      if (this.m_tuningMode === DIFF_PAIR)
+        this.resetToBaseline(aTool, pnslayer, this.m_baseLineCoupled!, false);
+    }
+
+    if (view) {
+      for (const pnsCommit of aTool.GetRouterChanges()) {
+        for (const item of pnsCommit.removedItems) view.Hide(item, true, true);
+      }
+    }
+
+    // Snap points
+    if (!this.m_baseLine) return false;
+
+    const startItem = pickSegment(router, this.m_origin, pnslayer, this.m_baseLine);
+    const endItem = pickSegment(router, this.m_end, pnslayer, this.m_baseLine);
+
+    if (!startItem || !endItem) return false;
+
+    // The placer may drop the link's geometry; upstream reads these after Move().
+    const startWidth = (startItem.item as PnsSegment).width();
+    const startNet = startItem.item.net();
+
+    router.setMode(this.GetPNSMode());
+
+    if (!router.startRouting(startItem.point, startItem.item, pnslayer)) return false;
+
+    const placer = router.placer() as unknown as PnsMeanderPlacerBase;
+
+    this.m_settings.keepEndpoints = true; // Required for re-grouping
+    placer.updateSettings(copyMeanderSettings(this.m_settings));
+
+    router.move(this.m_end, null);
+
+    if (placer instanceof PnsDpMeanderPlacer) {
+      this.m_trackWidth = placer.getOriginPair().width();
+      this.m_diffPairGap = placer.getOriginPair().gap();
+    } else {
+      this.m_trackWidth = startWidth;
+      this.m_diffPairGap = router.sizes().diffPairGap;
+    }
+
+    this.m_settings = copyMeanderSettings(placer.meanderSettings());
+    this.m_lastNetName = iface.getNetName(startNet);
+    this.m_tuningStatus = placer.tuningStatus();
+    this.m_tuningLength = placer.tuningLengthResult();
+
+    // The tool manager's settings are the frame's; its units are the frame's units.
+    const frame = aTool.GetManager()!.GetToolHolder() as unknown as PCB_BASE_EDIT_FRAME | null;
+    const units: EdaUnits = this.m_settings.isTimeDomain ? 'ps' : (frame?.GetUserUnits() ?? 'mm');
+    const result = messageTextFromValue(pcbIUScale, units, this.m_tuningLength);
+
+    this.m_tuningInfo = `${result} (${MODE_STATUS_TEXT(this.m_tuningStatus)})`;
+
+    return true;
+  }
+
+  EditFinish(aTool: GENERATOR_TOOL, aBoard: BOARD, aCommit: BOARD_COMMIT | null): void {
+    if (!this.HasFlag(IN_EDIT)) return;
+
+    this.ClearFlags(IN_EDIT);
+
+    const view = aTool.GetManager()!.GetView();
+    const router = aTool.Router()!;
+    const bounds = this.getOutline();
+    const epsilon = aBoard.GetDesignSettings().GetDRCEpsilon();
+
+    aTool.GetInterface()!.eraseView();
+
+    if (router.routingInProgress()) {
+      const forceFinish = true;
+      const forceCommit = false;
+
+      router.fixRoute(this.m_end, null, forceFinish, forceCommit);
+      router.stopRouting();
+    }
+
+    for (const pnsCommit of aTool.GetRouterChanges()) {
+      for (const item of [...pnsCommit.removedItems]) {
+        if (view) view.Hide(item, false);
+
+        aCommit!.Remove(item);
+      }
+
+      for (const item of [...pnsCommit.addedItems]) {
+        aCommit!.Add(item);
+
+        if (item instanceof PCB_TRACK) {
+          if (
+            bounds.PointInside(item.GetStart(), epsilon) &&
+            bounds.PointInside(item.GetEnd(), epsilon)
+          )
+            this.AddItem(item);
+        }
+      }
+    }
+  }
+
+  EditCancel(aTool: GENERATOR_TOOL, _aBoard: BOARD, _aCommit: BOARD_COMMIT | null): void {
+    if (!this.HasFlag(IN_EDIT)) return;
+
+    this.ClearFlags(IN_EDIT);
+
+    aTool.GetInterface()!.eraseView();
+
+    const view = aTool.GetManager()!.GetView();
+
+    if (view) {
+      for (const pnsCommit of aTool.GetRouterChanges()) {
+        for (const item of pnsCommit.removedItems) view.Hide(item, false);
+      }
+    }
+
+    aTool.Router()!.stopRouting();
+  }
+
+  /** The first baseline segment moved onto the centreline, where the handles hang from. */
+  private handleBase(aCenterlineOffset: VECTOR2I): SEG {
+    const base =
+      this.m_baseLine && this.m_baseLine.SegmentCount() > 0
+        ? this.m_baseLine.CSegment(0)
+        : new SEG(this.m_origin, this.m_end);
+
+    return new SEG(add(base.A, aCenterlineOffset), add(base.B, aCenterlineOffset));
+  }
+
+  /** The positions of the four edit points: the two ends, the amplitude and the spacing. */
+  private handlePositions(): [VECTOR2I, VECTOR2I, VECTOR2I, VECTOR2I] {
+    const [offset, offsetEnd] = this.centerlineOffsets();
+    const base = this.handleBase(offset);
+    const along = sub(base.B, base.A);
+
+    let amplitude = this.m_settings.maxAmplitude + KiROUND(this.m_trackWidth / 2.0);
+
+    if (this.m_tuningMode === DIFF_PAIR) amplitude += this.m_trackWidth + this.m_diffPairGap;
+
+    if (this.m_settings.initialSide === MeanderSide.MEANDER_SIDE_LEFT) amplitude *= -1;
+
+    const widthHandleOffset = ResizeI(Perpendicular(along), amplitude);
+    const spacingHandleOffset = add(
+      widthHandleOffset,
+      ResizeI(along, KiROUND(this.m_settings.spacing * 1.5)),
+    );
+
+    return [
+      add(this.m_origin, offset),
+      add(this.m_end, offsetEnd),
+      add(base.A, widthHandleOffset),
+      add(base.A, spacingHandleOffset),
+    ];
+  }
+
+  override MakeEditPoints(aPoints: EDIT_POINTS): boolean {
+    for (const position of this.handlePositions()) aPoints.AddPoint(position);
+
+    aPoints.Point(2).SetGridConstraint(GRID_CONSTRAINT_TYPE.IGNORE_GRID);
+    aPoints.Point(3).SetGridConstraint(GRID_CONSTRAINT_TYPE.IGNORE_GRID);
+
+    return true;
+  }
+
+  override UpdateFromEditPoints(aEditPoints: EDIT_POINTS): boolean {
+    const [offset, offsetEnd] = this.centerlineOffsets();
+    const base = this.handleBase(offset);
+    const step = pcbIUScale.mmToIU(0.01);
+    // `KiROUND( value / step ) * step`: an integer division, so it truncates.
+    const toStep = (aValue: number): number => Math.trunc(aValue / step) * step;
+
+    this.m_origin = sub(aEditPoints.Point(0).GetPosition(), offset);
+    this.m_end = sub(aEditPoints.Point(1).GetPosition(), offsetEnd);
+
+    if (aEditPoints.Point(2).IsActive()) {
+      const wHandle = aEditPoints.Point(2).GetPosition();
+
+      let value = base.LineDistance(wHandle);
+
+      value -= KiROUND(this.m_trackWidth / 2.0);
+
+      if (this.m_tuningMode === DIFF_PAIR) value -= this.m_trackWidth + this.m_diffPairGap;
+
+      this.SetMaxAmplitude(toStep(value));
+
+      this.m_settings.initialSide =
+        base.Side(wHandle) < 0 ? MeanderSide.MEANDER_SIDE_LEFT : MeanderSide.MEANDER_SIDE_RIGHT;
+    }
+
+    if (aEditPoints.Point(3).IsActive()) {
+      const wHandle = aEditPoints.Point(2).GetPosition();
+      const sHandle = aEditPoints.Point(3).GetPosition();
+
+      this.SetSpacing(toStep(KiROUND(new SEG(base.A, wHandle).LineDistance(sHandle) / 1.5)));
+    }
+
+    return true;
+  }
+
+  override UpdateEditPoints(aEditPoints: EDIT_POINTS): boolean {
+    this.handlePositions().forEach((position, i) => aEditPoints.Point(i).SetPosition(position));
+
+    return true;
+  }
+
+  override ViewDraw(_aLayer: number, aView: VIEW): void {
+    if (!this.IsSelected() && !this.IsNew()) return;
+
+    const ctx = new DRAW_CONTEXT(aView);
+    const size = Math.max(
+      KiROUND(aView.ToWorld(EDIT_POINT.POINT_SIZE) * 0.8),
+      pcbIUScale.mmToIU(0.05),
+    );
+    const dashed = (aChain: SHAPE_LINE_CHAIN, aGap: number, aDeEmphasised: boolean): void => {
+      for (let i = 0; i < aChain.SegmentCount(); i++) {
+        const seg = aChain.CSegment(i);
+        ctx.DrawLineDashed(seg.A, seg.B, size, aGap, aDeEmphasised);
+      }
+    };
+
+    if (!this.HasFlag(IN_EDIT)) {
+      const gap = Math.trunc(size / 6);
+
+      if (this.m_baseLine) dashed(this.m_baseLine, gap, true);
+      else ctx.DrawLineDashed(this.m_origin, this.m_end, size, gap, false);
+
+      if (this.m_tuningMode === DIFF_PAIR && this.m_baseLineCoupled)
+        dashed(this.m_baseLineCoupled, gap, true);
+    }
+
+    dashed(this.getOutline(), Math.trunc(size / 2), false);
   }
 
   override Move(aMoveVector: VECTOR2I): void {
@@ -586,6 +1686,11 @@ export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
 
   GetSettings(): MeanderSettings {
     return this.m_settings;
+  }
+
+  /** `GetSettings() = aSettings`. */
+  SetSettings(aSettings: MeanderSettings): void {
+    this.m_settings = copyMeanderSettings(aSettings);
   }
 
   GetMinAmplitude(): number {
@@ -860,34 +1965,113 @@ export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
 
     // Reconstruct m_tuningInfo from loaded length and status
     if (this.m_tuningLength !== 0) {
-      let statusMessage: string;
+      const units: EdaUnits = this.m_settings.isTimeDomain ? 'ps' : 'mm';
+      const lengthStr = messageTextFromValue(pcbIUScale, units, this.m_tuningLength);
 
-      switch (this.m_tuningStatus) {
-        case PnsTuningStatus.TOO_LONG:
-          statusMessage = _('too long');
-          break;
-        case PnsTuningStatus.TOO_SHORT:
-          statusMessage = _('too short');
-          break;
-        case PnsTuningStatus.TUNED:
-          statusMessage = 'tuned';
-          break;
-        default:
-          statusMessage = _('unknown');
-          break;
-      }
-
-      // EDA_UNITS::PS when the settings are in the time domain, MM otherwise
-      //                                                     -- EDA_UNITS::PS pending (#636)
-      const lengthStr = pcbIUScale.iuToMM(this.m_tuningLength).toFixed(4);
-
-      this.m_tuningInfo = `${lengthStr} (${statusMessage})`;
+      this.m_tuningInfo = `${lengthStr} (${MODE_STATUS_TEXT(this.m_tuningStatus)})`;
     }
   }
 
-  // void ShowPropertiesDialog( PCB_BASE_EDIT_FRAME* )                       -- dialog pending (#636 stage 3)
-  // std::vector<EDA_ITEM*> GetPreviewItems( GENERATOR_TOOL*, PCB_BASE_EDIT_FRAME*, bool )
-  //                                                     -- GENERATOR_TOOL pending (#636 stage 3)
+  override async ShowPropertiesDialog(aEditFrame: PCB_BASE_EDIT_FRAME): Promise<void> {
+    const settings = copyMeanderSettings(this.m_settings);
+    let constraint = new DRC_CONSTRAINT();
+
+    const [startItem] = this.GetBoardItems();
+
+    if (startItem) {
+      constraint = this.GetBoard()!
+        .GetDesignSettings()
+        .m_DRCEngine!.EvalRules(
+          this.m_tuningMode === DIFF_PAIR_SKEW
+            ? DRC_CONSTRAINT_T.SKEW_CONSTRAINT
+            : DRC_CONSTRAINT_T.LENGTH_CONSTRAINT,
+          startItem,
+          null,
+          this.GetLayer(),
+        );
+
+      // Upstream writes a skew constraint into the length targets here too.
+      if (!constraint.IsNull() && !settings.overrideCustomRules)
+        setLengthTargets(settings, minOptMaxOf(constraint.GetValue()), isTimeDomain(constraint));
+    }
+
+    const next = await aEditFrame.ShowTuningPatternPropertiesDialog(
+      settings,
+      this.GetPNSMode(),
+      constraint,
+    );
+
+    if (!next) return;
+
+    const commit = new BOARD_COMMIT(aEditFrame);
+    commit.Modify(this);
+    this.m_settings = next;
+
+    const generatorTool = aEditFrame
+      .GetToolManager()!
+      .FindTool('pcbnew.Generators') as unknown as GENERATOR_TOOL;
+    const board = this.GetBoard()!;
+
+    this.EditStart(generatorTool, board, commit);
+    this.Update(generatorTool, board, commit);
+    this.EditFinish(generatorTool, board, commit);
+
+    commit.Push(_('Edit Tuning Pattern'));
+  }
+
+  override GetPreviewItems(
+    aTool: GENERATOR_TOOL,
+    aFrame: PCB_BASE_EDIT_FRAME,
+    aStatusItemsOnly = false,
+  ): EDA_ITEM[] {
+    const previewItems: EDA_ITEM[] = [];
+    const placer = aTool.Router()!.placer() as unknown;
+
+    if (!(placer instanceof PnsMeanderPlacerBase)) return previewItems;
+
+    if (!aStatusItemsOnly) {
+      const view = aFrame.GetCanvas()!.GetView()!;
+
+      for (const item of placer.tunedPath().items())
+        previewItems.push(
+          new ROUTER_PREVIEW_ITEM(item, aTool.GetInterface()!, view, PNS_HOVER_ITEM),
+        );
+    }
+
+    const statusItem = new TUNING_STATUS_VIEW_ITEM(aFrame);
+    const s = this.m_settings;
+
+    // Upstream sets the limits before the domain, so a delay's limits are
+    // formatted as lengths.
+    if (this.m_tuningMode === DIFF_PAIR_SKEW) {
+      const target = s.isTimeDomain ? s.targetSkewDelay : s.targetSkew;
+      statusItem.SetMinMax(minOptMaxMin(target), minOptMaxMax(target));
+    } else {
+      const target = s.isTimeDomain ? s.targetLengthDelay : s.targetLength;
+      const unconstrained = s.isTimeDomain
+        ? MEANDER_DELAY_UNCONSTRAINED
+        : MEANDER_LENGTH_UNCONSTRAINED;
+
+      if (minOptMaxOpt(target) === unconstrained) statusItem.ClearMinMax();
+      else statusItem.SetMinMax(minOptMaxMin(target), minOptMaxMax(target));
+    }
+
+    statusItem.SetIsTimeDomain(s.isTimeDomain);
+
+    statusItem.SetCurrent(
+      s.isTimeDomain ? placer.tuningDelayResult() : placer.tuningLengthResult(),
+      this.m_tuningMode === DIFF_PAIR_SKEW
+        ? _('current skew')
+        : s.isTimeDomain
+          ? _('current delay')
+          : _('current length'),
+    );
+
+    statusItem.SetPosition(aFrame.GetToolManager()!.GetMousePosition());
+    previewItems.push(statusItem);
+
+    return previewItems;
+  }
 
   override GetMsgPanelInfo(aFrame: EDA_DRAW_FRAME_LIKE, aList: MSG_PANEL_ITEM[]): void {
     let primaryNet: NETINFO_ITEM | null = null;
@@ -927,7 +2111,7 @@ export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
         ),
       );
     } else if (primaryNet) {
-      aList.push(new MSG_PANEL_ITEM('Net', unescapeString(primaryNet.GetNetname())));
+      aList.push(new MSG_PANEL_ITEM(_('Net'), unescapeString(primaryNet.GetNetname())));
     }
 
     if (netclass)
@@ -935,15 +2119,88 @@ export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
         new MSG_PANEL_ITEM(_('Resolved Netclass'), unescapeString(netclass.GetHumanReadableName())),
       );
 
-    aList.push(new MSG_PANEL_ITEM('Layer', this.LayerMaskDescribe()));
+    aList.push(new MSG_PANEL_ITEM(_('Layer'), this.LayerMaskDescribe()));
 
     if (width && !mixedWidth)
-      aList.push(new MSG_PANEL_ITEM('Width', aFrame.MessageTextFromValue(width)));
+      aList.push(new MSG_PANEL_ITEM(_('Width'), aFrame.MessageTextFromValue(width)));
 
-    // The routed length / delay rows (BOARD::GetTrackLength) and the target / constraint rows
-    // (DRC_ENGINE::EvalRules)                              -- DRC_ENGINE pending (#636)
-    void primaryItem;
-    void coupledItem;
+    const board = this.GetBoard()!;
+    const time = (aValue: number): string => aFrame.MessageTextFromValue(aValue, true, 'time');
+    const row = (aLabel: string, aText: string): void => {
+      aList.push(new MSG_PANEL_ITEM(aLabel, aText));
+    };
+
+    // Display full track length (in Pcbnew)
+    if (primaryItem && primaryItem.GetNetCode() > 0) {
+      const [, trackLen, lenPadToDie, trackDelay, delayPadToDie] =
+        board.GetTrackLength(primaryItem);
+
+      if (coupledItem && coupledItem.GetNetCode() > 0) {
+        const [, coupledLen, , coupledTrackDelay] = board.GetTrackLength(coupledItem);
+
+        if (trackDelay === 0.0 || coupledTrackDelay === 0.0)
+          row(
+            _('Routed Lengths'),
+            `${aFrame.MessageTextFromValue(trackLen)}, ${aFrame.MessageTextFromValue(coupledLen)}`,
+          );
+        else row(_('Routed Delays'), `${time(trackDelay)}, ${time(coupledTrackDelay)}`);
+      } else if (trackDelay === 0.0) {
+        row(_('Routed Length'), aFrame.MessageTextFromValue(trackLen));
+      } else {
+        row(_('Routed Delay'), time(trackDelay));
+      }
+
+      if (lenPadToDie !== 0 && delayPadToDie === 0.0) {
+        row(_('Pad To Die Length'), aFrame.MessageTextFromValue(lenPadToDie));
+        row(_('Full Length'), aFrame.MessageTextFromValue(trackLen + lenPadToDie));
+      } else if (delayPadToDie > 0.0) {
+        row(_('Pad To Die Delay'), time(delayPadToDie));
+        row(_('Full Delay'), time(trackDelay + delayPadToDie));
+      }
+    }
+
+    const s = this.m_settings;
+    const skew = this.m_tuningMode === DIFF_PAIR_SKEW;
+    const constraint =
+      board
+        .GetDesignSettings()
+        .m_DRCEngine?.EvalRules(
+          skew ? DRC_CONSTRAINT_T.SKEW_CONSTRAINT : DRC_CONSTRAINT_T.LENGTH_CONSTRAINT,
+          primaryItem,
+          coupledItem,
+          this.GetLayer(),
+        ) ?? new DRC_CONSTRAINT();
+
+    if (constraint.IsNull() || s.overrideCustomRules) {
+      let caption: string;
+
+      if (skew)
+        caption = wxFormat(
+          _('Target Skew: %s'),
+          aFrame.MessageTextFromValue(minOptMaxOpt(s.targetSkew)),
+        );
+      else if (s.isTimeDomain)
+        caption = wxFormat(_('Target Delay: %s'), time(minOptMaxOpt(s.targetLengthDelay)));
+      else
+        caption = wxFormat(
+          _('Target Length: %s'),
+          aFrame.MessageTextFromValue(minOptMaxOpt(s.targetLength)),
+        );
+
+      row(caption, _('(from tuning pattern properties)'));
+    } else {
+      const msg = aFrame.MessageTextFromMinOptMax(
+        constraint.GetValue(),
+        !skew && s.isTimeDomain ? 'time' : 'distance',
+      );
+      const caption = skew
+        ? _('Skew Constraints: %s')
+        : s.isTimeDomain
+          ? _('Delay Constraints: %s')
+          : _('Length Constraints: %s');
+
+      if (msg !== '') row(wxFormat(caption, msg), wxFormat(_('(from %s)'), constraint.GetName()));
+    }
   }
 
   protected override swapData(aImage: BOARD_ITEM): void {
@@ -953,9 +2210,6 @@ export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
     this.assignTuningPattern(image);
     image.assignTuningPattern(tmp);
   }
-
-  // recoverBaseline / baselineValid / initBaseLine / initBaseLines / removeToBaseline / resetToBaseline
-  //                                                     -- PNS::ROUTER pending (#636 stage 3)
 
   protected getOutline(): SHAPE_LINE_CHAIN {
     if (this.m_baseLine) {

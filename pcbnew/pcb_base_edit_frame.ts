@@ -42,6 +42,9 @@ import type { PCB_SHAPE } from './pcb_shape.js';
 import type { PCB_TABLE } from './pcb_table.js';
 import type { PCB_TEXTBOX } from './pcb_textbox.js';
 import type { PCB_BARCODE } from './pcb_barcode.js';
+import type { DRC_CONSTRAINT } from './drc/drc_rule.js';
+import type { MeanderSettings } from './router/pns_meander.js';
+import type { PnsRouterMode } from './router/pns_router.js';
 import type { BOARD_ITEM } from './board_item.js';
 
 /**
@@ -149,6 +152,12 @@ export interface PCB_BASE_EDIT_FRAME_DIALOG_HOOKS {
   showImportGraphicsDialog?(aFilenameOverride?: string): Promise<IMPORT_GRAPHICS_RESULT | null>;
   /** DIALOG_BARCODE_PROPERTIES on a live barcode, new or not; true when OK closed it. */
   showBarcodePropertiesDialog?(aDialog: DIALOG_BARCODE_PROPERTIES): Promise<boolean>;
+  /** DIALOG_TUNING_PATTERN_PROPERTIES on a copy of the settings: what OK left, or null. */
+  showTuningPatternPropertiesDialog?(
+    aSettings: MeanderSettings,
+    aMode: PnsRouterMode,
+    aConstraint: DRC_CONSTRAINT,
+  ): Promise<MeanderSettings | null>;
   /** DIALOG_TEXTBOX_PROPERTIES on a live text box, new or not; true when OK closed it. */
   showTextBoxPropertiesDialog?(aDialog: DIALOG_TEXTBOX_PROPERTIES): Promise<boolean>;
   /** The "Choose Image" file dialog: the bytes chosen, or null for Cancel. */
@@ -340,6 +349,18 @@ export abstract class PCB_BASE_EDIT_FRAME extends PCB_BASE_FRAME {
       this.dialogHooks().showBarcodePropertiesDialog?.(
         new DIALOG_BARCODE_PROPERTIES(this, aBarcode),
       ) ?? Promise.resolve(false)
+    );
+  }
+
+  /** `DIALOG_TUNING_PATTERN_PROPERTIES( this, settings, mode, constraint ).ShowModal()`. */
+  ShowTuningPatternPropertiesDialog(
+    aSettings: MeanderSettings,
+    aMode: PnsRouterMode,
+    aConstraint: DRC_CONSTRAINT,
+  ): Promise<MeanderSettings | null> {
+    return (
+      this.dialogHooks().showTuningPatternPropertiesDialog?.(aSettings, aMode, aConstraint) ??
+      Promise.resolve(null)
     );
   }
 

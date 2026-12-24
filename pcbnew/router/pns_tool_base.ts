@@ -45,7 +45,11 @@ import type { BOARD } from '../board.js';
 import { PCB_GRID_HELPER } from '../tools/pcb_grid_helper.js';
 import { PCB_TOOL_BASE } from '../tools/pcb_tool_base.js';
 import { pcbnewLiveSettings } from '../browser/pcbnew_live_settings.js';
-import { PNS_KICAD_IFACE, PnsDesignSettingsFromBds } from './pns_kicad_iface.js';
+import {
+  PNS_KICAD_IFACE,
+  type PNS_KICAD_IFACE_DEPS,
+  PnsDesignSettingsFromBds,
+} from './pns_kicad_iface.js';
 import { PnsLinePlacer, type PnsRouterLike } from './pns_line_placer.js';
 import { PnsDiffPairPlacer } from './pns_diff_pair_placer.js';
 import { PnsShove, type PnsShoveSettings } from './pns_shove.js';
@@ -618,7 +622,7 @@ export abstract class PNS_TOOL_BASE extends PCB_TOOL_BASE {
     }
 
     // m_iface->SetBoard( board() ); SetView( getView() ); SetHostTool( this );
-    this.m_iface = new PNS_KICAD_IFACE(this.board(), {
+    this.m_iface = this.newInterface({
       isLayerVisible: view
         ? (aLayer: string) => view.IsLayerVisible(this.board().GetLayerID(aLayer))
         : undefined,
@@ -642,6 +646,11 @@ export abstract class PNS_TOOL_BASE extends PCB_TOOL_BASE {
       this.m_toolMgr!,
       frame.GetMagneticItemsSettings() as never,
     );
+  }
+
+  /** `new PNS_KICAD_IFACE`; GENERATOR_TOOL_PNS_PROXY's `Reset` makes its own. */
+  protected newInterface(aDeps: PNS_KICAD_IFACE_DEPS): PNS_KICAD_IFACE {
+    return new PNS_KICAD_IFACE(this.board(), aDeps);
   }
 
   /**

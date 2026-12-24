@@ -114,6 +114,7 @@ import {
 } from '../pcb_dimension.js';
 import { DIM_TEXT_POSITION } from '../pcb_dimension.js';
 import type { PCB_GENERATOR } from '../pcb_generator.js';
+import type { GENERATOR_TOOL } from './generator_tool.js';
 import type { PCB_GROUP } from '../pcb_group.js';
 import type { PCB_REFERENCE_IMAGE } from '../pcb_reference_image.js';
 import { PCB_SHAPE } from '../pcb_shape.js';
@@ -2826,9 +2827,16 @@ export class PCB_POINT_EDITOR extends PCB_TOOL_BASE {
         this.m_preview.FreeItems();
         this.m_radiusHelper = null;
 
-        // `for( EDA_ITEM* previewItem : generatorItem->GetPreviewItems( generatorTool, frame(),
-        // STATUS_ITEMS_ONLY ) ) m_preview.Add( previewItem )`: PCB_GENERATOR::GetPreviewItems
-        // (the tuning status popup) is not ported yet, so the preview stays empty.
+        const generatorTool = this.m_toolMgr!.FindTool('pcbnew.Generators');
+        const STATUS_ITEMS_ONLY = true;
+
+        for (const previewItem of generatorItem.GetPreviewItems(
+          generatorTool as unknown as GENERATOR_TOOL,
+          this.frame(),
+          STATUS_ITEMS_ONLY,
+        ))
+          this.m_preview.Add(previewItem);
+
         this.getView()!.Update(this.m_preview);
         break;
       }
