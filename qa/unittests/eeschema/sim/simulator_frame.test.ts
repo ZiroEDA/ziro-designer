@@ -17,7 +17,7 @@ import {
   SIMULATOR_FRAME,
   type SIMULATOR_FRAME_HOOKS,
 } from '@ziroeda/eeschema/sim/simulator_frame.js';
-import { wxFileExists, wxReadFileSync, wxRemoveFile } from '@ziroeda/wx/filefn.js';
+import { wxFileExists, wxReadFileSync, wxRemoveFile, wxWriteFileSync } from '@ziroeda/wx/filefn.js';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { schFrame, schToolHarness } from '../support/sch_tool_harness.js';
 import { enginePort, mountSpiceProjects } from './spice_fixture.js';
@@ -143,4 +143,19 @@ it('a frame taken off with its schematic writes nothing into the project', async
   await frame.Close(true);
   expect(save).not.toHaveBeenCalled();
   save.mockRestore();
+});
+
+it('another workbook, once opened, is the one the project remembers', async () => {
+  const sch = schematic();
+  const frame = await open(sch);
+  const other = `${PROJECT_DIR}/other.wbk`;
+  expect(frame.SaveWorkbook(WORKBOOK)).toBe(true);
+  expect(wxWriteFileSync(other, wxReadFileSync(WORKBOOK)!)).toBe(true);
+
+  expect(await frame.LoadWorkbook(other)).toBe(true);
+  await frame.Close();
+  expect(
+    JSON.parse(text(`${PROJECT_DIR}/rectifier.kicad_pro`)).schematic.ngspice.workbook_filename,
+  ).toBe('other.wbk');
+  wxRemoveFile(other);
 });
