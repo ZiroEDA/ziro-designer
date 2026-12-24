@@ -179,8 +179,12 @@ describe('ZIRO_PARTS_SOURCE', () => {
     const fresh = shown('2026-12-18T09:00:00Z', true);
     expect(fresh.gst_included).toBe(false);
     expect(fresh.parts[0]).toMatchObject({ price: 218.44, in_stock: true });
-    const { breaksText } = await import('@ziroeda/eeschema/widgets/panel_ziro_parts.js');
-    expect(breaksText(fresh.parts[0]!)).toBe('₹147.48 from 10');
+    const { PriceTable } = await import('@ziroeda/eeschema/widgets/panel_ziro_parts.js');
+    const cells = [...PriceTable(fresh.parts[0]!).matchAll(/<t[dh][^>]*>([^<]*)/g)].map(
+      (m) => m[1],
+    );
+    expect(cells).toEqual(['Qty', 'Price each', '1+', '₹218.44', '10+', '₹147.48']);
+    expect(PriceTable({ ...PART, price_breaks: [[1, 5]] })).toBe('');
 
     expect(shown('2026-12-16T09:00:00Z', true).parts[0]!.price).toBeNull();
     expect(shown('not a date', true).parts[0]!.price).toBeNull();

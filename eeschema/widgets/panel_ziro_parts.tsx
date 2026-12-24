@@ -144,12 +144,20 @@ const PARTS_MAIL = 'admin@ziroeda.com';
 
 const rupees = (n: number | null): string => (n == null ? 'Price on request' : `₹${n.toFixed(2)}`);
 
-/** What more pieces cost each: "₹147.48 from 10, ₹91.77 from 1000"; '' when it is one price. */
-export const breaksText = (aPart: ZIRO_PART): string =>
-  (aPart.price_breaks ?? [])
-    .slice(1)
-    .map(([from, unit]) => `${rupees(unit)} from ${from}`)
-    .join(', ');
+/**
+ * What a piece costs by how many are bought, a row each, on the right of the details; '' when it
+ * is one price. `align` is what floats a table in wxHtmlWindow, and here.
+ */
+export function PriceTable(aPart: ZIRO_PART): string {
+  const breaks = aPart.price_breaks ?? [];
+  if (breaks.length < 2) return '';
+  const rows = breaks.map(
+    ([from, unit]) =>
+      `<tr><td align="right">${from.toLocaleString('en-IN')}+</td>` +
+      `<td align="right">${EscapeHTML(rupees(unit))}</td></tr>`,
+  );
+  return `<table align="right"><tr><th align="right">Qty</th><th align="right">Price each</th></tr>${rows.join('')}</table>`;
+}
 
 /**
  * \a aParts in their order, the ones out of stock after the rest. A part whose number is exactly
@@ -406,7 +414,8 @@ export const PanelZiroParts = forwardRef<
   // The KiCad tab's details for the part's symbol, its price and store above and a way to report a
   // mistake in it below.
   const details = selected
-    ? [
+    ? PriceTable(selected) +
+      [
         selected.price == null && storeName
           ? ''
           : `<b>${EscapeHTML(rupees(selected.price))}</b>${
@@ -414,7 +423,6 @@ export const PanelZiroParts = forwardRef<
                 ? ''
                 : ` per piece, ${catalogue?.gst_included === false ? 'excl.' : 'incl.'} GST`
             }`,
-        EscapeHTML(breaksText(selected)),
         EscapeHTML(stockText(selected)),
         storeName && storeUrl
           ? `<a href="${EscapeHTML(storeUrl)}" target="_blank" rel="noopener noreferrer">${EscapeHTML(`View on ${storeName}`)}</a>`
