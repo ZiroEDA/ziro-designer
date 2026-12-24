@@ -58,8 +58,10 @@ export interface ZIRO_PART {
   dcr: string;
   tol: string;
   size: string;
-  /** Rupees per piece, GST included; null when the supplier lists no price. */
+  /** Rupees per piece for one; null when the supplier lists no price. */
   price: number | null;
+  /** Cheaper from a quantity up: [from, rupees per piece], the first from 1. */
+  price_breaks?: [number, number][];
   /** Whether it can be ordered now; absent when the catalogue does not say. */
   in_stock?: boolean;
   category: string;
@@ -124,9 +126,52 @@ export function PartLink(aHref: string, aSite: string): string | null {
   }
 }
 
+/** `prices.json`: what the store said last, apart from the catalogue because it changes daily. */
+export interface ZIRO_PRICES {
+  gst_included: boolean;
+  parts: Record<
+    string,
+    {
+      price: number | null;
+      breaks: [number, number][];
+      /** null when the store does not say. */
+      in_stock: boolean | null;
+      /** When the store was asked, ISO 8601. */
+      checked: string;
+    }
+  >;
+}
+
+/** [data] A price this old is not shown: it is no longer what the store asks. */
+const PRICE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** \a aCatalogue with the prices and stock of \a aPrices that are still fresh at \a aNow. */
+export function WithPrices(
+  aCatalogue: ZIRO_CATALOGUE,
+  aPrices: ZIRO_PRICES,
+  aNow: number,
+): ZIRO_CATALOGUE {
+  return {
+    ...aCatalogue,
+    gst_included: aPrices.gst_included,
+    parts: aCatalogue.parts.map((part) => {
+      const p = aPrices.parts[part.zid];
+      if (!p || !(aNow - Date.parse(p.checked) <= PRICE_MAX_AGE_MS)) return part;
+      return {
+        ...part,
+        price: p.price,
+        price_breaks: p.breaks,
+        ...(p.in_stock === null ? {} : { in_stock: p.in_stock }),
+      };
+    }),
+  };
+}
+
 export interface ZIRO_CATALOGUE {
   /** The store the parts' `page` links open, for saying so. */
   store?: { name: string };
+  /** Whether the prices have GST in them; our own catalogue's always did. */
+  gst_included?: boolean;
   categories: ZIRO_CATEGORY[];
   parts: ZIRO_PART[];
 }
@@ -180,7 +225,23 @@ export class ZIRO_PARTS_SOURCE {
     if (!url) return null;
     try {
       const response = await fetch(url);
-      return response.ok ? ((await response.json()) as ZIRO_CATALOGUE) : null;
+      if (!response.ok) return null;
+      const catalogue = (await response.json()) as ZIRO_CATALOGUE;
+      const prices = await this.prices();
+      return prices ? WithPrices(catalogue, prices, Date.now()) : catalogue;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The store's prices, or null: a catalogue without them is still a catalogue. */
+  private async prices(): Promise<ZIRO_PRICES | null> {
+    const url = await this.url('prices.json');
+    if (!url) return null;
+    try {
+      const response = await fetch(url);
+      const prices = response.ok ? ((await response.json()) as ZIRO_PRICES) : null;
+      return prices?.parts ? prices : null;
     } catch {
       return null;
     }

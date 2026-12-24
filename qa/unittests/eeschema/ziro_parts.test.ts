@@ -12,6 +12,7 @@ import { LIB_ID } from '@ziroeda/common/lib_id.js';
 import { PGM_BASE, Pgm, SETTINGS_MANAGER, SetPgm } from '@ziroeda/common/pgm_base.js';
 import {
   PartLink,
+  WithPrices,
   ZIRO_PARTS_SOURCE,
   type ZIRO_PART,
 } from '@ziroeda/eeschema/widgets/ziro_parts.js';
@@ -162,6 +163,43 @@ describe('ZIRO_PARTS_SOURCE', () => {
     expect(PartLink('/go/Z1', 'not a site')).toBe(null);
   });
 
+  it("shows the store's price and stock while they are fresh, and never an old one", async () => {
+    const at = Date.parse('2026-12-24T09:00:00Z');
+    const catalogue = { categories: [], parts: [{ ...PART, price: null }] };
+    const breaks: [number, number][] = [
+      [1, 218.44],
+      [10, 147.48],
+    ];
+    const shown = (checked: string, in_stock: boolean | null) =>
+      WithPrices(
+        catalogue,
+        { gst_included: false, parts: { Z1: { price: 218.44, breaks, in_stock, checked } } },
+        at,
+      );
+    const fresh = shown('2026-12-18T09:00:00Z', true);
+    expect(fresh.gst_included).toBe(false);
+    expect(fresh.parts[0]).toMatchObject({ price: 218.44, in_stock: true });
+    const { breaksText } = await import('@ziroeda/eeschema/widgets/panel_ziro_parts.js');
+    expect(breaksText(fresh.parts[0]!)).toBe('₹147.48 from 10');
+
+    expect(shown('2026-12-16T09:00:00Z', true).parts[0]!.price).toBeNull();
+    expect(shown('not a date', true).parts[0]!.price).toBeNull();
+    expect(shown('2026-12-24T08:00:00Z', null).parts[0]!.in_stock).toBeUndefined();
+  });
+
+  it('lists parts out of stock last, but not the very part asked for', async () => {
+    const { OutOfStockLast } = await import('@ziroeda/eeschema/widgets/panel_ziro_parts.js');
+    const parts = [
+      { ...PART, mpn: 'CPH3225A', in_stock: false },
+      { ...PART, mpn: 'CPH3225A-2K', in_stock: true },
+      { ...PART, mpn: 'XH311' }, // the store does not say: not known to be out of stock
+    ];
+    const order = (q: string) => OutOfStockLast(parts, q).map((p) => p.mpn);
+    expect(order('')).toEqual(['CPH3225A-2K', 'XH311', 'CPH3225A']);
+    expect(order('cph')).toEqual(['CPH3225A-2K', 'XH311', 'CPH3225A']);
+    expect(order(' cph3225a ')).toEqual(['CPH3225A', 'CPH3225A-2K', 'XH311']);
+  });
+
   it('finds a symbol by its symbol name when the part number is not a usable one', async () => {
     // the catalogue's symbol_name for a part number with '/' or ',' in it: the file's symbol is R
     const s = source();
@@ -223,14 +261,14 @@ describe('the ZIRO Parts list sorts a value by what it is', () => {
       listColumns(specColumns([resistor]), [resistor, { ...resistor, in_stock: true }]),
     ).toEqual([
       'Part',
+      'Price',
+      'Stock',
       'Resistance',
       'Tolerance',
       'Power',
       'Package',
       'Manufacturer',
       'ZIRO Part#',
-      'Price',
-      'Stock',
       'Datasheet',
     ]);
     // a catalogue that knows no price and no stock shows no empty Price or Stock column

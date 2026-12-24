@@ -63,18 +63,11 @@ export interface PanelZiroPartsHandle {
 }
 
 /** The columns every list has, around the spec columns its parts bring. */
-const LEAD_COLUMNS = ['Part'] as const;
-const TAIL_COLUMNS = [
-  'Package',
-  'Manufacturer',
-  'ZIRO Part#',
-  'Price',
-  'Stock',
-  'Datasheet',
-] as const;
+const LEAD_COLUMNS = ['Part', 'Price', 'Stock'] as const;
+const TAIL_COLUMNS = ['Package', 'Manufacturer', 'ZIRO Part#', 'Datasheet'] as const;
 
 /**
- * The columns of a list of \a aParts: the part, then the specs its parts have, then the shop's own.
+ * The columns of a list of \a aParts: the part and what it costs, then the specs its parts have, then the rest.
  * Price and Stock are there only when the catalogue says either about some part of the list.
  */
 export function listColumns(aSpecs: readonly string[], aParts: readonly ZIRO_PART[]): string[] {
@@ -150,6 +143,23 @@ function sortKey(aPart: ZIRO_PART, aTitle: string): string | number {
 const PARTS_MAIL = 'admin@ziroeda.com';
 
 const rupees = (n: number | null): string => (n == null ? 'Price on request' : `₹${n.toFixed(2)}`);
+
+/** What more pieces cost each: "₹147.48 from 10, ₹91.77 from 1000"; '' when it is one price. */
+export const breaksText = (aPart: ZIRO_PART): string =>
+  (aPart.price_breaks ?? [])
+    .slice(1)
+    .map(([from, unit]) => `${rupees(unit)} from ${from}`)
+    .join(', ');
+
+/**
+ * \a aParts in their order, the ones out of stock after the rest. A part whose number is exactly
+ * \a aQuery keeps its place: it is the one asked for, and Enter places the first.
+ */
+export function OutOfStockLast(aParts: readonly ZIRO_PART[], aQuery: string): ZIRO_PART[] {
+  const asked = aQuery.trim().toLowerCase();
+  const last = (p: ZIRO_PART) => p.in_stock === false && p.mpn.toLowerCase() !== asked;
+  return [...aParts.filter((p) => !last(p)), ...aParts.filter(last)];
+}
 
 /** Sorted the way a value reads: by its number first. */
 function filterValues(aParts: readonly ZIRO_PART[], aTitle: string): string[] {
@@ -297,9 +307,9 @@ export const PanelZiroParts = forwardRef<
   // wxDataViewCtrl's sorting: a header click sorts by that column, a second one reverses.
   const [sort, setSort] = useState<{ col: string; ascending: boolean } | null>(null);
   const rows = useMemo(() => {
-    if (!sort) return shown;
+    if (!sort) return OutOfStockLast(shown, query);
     const dir = sort.ascending ? 1 : -1;
-    return [...shown].sort((a, b) => {
+    const sorted = [...shown].sort((a, b) => {
       const x = sortKey(a, sort.col);
       const y = sortKey(b, sort.col);
       // A value that does not read as a number sorts last either way.
@@ -309,7 +319,9 @@ export const PanelZiroParts = forwardRef<
       }
       return String(x).localeCompare(String(y), undefined, { numeric: true }) * dir;
     });
-  }, [shown, sort]);
+    // sorting by Stock is asking for its own order
+    return sort.col === 'Stock' ? sorted : OutOfStockLast(sorted, query);
+  }, [shown, sort, query]);
 
   const [selected, setSelected] = useState<ZIRO_PART | null>(null);
   const selectedRef = useRef(selected);
@@ -397,7 +409,12 @@ export const PanelZiroParts = forwardRef<
     ? [
         selected.price == null && storeName
           ? ''
-          : `<b>${EscapeHTML(rupees(selected.price))}</b>${selected.price == null ? '' : ' per piece, incl. GST'}`,
+          : `<b>${EscapeHTML(rupees(selected.price))}</b>${
+              selected.price == null
+                ? ''
+                : ` per piece, ${catalogue?.gst_included === false ? 'excl.' : 'incl.'} GST`
+            }`,
+        EscapeHTML(breaksText(selected)),
         EscapeHTML(stockText(selected)),
         storeName && storeUrl
           ? `<a href="${EscapeHTML(storeUrl)}" target="_blank" rel="noopener noreferrer">${EscapeHTML(`View on ${storeName}`)}</a>`
@@ -431,7 +448,8 @@ export const PanelZiroParts = forwardRef<
       case 'Part':
         return link(pageOf(p), p.mpn);
       case 'Price':
-        return rupees(p.price);
+        // a store that lists no price for a part has nothing to be asked for
+        return p.price == null && storeName ? '' : rupees(p.price);
       case 'Stock':
         return stockText(p);
       case 'Datasheet':
