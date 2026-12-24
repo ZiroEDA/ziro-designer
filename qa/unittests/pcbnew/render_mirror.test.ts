@@ -44,6 +44,7 @@ import { FormatRenderSyncItems } from '@ziroeda/pcbnew/browser/render_sync.js';
 import { ApplyProjectToBoard } from '@ziroeda/pcbnew/browser/drc_job.js';
 import { ParseBoard } from '@ziroeda/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.js';
 import { ZONE_DISPLAY_MODE } from '@ziroeda/common/project/board_project_settings.js';
+import { PCB_GROUP } from '@ziroeda/pcbnew/pcb_group.js';
 import { PCB_PAINTER } from '@ziroeda/pcbnew/pcb_painter.js';
 import { PCB_VIEW } from '@ziroeda/pcbnew/pcb_view.js';
 import { PCB_SELECTION } from '@ziroeda/pcbnew/tools/pcb_selection.js';
@@ -286,6 +287,44 @@ describe('the selection is drawn by the worker while it stands still', () => {
     mirror.Flush();
 
     expect(workerGroups()).toEqual([[fp.m_Uuid]]);
+    expect(holdsBoardItems()).toBe(true);
+  });
+
+  it('a selected group keeps its members there when one is edited, and when it is', () => {
+    const [a, b, c] = h.board.Tracks();
+    const group = new PCB_GROUP(h.board);
+    const members = (): string[] =>
+      [...(inCopy(group) as PCB_GROUP).GetItems()].map((i) => i.m_Uuid).sort();
+    const push = (aChange: (aCommit: BOARD_COMMIT) => void): void => {
+      const commit = new BOARD_COMMIT(h.frame);
+      aChange(commit);
+      commit.Push('test');
+      settle();
+    };
+
+    push((commit) => {
+      group.AddItem(a!);
+      group.AddItem(b!);
+      commit.Add(group);
+    });
+    sel.Add(group);
+    h.view.IsGroupDrawnRemotely(sel);
+    mirror.Flush();
+    expect(members()).toEqual([a!.m_Uuid, b!.m_Uuid].sort());
+
+    push((commit) => {
+      commit.Modify(a!);
+      a!.SetWidth(a!.GetWidth() + 1000);
+    });
+    expect(members()).toEqual([a!.m_Uuid, b!.m_Uuid].sort());
+
+    push((commit) => {
+      commit.Modify(group);
+      group.AddItem(c!);
+      group.RemoveItem(b!);
+    });
+    expect(members()).toEqual([a!.m_Uuid, c!.m_Uuid].sort());
+    for (const i of [a!, c!]) expect(inCopy(i).GetParentGroup()).toBe(inCopy(group));
     expect(holdsBoardItems()).toBe(true);
   });
 

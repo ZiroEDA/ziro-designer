@@ -22,6 +22,7 @@ import type { BOARD_CONNECTED_ITEM } from '../board_connected_item.js';
 import type { BOARD_ITEM } from '../board_item.js';
 import type { FOOTPRINT } from '../footprint.js';
 import { NETINFO_ITEM } from '../netinfo_item.js';
+import { PCB_GROUP } from '../pcb_group.js';
 import {
   CTL_ENUMERATE_LAYERS,
   CTL_FOR_BOARD,
@@ -39,6 +40,29 @@ export interface RENDER_SYNC_MESSAGE {
   upsert: string;
   /** The uuids of the removed items. */
   remove: string[];
+  /** The groups the upsert touches, each with its members (RenderSyncGroups). */
+  groups: RENDER_SYNC_GROUP[];
+}
+
+/** A group's uuid and its members'. */
+export type RENDER_SYNC_GROUP = [string, string[]];
+
+/**
+ * The members of every group among \a aItems or holding one of them. Swapping an item in by uuid
+ * takes the old one out of its group, and a group's own text names members the upsert need not
+ * hold; a selected group with no members is drawn as an empty box.
+ */
+export function RenderSyncGroups(aItems: Iterable<BOARD_ITEM>): RENDER_SYNC_GROUP[] {
+  const groups = new Set<PCB_GROUP>();
+
+  for (const item of aItems) {
+    const parent = item.GetParentGroup();
+
+    if (item instanceof PCB_GROUP) groups.add(item);
+    if (parent instanceof PCB_GROUP) groups.add(parent);
+  }
+
+  return [...groups].map((g) => [g.m_Uuid, [...g.GetItems()].map((i) => i.m_Uuid)]);
 }
 
 /** The item the sync carries for \a aItem: itself, or the footprint it belongs to. */
@@ -146,6 +170,7 @@ export class RENDER_SYNC extends BOARD_LISTENER {
     this.m_post({
       upsert: upsert.length > 0 ? FormatRenderSyncItems(this.m_board, upsert) : '',
       remove,
+      groups: RenderSyncGroups(upsert),
     });
   }
 
@@ -260,5 +285,19 @@ export function ApplyRenderSync(
     if (item.Type() === KICAD_T.PCB_ZONE_T) (item as unknown as ZONE).CacheTriangulation();
 
     aView?.Add(item);
+  }
+
+  for (const [id, members] of aMessage.groups) {
+    const group = aBoard.ResolveItem(id, true);
+
+    if (!(group instanceof PCB_GROUP)) continue;
+
+    group.RemoveAll();
+
+    for (const member of members) {
+      const item = aBoard.ResolveItem(member, true);
+
+      if (item) group.AddItem(item);
+    }
   }
 }

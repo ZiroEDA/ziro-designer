@@ -39,6 +39,8 @@ import {
   ApplyRenderSyncSheet,
   FormatRenderSyncItems,
   FormatRenderSyncSheet,
+  RenderSyncGroups,
+  type RENDER_SYNC_MESSAGE,
 } from './render_sync.js';
 
 /** The item flags the painter reads (IsSelected, IsBrightened, IsEntered, IsMoving). */
@@ -103,10 +105,7 @@ function recordingGal(aGal: GAL, aCalls: RENDER_GAL_CALL[]): GAL {
 }
 
 /** One task's worth of what the window's VIEW did. */
-export interface RENDER_VIEW_BATCH {
-  /** The items added or reshaped, as render_sync writes them; empty for none. */
-  upsert: string;
-  remove: string[];
+export interface RENDER_VIEW_BATCH extends RENDER_SYNC_MESSAGE {
   ops: RENDER_VIEW_OP[];
 }
 
@@ -464,6 +463,7 @@ export class RENDER_VIEW_MIRROR implements VIEW_MIRROR {
     const batch: RENDER_VIEW_BATCH = {
       upsert: upsert.length > 0 ? FormatRenderSyncItems(this.m_board, upsert) : '',
       remove: [...this.m_remove],
+      groups: RenderSyncGroups(upsert),
       ops: [...upsert.flatMap((i) => this.viewState(i)), ...this.m_ops],
     };
 
@@ -615,7 +615,7 @@ export function ApplyRenderViewBatch(
   aBatch: RENDER_VIEW_BATCH,
   aHooks: RENDER_VIEW_HOOKS = {},
 ): void {
-  ApplyRenderSync(aBoard, aView, { upsert: aBatch.upsert, remove: aBatch.remove });
+  ApplyRenderSync(aBoard, aView, aBatch);
 
   let groups = RENDER_GROUPS.get(aView);
 
