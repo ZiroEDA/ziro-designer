@@ -44,7 +44,7 @@ import { PCB_BASE_FRAME } from './pcb_base_frame.js';
 import { PCB_BASE_EDIT_FRAME } from './pcb_base_edit_frame.js';
 import { PCB_SELECTION_TOOL_NAME } from './undo_redo.js';
 import type { PCB_FIELD } from './pcb_field.js';
-import type { PCB_GROUP } from './pcb_group.js';
+import { PCB_GROUP } from './pcb_group.js';
 import type { PCB_TRACK, PCB_VIA } from './pcb_track.js';
 import { SHOW_WITH_VIA_ALWAYS } from './pcbnew_settings.js';
 import { TEARDROP_MANAGER } from './teardrop/teardrop.js';
@@ -169,10 +169,9 @@ export class BOARD_COMMIT extends COMMIT {
     aRecurse: RECURSE_MODE,
   ): COMMIT {
     if (aRecurse === RECURSE_MODE.RECURSE) {
-      if (aItem.Type() === KICAD_T.PCB_GROUP_T) {
-        const group = aItem as PCB_GROUP;
-
-        for (const member of group.GetItems()) this.Stage(member, aChangeType, aScreen, aRecurse);
+      // `dynamic_cast<PCB_GROUP*>`: a PCB_GENERATOR is one too.
+      if (aItem instanceof PCB_GROUP) {
+        for (const member of aItem.GetItems()) this.Stage(member, aChangeType, aScreen, aRecurse);
       }
     }
 
@@ -762,6 +761,8 @@ export class BOARD_COMMIT extends COMMIT {
               bulkRemovedItems.push(boardItem);
             }
           }
+
+          if (boardItem instanceof PCB_GROUP) boardItem.RemoveAll();
 
           // Defer deletion until after OnItemsCompositeUpdate so that
           // board listeners do not receive dangling pointers.

@@ -51,7 +51,7 @@ import type { BOARD_ITEM } from './board_item.js';
 import { ADD_MODE, type BOARD_ITEM_CONTAINER, REMOVE_MODE } from './board_item_container.js';
 import type { FOOTPRINT } from './footprint.js';
 import type { PCB_BASE_EDIT_FRAME } from './pcb_base_edit_frame.js';
-import type { PCB_GROUP } from './pcb_group.js';
+import { PCB_GROUP } from './pcb_group.js';
 import type { PCB_TRACK } from './pcb_track.js';
 import { SHOW_WITH_VIA_ALWAYS } from './pcbnew_settings.js';
 import { PCB_ACTIONS } from './tools/pcb_actions.js';
@@ -656,16 +656,16 @@ export class UNDO_REDO_MIXIN {
       if (wrapper.GetStatus() === UNDO_REDO.DELETED) continue;
 
       const parentGroup = this.GetBoard()!.ResolveItem(wrapper.GetGroupId(), true);
-      const parentPcbGroup =
-        parentGroup?.Type() === KICAD_T.PCB_GROUP_T ? (parentGroup as PCB_GROUP) : null;
+      // `dynamic_cast<PCB_GROUP*>`: a PCB_GENERATOR is one too.
+      const parentPcbGroup = parentGroup instanceof PCB_GROUP ? parentGroup : null;
       wrapper.GetItem()!.SetParentGroup(parentPcbGroup);
 
       // Restore the group's member list, which BOARD::Remove() cleared above.
       if (parentPcbGroup) parentPcbGroup.GetItems().add(wrapper.GetItem()!);
 
-      if (wrapper.GetItem()!.Type() === KICAD_T.PCB_GROUP_T) {
-        const group = wrapper.GetItem() as PCB_GROUP;
+      const group = wrapper.GetItem();
 
+      if (group instanceof PCB_GROUP) {
         // Items list may contain dodgy pointers, so don't use RemoveAll()
         group.GetItems().clear();
 

@@ -12,7 +12,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { BOARD } from '@ziroeda/pcbnew/board.js';
 import { ParseBoard } from '@ziroeda/pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.js';
+import type { PAD } from '@ziroeda/pcbnew/pad.js';
 import type { PCB_TRACK } from '@ziroeda/pcbnew/pcb_track.js';
+import type { PnsSegment } from '@ziroeda/pcbnew/router/pns_segment.js';
 import { setRouterIface, type PnsBoardItem } from '@ziroeda/pcbnew/router/pns_item.js';
 import { PNS_KICAD_IFACE } from '@ziroeda/pcbnew/router/pns_kicad_iface.js';
 import { PnsNode } from '@ziroeda/pcbnew/router/pns_node.js';
@@ -80,5 +82,59 @@ describe('CalculateRoutedPathLength against KiCad', () => {
     const b = load(aName);
 
     expect(Math.abs(routedLength(b, tunedTrack(b, aNet)) - aLength)).toBeLessThanOrEqual(50);
+  });
+});
+
+describe('the path a tuner measures', () => {
+  function world(aBoard: BOARD): { node: PnsNode; iface: PNS_KICAD_IFACE } {
+    const iface = new PNS_KICAD_IFACE(aBoard);
+    setRouterIface(iface);
+    const node = new PnsNode();
+    node.beginBulkAdd();
+    iface.syncWorld(node);
+    node.finalizeBulkAdd();
+    node.fixupVirtualVias();
+    return { node, iface };
+  }
+
+  it('walks through a pad in the middle of the trace (test_pns_tuning_path_through_pad.cpp)', () => {
+    const b = load('tuning_path_through_pad');
+    const net = b.Tracks().filter((t) => t.GetNetname() === 'Net-(R1-Pad2)');
+    const pad = b
+      .Footprints()
+      .find((f) => f.GetReference() === 'R1')!
+      .Pads()
+      .find((p) => p.GetNumber() === '2')!
+      .GetPosition();
+    const at = (p: { x: number; y: number }): boolean => p.x === pad.x && p.y === pad.y;
+    const start = net.find((t) => at(t.GetStart()) || at(t.GetEnd()))!;
+
+    const { node, iface } = world(b);
+    const { path, startPad, endPad } = new PnsTopology(node).assembleTuningPath(
+      iface.tuningHost,
+      node.findItemByParent(start as unknown as PnsBoardItem)!,
+    );
+    const ref = (s: typeof startPad): string =>
+      (s!.parent() as unknown as PAD).GetParentFootprint()!.GetReference();
+
+    expect([ref(startPad), ref(endPad)].sort()).toEqual(['R1', 'TP1']);
+    expect(iface.calculateRoutedPathLength(path, startPad, endPad, null)).toBeGreaterThan(
+      net.reduce((s, t) => s + t.GetLength(), 0) * 0.9,
+    );
+  });
+
+  it('stops a pair where its track width changes (test_pns_diff_pair_tuning_width.cpp)', () => {
+    const b = load('issue23550');
+    const { node } = world(b);
+    const track = b.Tracks().find((t) => t.m_Uuid === '5ca809fb-b7f4-4a3c-b239-272a2b12320f')!;
+    const pair = new PnsTopology(node).assembleDiffPair(
+      node.findItemByParent(track as unknown as PnsBoardItem)!,
+    )!;
+
+    for (const line of [pair.pLine(), pair.nLine()]) {
+      expect(line.width()).toBe(85_000);
+      expect(line.links().length).toBeGreaterThan(0);
+      for (const link of line.links()) expect((link as PnsSegment).width()).toBe(85_000);
+    }
   });
 });

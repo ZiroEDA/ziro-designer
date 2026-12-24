@@ -126,6 +126,11 @@ export class GENERATOR_TOOL extends GENERATOR_TOOL_PNS_PROXY {
     return 0;
   }
 
+  /** `BOARD_COMMIT commit( frame )` for a generator, whose own module a worker loads. */
+  NewCommit(): BOARD_COMMIT {
+    return new BOARD_COMMIT(this);
+  }
+
   RegenerateSelected(_aEvent: TOOL_EVENT): number {
     const commit = new BOARD_COMMIT(this);
     let commitFlags = 0;

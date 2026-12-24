@@ -91,7 +91,7 @@ import { BOARD_ITEM } from '../board_item.js';
 import { GENERATORS_MGR } from '../generators_mgr.js';
 import type { NETCLASS } from '@ziroeda/common/netclass.js';
 import type { NETINFO_ITEM } from '../netinfo.js';
-import { BOARD_COMMIT } from '../board_commit.js';
+import type { BOARD_COMMIT } from '../board_commit.js';
 import { DRC_CONSTRAINT, DRC_CONSTRAINT_OPTIONS, DRC_CONSTRAINT_T } from '../drc/drc_rule.js';
 import type { MinOptMax } from '../drc/drc_rule_view.js';
 import type { PCB_BASE_EDIT_FRAME } from '../pcb_base_edit_frame.js';
@@ -286,11 +286,9 @@ export class TUNING_STATUS_VIEW_ITEM extends EDA_ITEM {
   }
 
   private text(aValue: number, aAddUnitLabel: boolean): string {
-    return this.m_frame.GetUnitsProvider().MessageTextFromValue(
-      aValue,
-      aAddUnitLabel,
-      this.m_isTimeDomain ? 'time' : 'distance',
-    );
+    return this.m_frame
+      .GetUnitsProvider()
+      .MessageTextFromValue(aValue, aAddUnitLabel, this.m_isTimeDomain ? 'time' : 'distance');
   }
 
   SetMinMax(aMin: number, aMax: number): void {
@@ -2003,13 +2001,15 @@ export class PCB_TUNING_PATTERN extends PCB_GENERATOR {
 
     if (!next) return;
 
-    const commit = new BOARD_COMMIT(aEditFrame);
-    commit.Modify(this);
-    this.m_settings = next;
-
     const generatorTool = aEditFrame
       .GetToolManager()!
       .FindTool('pcbnew.Generators') as unknown as GENERATOR_TOOL;
+
+    // `BOARD_COMMIT commit( aEditFrame )`, made by the tool: the board's items are read in
+    // workers, and BOARD_COMMIT's own imports reach the frames' windows.
+    const commit = generatorTool.NewCommit();
+    commit.Modify(this);
+    this.m_settings = next;
     const board = this.GetBoard()!;
 
     this.EditStart(generatorTool, board, commit);
