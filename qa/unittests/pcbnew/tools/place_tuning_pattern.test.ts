@@ -277,7 +277,7 @@ describe('DRAWING_TOOL::PlaceTuningPattern', () => {
       const items = (): number => [...(h.gen.Router() as PnsRouter).world().index()].length;
       const signature = (): string[] =>
         [...(h.gen.Router() as PnsRouter).world().index()]
-          .map((i) => `${i.kind()} ${JSON.stringify(i.shape())}`)
+          .map((i) => `${i.kind()} ${JSON.stringify(i.shape(-1))}`)
           .sort();
 
       h.gen.SyncRouterWorld(true);
@@ -298,7 +298,8 @@ describe('DRAWING_TOOL::PlaceTuningPattern', () => {
       const result = [placer.tuningLengthResult(), sizes[0]!];
 
       h.gen.SyncRouterWorld(true);
-      expect((h.gen.Router() as PnsRouter).world()).toBe(world);
+      // A boolean: a failed `toBe(world)` would print the whole world.
+      expect((h.gen.Router() as PnsRouter).world() === world).toBe(true);
       expect(signature()).toEqual(synced);
       return result;
     };

@@ -1074,6 +1074,11 @@ const DECLARED: Readonly<Record<string, readonly string[]>> = {
     'Ctrl+Shift+B',
     'Ctrl+Shift+H',
     'Ctrl+Alt+Shift+T',
+    // `PCB_ACTIONS::tuneSingleTrack`, `tuneDiffPair` and `tuneSkew` (pcb_actions.cpp:2630, 2642,
+    // 2654).
+    '7',
+    '8',
+    '9',
     // Route / Inspect. `PCB_ACTIONS::routeDiffPair` is '6' (pcb_actions.cpp:2563).
     'X',
     '6',

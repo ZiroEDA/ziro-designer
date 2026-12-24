@@ -1259,14 +1259,14 @@ describe('PnsNode: bulk queries', () => {
 describe('rewind', () => {
   const describeAll = (node: PnsNode): string[] =>
     indexed(node)
-      .map((i) => `${i.kind()} ${JSON.stringify(i.shape())}`)
+      .map((i) => `${i.kind()} ${JSON.stringify(i.shape(-1))}`)
       .sort();
 
   it('undoes direct edits and commits alike, holes included, as often as asked', () => {
     const node = new PnsNode();
     const [a, b] = [seg({ x: 0, y: 0 }, { x: 100, y: 0 }), seg({ x: 100, y: 0 }, { x: 200, y: 0 })];
     const v = via({ x: 100, y: 0 });
-    for (const item of [a, b, v]) node.addItem(item);
+    for (const item of [a, b, v]) node.addRaw(item);
 
     expect(node.rewind()).toBe(false);
     node.startJournal();
@@ -1275,22 +1275,23 @@ describe('rewind', () => {
 
     for (let i = 0; i < 2; i++) {
       node.removeItem(a);
-      node.addItem(seg({ x: 0, y: 0 }, { x: 0, y: 300 + i }));
+      node.addRaw(seg({ x: 0, y: 0 }, { x: 0, y: 300 + i }));
 
       const passing = seg({ x: 0, y: 0 }, { x: 900, y: 900 });
-      node.addItem(passing);
+      node.addRaw(passing);
       node.removeItem(passing);
 
       const branch = node.branch();
       branch.removeItem(v);
       branch.removeItem(b);
-      branch.addItem(via({ x: 500, y: 0 }));
+      branch.addRaw(via({ x: 500, y: 0 }));
       node.commit(branch);
       expect(describeAll(node)).not.toEqual(before);
 
       expect(node.rewind()).toBe(true);
       expect(describeAll(node)).toEqual(before);
-      expect(indexed(node)).toEqual(expect.arrayContaining([a, b, v]));
+      // Counted, not compared: a failed comparison would print the whole world.
+      expect([a, b, v].filter((i) => indexed(node).includes(i)).length).toBe(3);
       expect(node.findJoint({ x: 100, y: 0 }, 0, NET_A)?.linkCount()).toBe(3);
     }
   });

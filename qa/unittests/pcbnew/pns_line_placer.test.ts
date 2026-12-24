@@ -69,7 +69,7 @@ const NET_B: NetHandle = { name: 'B' };
 class FlatResolver implements PnsRuleResolver {
   constructor(protected readonly value = 0) {}
 
-  clearance(_a?: PnsItem, _b?: PnsItem, _aUseClearanceEpsilon?: boolean): number {
+  clearance(_a?: PnsItem, _b?: PnsItem | null, _aUseClearanceEpsilon?: boolean): number {
     return this.value;
   }
 
