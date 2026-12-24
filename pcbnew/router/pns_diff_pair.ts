@@ -1017,16 +1017,23 @@ export class DiffPair extends PnsLinkHolder {
    * overloads leave it at the default 1, and the distance compared against the
    * band is centre-to-centre less the track width.
    *
-   * The `IsArcSegment` skip upstream has is absent: a `Chain` cannot carry an
-   * arc. See the module note.
+   * A `Chain` cannot say which segments belong to an arc, so a caller whose
+   * lanes have arcs says it for them; upstream skips those segments.
    */
-  coupledSegmentPairs(): CoupledSegments[] {
+  coupledSegmentPairs(
+    aIsArcP: (i: number) => boolean = () => false,
+    aIsArcN: (j: number) => boolean = () => false,
+  ): CoupledSegments[] {
     const out: CoupledSegments[] = [];
     const p = this.mP;
     const n = this.mN;
 
     for (let i = 0; i < segmentCount(p); i++) {
+      if (aIsArcP(i)) continue;
+
       for (let j = 0; j < segmentCount(n); j++) {
+        if (aIsArcN(j)) continue;
+
         const sp = csegment(p, i);
         const sn = csegment(n, j);
 

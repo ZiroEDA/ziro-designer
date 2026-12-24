@@ -20,7 +20,7 @@ import { BOX2I_MINMAX } from '../math/box2_minmax.js';
 import { RotatePoint, TestSegmentHit } from '../trigo.js';
 import { CIRCLE } from './circle.js';
 import { type OPT_VECTOR2I, SEG } from './seg.js';
-import { type OutInt, SHAPE, SHAPE_LINE_CHAIN_BASE, SHAPE_TYPE } from './shape.js';
+import { type OutInt, type SHAPE, SHAPE_LINE_CHAIN_BASE, SHAPE_TYPE } from './shape.js';
 // the base class dispatches through these; see SHAPE_HOOKS
 import './shape_collisions.js';
 import './shape_nearest_points.js';
@@ -235,6 +235,25 @@ export class SHAPE_LINE_CHAIN extends SHAPE_LINE_CHAIN_BASE {
     this.m_points = aV.map((p) => ({ x: p.x, y: p.y }));
     this.m_shapes = aV.map(() => SHAPE_LINE_CHAIN.SHAPES_ARE_PT());
     this.SetClosed((b as boolean | undefined) ?? false);
+  }
+
+  /**
+   * A chain from the four arrays it is made of, taken as they are. The PNS
+   * router keeps its own chain class with the same representation; this is how
+   * one becomes the other without an arc being converted a second time.
+   */
+  static FromParts(
+    aPoints: readonly Vec2[],
+    aShapes: readonly (readonly [number, number])[],
+    aArcs: readonly SHAPE_ARC[],
+    aClosed = false,
+  ): SHAPE_LINE_CHAIN {
+    const chain = new SHAPE_LINE_CHAIN();
+    chain.m_points = aPoints.map((p) => ({ x: p.x, y: p.y }));
+    chain.m_shapes = aShapes.map((s) => [s[0], s[1]]);
+    chain.m_arcs = aArcs.map((a) => new SHAPE_ARC(a));
+    chain.m_closed = aClosed;
+    return chain;
   }
 
   private constructFromClipper(
@@ -1754,10 +1773,8 @@ export class SHAPE_LINE_CHAIN extends SHAPE_LINE_CHAIN_BASE {
       if (this.IsSharedPt(i)) {
         if (i === aStartIndex) {
           logArcIdxRemoval(this.m_shapes[i]![1]); // Only remove the arc on the second index
-          continue;
         } else if (i === aEndIndex) {
           logArcIdxRemoval(this.m_shapes[i]![0]); // Only remove the arc on the first index
-          continue;
         }
       } else {
         runOnPair(this.m_shapes[i]!, logArcIdxRemoval);

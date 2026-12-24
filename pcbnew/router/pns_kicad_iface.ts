@@ -131,6 +131,14 @@ import {
 } from './router_preview_item.js';
 import { _ } from '@ziroeda/wx/translation.js';
 import { wxFormat } from '@ziroeda/wx/wxstring.js';
+import type { NETCLASS } from '@ziroeda/common/netclass.js';
+import {
+  LENGTH_DELAY_CALCULATION,
+  type PATH_OPTIMISATIONS,
+} from '../length_delay_calculation/length_delay_calculation.js';
+import { LENGTH_DELAY_CALCULATION_ITEM } from '../length_delay_calculation/length_delay_calculation_item.js';
+import { TUNING_PROFILE_GEOMETRY_CONTEXT } from '../length_delay_calculation/tuning_profile_parameters_user_defined.js';
+import type { PnsTuningHost } from './pns_topology.js';
 
 /** `ENTERED_GROUP_MAGIC_NUMBER`: the replacement-map key for brand-new items. */
 const ENTERED_GROUP = Symbol('ENTERED_GROUP_MAGIC_NUMBER');
@@ -402,7 +410,7 @@ export class PNS_KICAD_IFACE implements PnsRouterIface, ROUTER_PREVIEW_IFACE {
   private mRuleResolver: PNS_PCBNEW_RULE_RESOLVER | null = null;
 
   /** `m_commit`: the board commit the router's edits go into. */
-  private m_commit: BOARD_COMMIT | null;
+  protected m_commit: BOARD_COMMIT | null;
   /** `m_fpOffsets`: pads the router moved (footprint drag), old and new positions. */
   private readonly m_fpOffsets = new Map<PAD, { p_old?: Vec2; p_new?: Vec2 }>();
   /** `m_itemGroups`: the group each removed item was in. */
@@ -1653,92 +1661,140 @@ export class PNS_KICAD_IFACE implements PnsRouterIface, ROUTER_PREVIEW_IFACE {
 
   // ----- length and delay ----------------------------------------------------
 
-  /**
-   * `CalculateRoutedPathLength` (cpp:3171-3193), reduced to geometry.
-   *
-   * Upstream hands the items to `LENGTH_DELAY_CALCULATION` with
-   * `InferViaInPad` on and the pad-to-die lengths of the two end pads folded
-   * in. That class is not ported. What is portable — and what dominates the
-   * answer — is the sum of the segment and arc lengths plus the two pad-to-die
-   * stubs, so that is what this returns. It does **not** include via stackup
-   * height (see {@link stackupHeight}) or the in-pad path optimisations.
-   */
+  /** `PATH_OPTIMISATIONS` both routed-path functions build (cpp:3088-3093). */
+  private static readonly ROUTED_PATH_OPTS: PATH_OPTIMISATIONS = {
+    OptimiseVias: false,
+    MergeTracks: false,
+    OptimiseTracesInPads: false,
+    InferViaInPad: true,
+  };
+
+  /** `CalculateRoutedPathLength` (cpp:3070-3096). */
   calculateRoutedPathLength(
     aLine: PnsItemSet,
     aStartPad: PnsSolid | null,
     aEndPad: PnsSolid | null,
-    _aNetClass: string | null,
+    aNetClass: NETCLASS | null,
   ): number {
-    let length = 0;
+    return this.m_board
+      .GetLengthCalculation()
+      .CalculateLength(
+        this.getLengthDelayCalculationItems(aLine, aNetClass),
+        PNS_KICAD_IFACE.ROUTED_PATH_OPTS,
+        (aStartPad?.parent() ?? null) as unknown as PAD | null,
+        (aEndPad?.parent() ?? null) as unknown as PAD | null,
+      );
+  }
 
-    for (const item of aLine.citems()) {
-      if (item.kind() === PnsKind.SEGMENT_T) {
-        const seg = (item as PnsSegment).seg();
-        length += Math.hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y);
-      } else if (item.kind() === PnsKind.ARC_T) {
-        const a = (item as PnsArc).cArc();
-        const g = arcShape(a.p0, a.arcMid, a.p1, a.width);
+  /** `CalculateRoutedPathDelay` (cpp:3099-3123). */
+  calculateRoutedPathDelay(
+    aLine: PnsItemSet,
+    aStartPad: PnsSolid | null,
+    aEndPad: PnsSolid | null,
+    aNetClass: NETCLASS | null,
+  ): number {
+    return this.m_board
+      .GetLengthCalculation()
+      .CalculateDelay(
+        this.getLengthDelayCalculationItems(aLine, aNetClass),
+        PNS_KICAD_IFACE.ROUTED_PATH_OPTS,
+        (aStartPad?.parent() ?? null) as unknown as PAD | null,
+        (aEndPad?.parent() ?? null) as unknown as PAD | null,
+      );
+  }
 
-        length +=
-          g.kind === 'arc'
-            ? Math.abs(g.sweep) * g.rad
-            : Math.hypot(a.p1.x - a.p0.x, a.p1.y - a.p0.y);
+  /** `CalculateLengthForDelay` (cpp:3126-3139). */
+  calculateLengthForDelay(
+    aDesiredDelay: number,
+    aWidth: number,
+    aIsDiffPairCoupled: boolean,
+    aDiffPairCouplingGap: number,
+    aPNSLayer: number,
+    aNetClass: NETCLASS | null,
+  ): number {
+    return this.m_board
+      .GetLengthCalculation()
+      .CalculateLengthForDelay(
+        aDesiredDelay,
+        this.tuningContext(aWidth, aIsDiffPairCoupled, aDiffPairCouplingGap, aPNSLayer, aNetClass),
+      );
+  }
+
+  /** `CalculateDelayForShapeLineChain` (cpp:3142-3155). */
+  calculateDelayForShapeLineChain(
+    aShape: PnsLineChain,
+    aWidth: number,
+    aIsDiffPairCoupled: boolean,
+    aDiffPairCouplingGap: number,
+    aPNSLayer: number,
+    aNetClass: NETCLASS | null,
+  ): number {
+    return this.m_board
+      .GetLengthCalculation()
+      .CalculatePropagationDelayForShapeLineChain(
+        aShape.toShapeLineChain(),
+        this.tuningContext(aWidth, aIsDiffPairCoupled, aDiffPairCouplingGap, aPNSLayer, aNetClass),
+      );
+  }
+
+  /** The `TUNING_PROFILE_GEOMETRY_CONTEXT` the two functions above fill in. */
+  private tuningContext(
+    aWidth: number,
+    aIsDiffPairCoupled: boolean,
+    aDiffPairCouplingGap: number,
+    aPNSLayer: number,
+    aNetClass: NETCLASS | null,
+  ): TUNING_PROFILE_GEOMETRY_CONTEXT {
+    const ctx = new TUNING_PROFILE_GEOMETRY_CONTEXT();
+    ctx.NetClass = aNetClass;
+    ctx.Width = aWidth;
+    ctx.IsDiffPairCoupled = aIsDiffPairCoupled;
+    ctx.DiffPairCouplingGap = aDiffPairCouplingGap;
+    ctx.Layer = this.GetBoardLayerFromPNSLayer(aPNSLayer);
+    return ctx;
+  }
+
+  /** `getLengthDelayCalculationItems` (cpp:3158-3201). */
+  private getLengthDelayCalculationItems(
+    aLine: PnsItemSet,
+    aNetClass: NETCLASS | null,
+  ): LENGTH_DELAY_CALCULATION_ITEM[] {
+    const lengthItems: LENGTH_DELAY_CALCULATION_ITEM[] = [];
+    const items = aLine.citems();
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const lineItem = items[idx]!;
+
+      if (lineItem.kind() === PnsKind.LINE_T) {
+        const item = new LENGTH_DELAY_CALCULATION_ITEM();
+        item.SetLine((lineItem as PnsLine).cLine().toShapeLineChain());
+        item.SetLayers(this.GetBoardLayerFromPNSLayer(lineItem.layer()));
+        item.SetEffectiveNetClass(aNetClass);
+        lengthItems.push(item);
+      } else if (lineItem.ofKind(PnsKind.VIA_T) && idx > 0 && idx < items.length - 1) {
+        const layerPrev = items[idx - 1]!.layer();
+        const layerNext = items[idx + 1]!.layer();
+
+        if (layerPrev !== layerNext) {
+          const item = new LENGTH_DELAY_CALCULATION_ITEM();
+          item.SetVia(lineItem.getSourceItem() as unknown as PCB_VIA);
+          item.SetLayers(
+            this.GetBoardLayerFromPNSLayer(layerPrev),
+            this.GetBoardLayerFromPNSLayer(layerNext),
+          );
+          item.SetEffectiveNetClass(aNetClass);
+          lengthItems.push(item);
+        }
       }
     }
 
-    length += aStartPad?.getPadToDie() ?? 0;
-    length += aEndPad?.getPadToDie() ?? 0;
-
-    return length;
+    return lengthItems;
   }
 
   /**
-   * `CalculateRoutedPathDelay` — **not implemented**, returns 0.
-   *
-   * Propagation delay needs `LENGTH_DELAY_CALCULATION`'s per-layer velocity
-   * table, which needs the `BOARD_STACKUP` dielectric constants this tree does
-   * not model. Every caller is a length tuner, which is out of scope for the
-   * board bridge; a wrong number here would be worse than none.
-   */
-  calculateRoutedPathDelay(
-    _aLine: PnsItemSet,
-    _aStartPad: PnsSolid | null,
-    _aEndPad: PnsSolid | null,
-    _aNetClass: string | null,
-  ): number {
-    return 0;
-  }
-
-  /** `CalculateLengthForDelay` — not implemented; see {@link calculateRoutedPathDelay}. */
-  calculateLengthForDelay(
-    _aDelay: number,
-    _aWidth: number,
-    _aIsDiffPair: boolean,
-    _aDiffPairGap: number,
-    _aLayer: number,
-    _aNetClass: string | null,
-  ): number {
-    return 0;
-  }
-
-  /** `CalculateDelayForShapeLineChain` — not implemented; see above. */
-  calculateDelayForShapeLineChain(
-    _aShape: PnsLineChain,
-    _aWidth: number,
-    _aIsDiffPair: boolean,
-    _aDiffPairGap: number,
-    _aLayer: number,
-    _aNetClass: string | null,
-  ): number {
-    return 0;
-  }
-
-  /**
-   * `GetSignalAggregate` (cpp:3070-3105) — **not implemented**, returns null.
-   *
-   * Upstream walks `NETINFO_ITEM::GetNetChain()`, the "signal" a net belongs to
-   * across series components. `Board.nets` is a code→name map with no chain, so
-   * there is nothing to walk. Null is upstream's `return false`.
+   * Not in 10.0.6: a newer KiCad sums the other nets of a signal chain here.
+   * The meander placers carry that arithmetic, and this answer — "no chain" —
+   * is what makes it add nothing, which is how 10.0.6 tunes.
    */
   getSignalAggregate(
     _aFirst: NetHandle,
@@ -1747,10 +1803,37 @@ export class PNS_KICAD_IFACE implements PnsRouterIface, ROUTER_PREVIEW_IFACE {
     return null;
   }
 
-  /** `GetNetBoardLength` — not implemented; needs the same length calculator. */
+  /** The other half of the newer KiCad's chain lengths; nothing in 10.0.6. */
   getNetBoardLength(_aNet: NetHandle): number {
     return 0;
   }
+
+  /** The board questions `TOPOLOGY::AssembleTuningPath` asks through its interface. */
+  readonly tuningHost: PnsTuningHost = {
+    getBoardLayerFromPNSLayer: (aLayer) => this.GetBoardLayerFromPNSLayer(aLayer),
+    boardVia: (aVia) => {
+      const parent = aVia.parent() as unknown as BOARD_ITEM | null;
+      return parent?.Type() === KICAD_T.PCB_VIA_T ? parent : null;
+    },
+    boardPad: (aSolid) => {
+      const parent = aSolid.parent() as unknown as BOARD_ITEM | null;
+      return parent?.Type() === KICAD_T.PCB_PAD_T ? parent : null;
+    },
+    isPointInsideViaPad: (aVia, aPoint, aLayer) =>
+      LENGTH_DELAY_CALCULATION.IsPointInsideViaPad(aVia as PCB_VIA, aPoint, aLayer),
+    optimiseTraceInVia: (aLine, aVia, aLayer) =>
+      aLine.assignShapeLineChain(
+        LENGTH_DELAY_CALCULATION.OptimiseTraceInVia(
+          aLine.toShapeLineChain(),
+          aVia as PCB_VIA,
+          aLayer,
+        ),
+      ),
+    optimiseTraceInPad: (aLine, aPad, aLayer) =>
+      aLine.assignShapeLineChain(
+        LENGTH_DELAY_CALCULATION.OptimiseTraceInPad(aLine.toShapeLineChain(), aPad as PAD, aLayer),
+      ),
+  };
 
   // ----- the board mutations ---------------------------------------------------
 
@@ -1781,7 +1864,7 @@ export class PNS_KICAD_IFACE implements PnsRouterIface, ROUTER_PREVIEW_IFACE {
   }
 
   /** `PNS_KICAD_IFACE::modifyBoardItem` (cpp:2648). */
-  private modifyBoardItem(aItem: PnsItem): void {
+  protected modifyBoardItem(aItem: PnsItem): void {
     const boardItem = aItem.parent() as unknown as BOARD_ITEM | null;
     const commit = this.m_commit;
 
@@ -1880,7 +1963,7 @@ export class PNS_KICAD_IFACE implements PnsRouterIface, ROUTER_PREVIEW_IFACE {
   }
 
   /** `PNS_KICAD_IFACE::createBoardItem` (cpp:2758). */
-  private createBoardItem(aItem: PnsItem): BOARD_CONNECTED_ITEM | null {
+  protected createBoardItem(aItem: PnsItem): BOARD_CONNECTED_ITEM | null {
     let newBoardItem: BOARD_CONNECTED_ITEM | null = null;
     let net = aItem.net() as NETINFO_ITEM | null;
 
@@ -2054,7 +2137,7 @@ export class PNS_KICAD_IFACE implements PnsRouterIface, ROUTER_PREVIEW_IFACE {
 
   private m_pushedCommits = 0;
 
-  private fpOffset(aPad: PAD): { p_old?: Vec2; p_new?: Vec2 } {
+  protected fpOffset(aPad: PAD): { p_old?: Vec2; p_new?: Vec2 } {
     let offset = this.m_fpOffsets.get(aPad);
 
     if (!offset) {

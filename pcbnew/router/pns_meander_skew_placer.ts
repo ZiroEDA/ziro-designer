@@ -99,8 +99,9 @@ export class PnsMeanderSkewPlacer extends PnsMeanderPlacer {
 
     if (!(pair instanceof DiffPair)) {
       this.mHost.setFailureReason(
-        'Unable to find complementary differential pair net for skew tuning. Make sure the ' +
-          'names of the nets belonging to a differential pair end with either _N/_P or +/-.',
+        _(
+          'Unable to find complementary differential pair net for skew tuning. Make sure the names of the nets belonging to a differential pair end with either _N/_P or +/-.',
+        ),
       );
 
       return false;

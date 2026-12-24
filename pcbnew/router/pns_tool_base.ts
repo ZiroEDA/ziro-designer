@@ -70,6 +70,13 @@ import type { Shape } from '@ziroeda/kimath/src/geometry/shape_collisions.js';
 import { toVECTOR2I, type Vec2 } from '@ziroeda/kimath/src/math/vector2.js';
 import { GRID_HELPER_GRIDS } from '@ziroeda/common/tool/grid_helper.js';
 import { MAGNETIC_OPTIONS } from '../pcbnew_settings.js';
+import type { BOARD_CONNECTED_ITEM } from '../board_connected_item.js';
+import { PnsDpMeanderPlacer } from './pns_dp_meander_placer.js';
+import { PnsItemSet } from './pns_itemset.js';
+import { PnsMeanderPlacer } from './pns_meander_placer.js';
+import type { MeanderClearanceResolver, MeanderPlacerHost } from './pns_meander_placer_base.js';
+import { PnsMeanderSkewPlacer } from './pns_meander_skew_placer.js';
+import { PnsTopology } from './pns_topology.js';
 
 /**
  * `TOOL_BASE::COORDS_PADDING` — `pcbIUScale.mmToIU( 20 )`, i.e. 20 mm in
@@ -507,8 +514,35 @@ export function newPnsRouter(): PnsRouter {
           setFailureReason: (reason: string) => r.setFailureReason(reason),
           commitRouting: (aNode: PnsNode) => r.commitRouting(aNode),
         }) as never,
+      // `ROUTER::StartRouting`'s three meander placers.
+      meanderPlacer: (r) => new PnsMeanderPlacer(meanderHost(r)) as never,
+      dpMeanderPlacer: (r) => new PnsDpMeanderPlacer(meanderHost(r)) as never,
+      meanderSkewPlacer: (r) => new PnsMeanderSkewPlacer(meanderHost(r)) as never,
     },
   });
+}
+
+/** What a meander placer asks its ROUTER for. */
+function meanderHost(aRouter: PnsRouter): MeanderPlacerHost {
+  const iface = () => aRouter.getInterface() as unknown as PNS_KICAD_IFACE;
+
+  return {
+    iface,
+    world: () => aRouter.world() as PnsNode,
+    diffPairGap: () => aRouter.sizes().diffPairGap,
+    routerLayer: () => aRouter.getCurrentLayer(),
+    ruleResolver: () => aRouter.getRuleResolver() as unknown as MeanderClearanceResolver | null,
+    commitRouting: (aNode) => aRouter.commitRouting(aNode),
+    setFailureReason: (aReason) => aRouter.setFailureReason(aReason),
+    effectiveNetClass: (aItem) =>
+      (aItem.getSourceItem() as unknown as BOARD_CONNECTED_ITEM | null)?.GetEffectiveNetClass() ??
+      null,
+    assembleTuningPath: (aNode, aItem) =>
+      aItem
+        ? new PnsTopology(aNode).assembleTuningPath(iface().tuningHost, aItem)
+        : { path: new PnsItemSet(), startPad: null, endPad: null },
+    assembleDiffPair: (aNode, aItem) => new PnsTopology(aNode).assembleDiffPair(aItem),
+  };
 }
 
 /** What a dragger asks its ROUTER for. */

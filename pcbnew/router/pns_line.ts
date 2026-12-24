@@ -107,6 +107,8 @@ import {
 } from '@ziroeda/kimath/src/geometry/shape_arc.js';
 import { ARC_HIGH_DEF } from '@ziroeda/common/eda_units.js';
 import type { Shape } from '@ziroeda/kimath/src/geometry/shape_collisions.js';
+import { SHAPE_ARC } from '@ziroeda/kimath/src/geometry/shape_arc.js';
+import { SHAPE_LINE_CHAIN } from '@ziroeda/kimath/src/geometry/shape_line_chain.js';
 import type { PnsVia } from './pns_via.js';
 import { circleNearestPoint, constructFromTanTanPt } from '@ziroeda/kimath/src/geometry/circle.js';
 import { KiROUND } from '@ziroeda/kimath/src/math/util.js';
@@ -627,6 +629,29 @@ export class PnsLineChain {
     }));
     c.mClosed = this.mClosed;
     return c;
+  }
+
+  /** This chain as kimath's, arcs and all: what the board side measures. */
+  toShapeLineChain(): SHAPE_LINE_CHAIN {
+    return SHAPE_LINE_CHAIN.FromParts(
+      this.mPoints,
+      this.mShapes,
+      this.mArcs.map((a) => new SHAPE_ARC(a.p0, a.arcMid, a.p1, a.width)),
+      this.mClosed,
+    );
+  }
+
+  /** `operator=( const SHAPE_LINE_CHAIN& )`, from kimath's chain. */
+  assignShapeLineChain(aChain: SHAPE_LINE_CHAIN): void {
+    this.mPoints = aChain.CPoints().map((p) => ({ x: p.x, y: p.y }));
+    this.mShapes = aChain.CShapes().map((s) => [s[0], s[1]]);
+    this.mArcs = aChain.CArcs().map((a) => ({
+      p0: { ...a.GetP0() },
+      arcMid: { ...a.GetArcMid() },
+      p1: { ...a.GetP1() },
+      width: a.GetWidth(),
+    }));
+    this.mClosed = aChain.IsClosed();
   }
 
   pointCount(): number {

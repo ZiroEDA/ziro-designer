@@ -142,7 +142,7 @@ function makeHost(aOpts: HostOpts): HostSpy {
     setFailureReason: (reason) => {
       failures.push(reason);
     },
-    effectiveNetClass: () => 'Default',
+    effectiveNetClass: () => null,
     assembleTuningPath: (node, item) => ({
       path: queued.length
         ? (queued.shift() as PnsItemSet)

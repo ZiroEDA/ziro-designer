@@ -74,6 +74,7 @@
  *  6. the `MT_TURN` / `MT_FINISH` re-fits inside the turning branch ignore
  *     their return value and add the shape regardless.
  */
+import type { NETCLASS } from '@ziroeda/common/netclass.js';
 import { ENUM_MAP } from '@ziroeda/common/properties/property.js';
 import { ANGLE_90 } from '@ziroeda/kimath/src/geometry/eda_angle.js';
 import { PCB_IU_PER_MM } from '@ziroeda/common/eda_units.js';
@@ -179,8 +180,8 @@ export const MEANDER_SKEW_UNCONSTRAINED = 2147483647;
  * thing. The accessors below follow `core/minoptmax.h` exactly, including that
  * an absent `Opt` falls back to `Min` rather than to zero.
  *
- * `NETCLASS* m_netClass` becomes a class *name*: the geometry never reads it,
- * and only the placers — which resolve delay profiles through it — will.
+ * The geometry never reads `m_netClass`; only the placers do, which resolve
+ * delay profiles through it.
  */
 export interface MeanderSettings {
   /** Minimum meandering amplitude. */
@@ -216,8 +217,8 @@ export interface MeanderSettings {
   /** Keep vertices between the pre, tuned and post parts of the line. */
   keepEndpoints: boolean;
   isTimeDomain: boolean;
-  /** The netclass this meander pattern belongs to, by name. */
-  netClass: string | null;
+  /** `m_netClass`: the netclass this meander pattern belongs to. */
+  netClass: NETCLASS | null;
 }
 
 /** `MINOPTMAX::Min()` — zero when absent. */

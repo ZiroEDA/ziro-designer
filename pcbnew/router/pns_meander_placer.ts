@@ -52,6 +52,7 @@
  *
  * The full porting spec is `/var/tmp/ziro-router-specs/pns_meander_placer_impl.md`.
  */
+import type { NETCLASS } from '@ziroeda/common/netclass.js';
 import {
   MeanderType,
   MeanderedLine,
@@ -102,7 +103,7 @@ export class PnsMeanderPlacer extends PnsMeanderPlacerBase {
   protected mPadToDieDelay = 0;
 
   /** The netclass for the placed segments. */
-  protected mNetClass: string | null = null;
+  protected mNetClass: NETCLASS | null = null;
 
   protected mLastLength = 0;
   protected mLastDelay = 0;

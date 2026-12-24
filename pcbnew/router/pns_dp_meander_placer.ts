@@ -50,6 +50,7 @@
  *
  * The full porting spec is `/var/tmp/ziro-router-specs/pns_meander_placer_impl.md`.
  */
+import type { NETCLASS } from '@ziroeda/common/netclass.js';
 import { DiffPair } from './pns_diff_pair.js';
 import {
   MEANDER_DELAY_UNCONSTRAINED,
@@ -110,6 +111,14 @@ export class PnsDpMeanderPlacer extends PnsMeanderPlacerBase {
   private mCurrentNode: PnsNode | null = null;
 
   private mOriginPair = new DiffPair();
+  /**
+   * `m_originPair.CP()` / `.CN()` with their arcs. {@link DiffPair} keeps its
+   * lanes as points, which would turn a curved pair into short segments, and
+   * its cached lines lose their links when the world drops them — so both
+   * chains are taken while the lines still carry them.
+   */
+  private mOriginChainP = new PnsLineChain();
+  private mOriginChainN = new PnsLineChain();
 
   private mCurrentTraceP = new PnsLine();
   private mCurrentTraceN = new PnsLine();
@@ -129,7 +138,7 @@ export class PnsDpMeanderPlacer extends PnsMeanderPlacerBase {
   private mPadToDieDelayN = 0;
   private mLastStatus: PnsTuningStatus = PnsTuningStatus.TOO_SHORT;
 
-  private mNetClass: string | null = null;
+  private mNetClass: NETCLASS | null = null;
 
   constructor(aHost: MeanderPlacerHost) {
     super(aHost);
@@ -170,8 +179,9 @@ export class PnsDpMeanderPlacer extends PnsMeanderPlacerBase {
 
     if (!(pair instanceof DiffPair)) {
       this.mHost.setFailureReason(
-        'Unable to find complementary differential pair net for length tuning. Make sure the ' +
-          'names of the nets belonging to a differential pair end with either _N/_P or +/-.',
+        _(
+          'Unable to find complementary differential pair net for length tuning. Make sure the names of the nets belonging to a differential pair end with either _N/_P or +/-.',
+        ),
       );
 
       return false;
@@ -227,6 +237,9 @@ export class PnsDpMeanderPlacer extends PnsMeanderPlacerBase {
       this.mPadToDieLengthN += this.mEndPadN.getPadToDie();
       this.mPadToDieDelayN += this.mEndPadN.getPadToDieDelay();
     }
+
+    this.mOriginChainP = this.mOriginPair.pLine().cLine().clone();
+    this.mOriginChainN = this.mOriginPair.nLine().cLine().clone();
 
     world.removeLine(this.mOriginPair.pLine());
     world.removeLine(this.mOriginPair.nLine());
@@ -424,16 +437,8 @@ export class PnsDpMeanderPlacer extends PnsMeanderPlacerBase {
 
     this.mCurrentNode = world.branch();
 
-    const splitP = chainSplitRange(
-      PnsLineChain.fromPoints(this.mOriginPair.cP()),
-      this.mCurrentStart,
-      aP,
-    );
-    const splitN = chainSplitRange(
-      PnsLineChain.fromPoints(this.mOriginPair.cN()),
-      this.mCurrentStart,
-      aP,
-    );
+    const splitP = chainSplitRange(this.mOriginChainP, this.mCurrentStart, aP);
+    const splitN = chainSplitRange(this.mOriginChainN, this.mCurrentStart, aP);
 
     const preP = splitP.pre;
     const postP = splitP.post;
@@ -450,8 +455,8 @@ export class PnsDpMeanderPlacer extends PnsMeanderPlacerBase {
     // happen when the split points are too close together or outside the line
     // chain."
     if (tunedP.pointCount() === 0 || tunedN.pointCount() === 0) {
-      this.mFinalShapeP = PnsLineChain.fromPoints(this.mOriginPair.cP());
-      this.mFinalShapeN = PnsLineChain.fromPoints(this.mOriginPair.cN());
+      this.mFinalShapeP = this.mOriginChainP.clone();
+      this.mFinalShapeN = this.mOriginChainN.clone();
       this.mLastLength = this.origPathLength();
       this.mLastStatus = PnsTuningStatus.TOO_SHORT;
 
@@ -472,15 +477,18 @@ export class PnsDpMeanderPlacer extends PnsMeanderPlacerBase {
 
     tuned.setShape(tunedP.points(), tunedN.points());
 
-    const coupledSegments = tuned.coupledSegmentPairs();
+    const coupledSegments = tuned.coupledSegmentPairs(
+      (i) => tunedP.isArcSegment(i),
+      (j) => tunedN.isArcSegment(j),
+    );
 
     if (coupledSegments.length === 0) {
       // "Tuning started at an uncoupled area of the DP; we won't get a valid
       // result until the cursor is moved far enough along a coupled area.
       // Prevent the track from disappearing and the length from being zero by
       // just using the original."
-      this.mFinalShapeP = PnsLineChain.fromPoints(this.mOriginPair.cP());
-      this.mFinalShapeN = PnsLineChain.fromPoints(this.mOriginPair.cN());
+      this.mFinalShapeP = this.mOriginChainP.clone();
+      this.mFinalShapeN = this.mOriginChainN.clone();
       this.mLastLength = this.origPathLength();
       updateStatus();
 

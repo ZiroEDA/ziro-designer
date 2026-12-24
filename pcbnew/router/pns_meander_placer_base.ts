@@ -71,6 +71,7 @@
  * The full porting spec, with `file:line` for every claim, is
  * `/var/tmp/ziro-router-specs/pns_meander_placer_impl.md`.
  */
+import type { NETCLASS } from '@ziroeda/common/netclass.js';
 import { PnsConstraintType } from './pns_node.js';
 import { PnsKind } from './pns_item.js';
 import type { PnsLineChain } from './pns_line.js';
@@ -95,8 +96,8 @@ import type { Vec2 } from '@ziroeda/kimath/src/math/vector2.js';
  *
  * Every one of these needs the live `BOARD` and the stackup — the length and
  * delay of a routed path depend on layer, width and the net class's tuning
- * profile — which is why they are injected rather than ported. `pcbnew`'s
- * `length_delay_calculation/` has no counterpart in this tree yet.
+ * profile — so the board interface answers them, through
+ * `BOARD::GetLengthCalculation()`.
  */
 export interface MeanderRouterIface {
   /** `CalculateRoutedPathLength( aItems, aStartPad, aEndPad, aNetClass )`. */
@@ -104,7 +105,7 @@ export interface MeanderRouterIface {
     aLine: PnsItemSet,
     aStartPad: PnsSolid | null,
     aEndPad: PnsSolid | null,
-    aNetClass: string | null,
+    aNetClass: NETCLASS | null,
   ): number;
 
   /** `CalculateRoutedPathDelay( … )`. */
@@ -112,7 +113,7 @@ export interface MeanderRouterIface {
     aLine: PnsItemSet,
     aStartPad: PnsSolid | null,
     aEndPad: PnsSolid | null,
-    aNetClass: string | null,
+    aNetClass: NETCLASS | null,
   ): number;
 
   /** `CalculateLengthForDelay( aDelay, aWidth, aIsDiffPair, aDiffPairGap, aPNSLayer, aNetClass )`. */
@@ -122,7 +123,7 @@ export interface MeanderRouterIface {
     aIsDiffPair: boolean,
     aDiffPairGap: number,
     aLayer: number,
-    aNetClass: string | null,
+    aNetClass: NETCLASS | null,
   ): number;
 
   /** `CalculateDelayForShapeLineChain( aShape, aWidth, aIsDiffPair, aDiffPairGap, aPNSLayer, aNetClass )`. */
@@ -132,7 +133,7 @@ export interface MeanderRouterIface {
     aIsDiffPair: boolean,
     aDiffPairGap: number,
     aLayer: number,
-    aNetClass: string | null,
+    aNetClass: NETCLASS | null,
   ): number;
 
   /**
@@ -197,7 +198,7 @@ export interface MeanderPlacerHost {
   /** `ROUTER::SetFailureReason( aReason )`. */
   setFailureReason(aReason: string): void;
   /** `BOARD_CONNECTED_ITEM::GetEffectiveNetClass()` of the picked-up item. */
-  effectiveNetClass(aItem: PnsItem): string | null;
+  effectiveNetClass(aItem: PnsItem): NETCLASS | null;
   /**
    * `TOPOLOGY::AssembleTuningPath( iface, aItem, &aStartPad, &aEndPad )`.
    *
