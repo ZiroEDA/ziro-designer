@@ -124,7 +124,7 @@ export function GerberViewer({
           title={fileDialog.title}
           filters={fileDialog.filters}
           multiple={fileDialog.multiple}
-          extra={
+          computerButton={
             <Button
               label={_('Open from Computer...')}
               onClick={() => {

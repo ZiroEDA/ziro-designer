@@ -27,6 +27,8 @@ import { GRID_CELL_ICON_TEXT_POPUP } from '@ziroeda/common/widgets/grid_icon_tex
 import { WX_GRID } from '@ziroeda/common/widgets/wx_grid.js';
 import { wxCheckBox } from '@ziroeda/wx/checkbox.js';
 import { wxChoice, wxComboBox } from '@ziroeda/wx/choice.js';
+import { IsPickedFilePath } from '@ziroeda/wx/filedlg.js';
+import { wxReadFileSync, wxWriteFileSync } from '@ziroeda/wx/filefn.js';
 import { type wxGridEvent, wxEVT_GRID_CELL_CHANGED, wxGridTableRequest } from '@ziroeda/wx/grid.js';
 import { wxListBox, wxNOT_FOUND } from '@ziroeda/wx/listbox.js';
 import { wxNotebook } from '@ziroeda/wx/notebook.js';
@@ -959,16 +961,44 @@ export class DIALOG_SIM_MODEL {
   OnLibraryBrowsed(aPath: string, aEmbed: boolean): void {
     this.m_rbLibraryModel.SetValue(true);
 
-    s_mruPath = aPath.slice(0, aPath.lastIndexOf('/') + 1);
-
     const embedded = aEmbed ? this.m_filesStack[0]?.AddFile(aPath, false) : null;
-    const path = embedded ? embedded.GetLink() : this.relativeToProject(aPath);
+    let file: string | null = aPath;
+
+    // Web delta: upstream points the field at the file where it lies. A page cannot read the
+    // computer's disk again, so the file is copied into the project.
+    if (!embedded && IsPickedFilePath(aPath)) file = this.copyIntoProject(aPath);
+
+    if (file === null) {
+      this.m_infoBar = wxFormat(
+        _("The project already has a different '%s'."),
+        aPath.slice(aPath.lastIndexOf('/') + 1),
+      );
+      this.updateWidgets();
+      return;
+    }
+
+    if (!IsPickedFilePath(file)) s_mruPath = file.slice(0, file.lastIndexOf('/') + 1);
+
+    const path = embedded ? embedded.GetLink() : this.relativeToProject(file);
     const reporter = new WX_STRING_REPORTER();
 
     if (this.loadLibrary(path, reporter, true)) this.m_infoBar = null;
     else if (reporter.HasMessage()) this.m_infoBar = reporter.GetMessages();
 
     this.updateWidgets();
+  }
+
+  /** The file's place in the project; null when another file has its name there. */
+  private copyIntoProject(aPath: string): string | null {
+    const target = `${this.ProjectDir()}/${aPath.slice(aPath.lastIndexOf('/') + 1)}`;
+    const data = wxReadFileSync(aPath);
+    const held = wxReadFileSync(target);
+
+    if (!data) return aPath;
+    if (held)
+      return held.length === data.length && held.every((b, i) => b === data[i]) ? target : null;
+
+    return wxWriteFileSync(target, data) ? target : aPath;
   }
 
   /** `onFilterCharHook`: Up and Down move through the models while the filter is typed. */

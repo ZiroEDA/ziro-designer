@@ -10,6 +10,7 @@
  * waits for it; here that is `KIBIS.m_simulate`, given by whoever has a simulator, and the driver
  * writers are async.
  */
+import { _ } from '@ziroeda/wx/translation.js';
 import {
   RPT_SEVERITY_ERROR,
   RPT_SEVERITY_INFO,
@@ -135,9 +136,9 @@ export class KIBIS_WAVEFORM_RECTANGULAR extends KIBIS_WAVEFORM {
 
   private checkTimes(): boolean {
     return this.report([
-      [this.m_cycles < 1, 'Number of cycles should be greater than 0.'],
-      [this.m_ton <= 0, 'ON time should be greater than 0.'],
-      [this.m_toff <= 0, 'OFF time should be greater than 0.'],
+      [this.m_cycles < 1, _('Number of cycles should be greater than 0.')],
+      [this.m_ton <= 0, _('ON time should be greater than 0.')],
+      [this.m_toff <= 0, _('OFF time should be greater than 0.')],
     ]);
   }
 
@@ -145,11 +146,11 @@ export class KIBIS_WAVEFORM_RECTANGULAR extends KIBIS_WAVEFORM {
     const times = this.checkTimes();
     const rising = this.warn(
       this.m_ton < lastTime(aRisingWf),
-      'Rising edge is longer than on time.',
+      _('Rising edge is longer than on time.'),
     );
     const falling = this.warn(
       this.m_toff < lastTime(aFallingWf),
-      'Falling edge is longer than off time.',
+      _('Falling edge is longer than off time.'),
     );
 
     return times && rising && falling;
@@ -160,11 +161,11 @@ export class KIBIS_WAVEFORM_RECTANGULAR extends KIBIS_WAVEFORM {
     const edges = this.report([
       [
         aRisingRp.value.some(({ m_dt }) => this.m_ton < m_dt / 0.6),
-        'Rising edge is longer than ON time.',
+        _('Rising edge is longer than ON time.'),
       ],
       [
         aFallingRp.value.some(({ m_dt }) => this.m_toff < m_dt / 0.6),
-        'Falling edge is longer than OFF time.',
+        _('Falling edge is longer than OFF time.'),
       ],
     ]);
 
@@ -215,8 +216,8 @@ export class KIBIS_WAVEFORM_PRBS extends KIBIS_WAVEFORM {
 
   private checkBits(): boolean {
     return this.report([
-      [this.m_bitrate <= 0, 'Bitrate should be greater than 0.'],
-      [this.m_bits <= 0, 'Number of bits should be greater than 0.'],
+      [this.m_bitrate <= 0, _('Bitrate should be greater than 0.')],
+      [this.m_bits <= 0, _('Number of bits should be greater than 0.')],
     ]);
   }
 
@@ -229,7 +230,7 @@ export class KIBIS_WAVEFORM_PRBS extends KIBIS_WAVEFORM {
     const bits = this.checkBits();
     const edges = this.warn(
       this.tooFast(lastTime(aRisingWf) + lastTime(aFallingWf)),
-      'Bitrate could be too high for rising / falling edges',
+      _('Bitrate could be too high for rising / falling edges'),
     );
 
     return bits && edges;
@@ -240,7 +241,7 @@ export class KIBIS_WAVEFORM_PRBS extends KIBIS_WAVEFORM {
     // Upstream tests the typical corner three times over
     const edges = aRisingRp.value[TYP].m_dt / 0.6 + aFallingRp.value[TYP].m_dt / 0.6;
     const fits = this.report([
-      [this.tooFast(edges), 'Bitrate is too high for rising / falling edges'],
+      [this.tooFast(edges), _('Bitrate is too high for rising / falling edges')],
     ]);
 
     return bits && fits;
@@ -482,7 +483,7 @@ export class KIBIS_MODEL extends IBIS_BASE {
    */
   private trimWaveform(aIn: IbisWaveform, aCorner: IBIS_CORNER): { t: number; V: number }[] {
     if (aIn.m_table.length < 2) {
-      this.Report('waveform has less than two points', RPT_SEVERITY_ERROR);
+      this.Report(_('waveform has less than two points'), RPT_SEVERITY_ERROR);
       return [];
     }
 
@@ -642,7 +643,7 @@ export class KIBIS_PIN extends IBIS_BASE {
     this.setKuKd(rows);
 
     if (text === null) {
-      this.Report('Error while creating temporary output file', RPT_SEVERITY_ERROR);
+      this.Report(_('Error while creating temporary output file'), RPT_SEVERITY_ERROR);
       return;
     }
 
@@ -650,7 +651,7 @@ export class KIBIS_PIN extends IBIS_BASE {
     const values = lines.findIndex((line) => line.includes('Values:'));
 
     if (values < 0) {
-      this.Report("Missing 'Values:' tag in temporary file", RPT_SEVERITY_ERROR);
+      this.Report(_("Missing 'Values:' tag in temporary file"), RPT_SEVERITY_ERROR);
       return;
     }
 
@@ -664,7 +665,7 @@ export class KIBIS_PIN extends IBIS_BASE {
       const [t, ku, kd] = numbers.slice(ii, ii + 3);
 
       if (t === undefined || ku === undefined || kd === undefined) {
-        this.Report('Error while reading temporary file', RPT_SEVERITY_ERROR);
+        this.Report(_('Error while reading temporary file'), RPT_SEVERITY_ERROR);
         break;
       }
 
@@ -706,7 +707,7 @@ export class KIBIS_PIN extends IBIS_BASE {
 
     if (rising.m_R_dut !== 0 || rising.m_L_dut !== 0 || rising.m_C_dut !== 0) {
       this.Report(
-        'Kibis does not support DUT values yet. https://ibis.org/summits/nov16a/chen.pdf',
+        _('Kibis does not support DUT values yet. https://ibis.org/summits/nov16a/chen.pdf'),
         RPT_SEVERITY_WARNING,
       );
     }
@@ -794,7 +795,7 @@ export class KIBIS_PIN extends IBIS_BASE {
     simul += this.meters('x1', '');
 
     if (aModel.HasPullup() && aModel.HasPulldown()) {
-      this.Report('Model has only one waveform pair, reduced accuracy', RPT_SEVERITY_WARNING);
+      this.Report(_('Model has only one waveform pair, reduced accuracy'), RPT_SEVERITY_WARNING);
       simul +=
         'Bku KU 0 v=( (i(VmeasIout)-i(VmeasPC)-i(VmeasGC)-i(VmeasPD) )/(i(VmeasPU)-i(VmeasPD)))\n';
       simul += 'Bkd KD 0 v=(1-v(KU))\n';
@@ -805,7 +806,7 @@ export class KIBIS_PIN extends IBIS_BASE {
       simul += 'Bku KU 0 v=( ( i(VmeasIout)+i(VmeasPC)+i(VmeasGC) )/(i(VmeasPU)))\n';
       simul += 'Bkd KD 0 v=0\n';
     } else {
-      this.Report('Driver needs at least a pullup or a pulldown', RPT_SEVERITY_ERROR);
+      this.Report(_('Driver needs at least a pullup or a pulldown'), RPT_SEVERITY_ERROR);
     }
 
     simul += this.control(aWave, outputFile, '');
@@ -882,7 +883,7 @@ export class KIBIS_PIN extends IBIS_BASE {
       simul += `Bkd KD 0 ${solve('PD', 'PU')}`;
     } else if (aModel.HasPulldown() || aModel.HasPullup()) {
       this.Report(
-        'There are two waveform pairs, but only one transistor. More equations than unknowns.',
+        _('There are two waveform pairs, but only one transistor. More equations than unknowns.'),
         RPT_SEVERITY_WARNING,
       );
 
@@ -893,7 +894,7 @@ export class KIBIS_PIN extends IBIS_BASE {
       simul += `Bku ${on} 0 v=( ( i(VmeasIout0)+i(VmeasPC0)+i(VmeasGC0) )/(i(Vmeas${meter}0)))\n`;
       simul += `Bkd ${off} 0 v=0\n`;
     } else {
-      this.Report('Driver needs at least a pullup or a pulldown', RPT_SEVERITY_ERROR);
+      this.Report(_('Driver needs at least a pullup or a pulldown'), RPT_SEVERITY_ERROR);
     }
 
     simul += this.control(aWave, outputFile, 'plot v(KU) v(KD)\n');
@@ -908,7 +909,7 @@ export class KIBIS_PIN extends IBIS_BASE {
     if (pairs.length < 1 || accuracy <= KIBIS_ACCURACY.LEVEL_0) {
       if (accuracy > KIBIS_ACCURACY.LEVEL_0) {
         this.Report(
-          'Model has no waveform pair, using [Ramp] instead, poor accuracy',
+          _('Model has no waveform pair, using [Ramp] instead, poor accuracy'),
           RPT_SEVERITY_INFO,
         );
       }
@@ -921,7 +922,7 @@ export class KIBIS_PIN extends IBIS_BASE {
 
     if (!single && pairs.length > 2) {
       this.Report(
-        'Model has more than 2 waveform pairs, using the first two.',
+        _('Model has more than 2 waveform pairs, using the first two.'),
         RPT_SEVERITY_WARNING,
       );
     }
@@ -949,7 +950,7 @@ export class KIBIS_PIN extends IBIS_BASE {
     aParam: KIBIS_PARAMETER,
   ): Promise<string | null> {
     if (!DRIVER_TYPES.has(aModel.m_type)) {
-      this.Report('Invalid model type for a driver.', RPT_SEVERITY_ERROR);
+      this.Report(_('Invalid model type for a driver.'), RPT_SEVERITY_ERROR);
       return null;
     }
 
@@ -977,7 +978,7 @@ export class KIBIS_PIN extends IBIS_BASE {
   /** The device's subcircuit, or null for a model that is not one. */
   writeSpiceDevice(aName: string, aModel: KIBIS_MODEL, aParam: KIBIS_PARAMETER): string | null {
     if (!DEVICE_TYPES.has(aModel.m_type)) {
-      this.Report('Invalid model type for a device', RPT_SEVERITY_ERROR);
+      this.Report(_('Invalid model type for a device'), RPT_SEVERITY_ERROR);
       return null;
     }
 

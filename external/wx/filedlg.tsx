@@ -131,6 +131,11 @@ export function wxFileDialogGetPath(aFile: OpenedFile): string {
   return `${PICKED_FILES_DIR}/${name}`;
 }
 
+/** A path only this session can read: a picked file no mount holds, from the function above. */
+export function IsPickedFilePath(aPath: string): boolean {
+  return aPath.startsWith(`${PICKED_FILES_DIR}/`);
+}
+
 /**
  * A file off the computer, for `wxFileDialog( …, wxFD_OPEN )` where the file is the user's and
  * not the account's: the browser's own file `<input>`, limited to \a aFilters' extensions. Its

@@ -10,6 +10,7 @@
  * so NA is the NaN here, and `TypMinMaxValue`, the only class an invalid number is ever checked in,
  * remembers which of its values are the other kind.
  */
+import { _ } from '@ziroeda/wx/translation.js';
 import {
   type Reporter,
   RPT_SEVERITY_ACTION,
@@ -92,12 +93,12 @@ export class IBIS_MATRIX extends IBIS_BASE {
 
   Check(): boolean {
     if (this.m_rows < 1 || this.m_cols < 1) {
-      this.Report('Dimension of matrices should be >= 1.', RPT_SEVERITY_ERROR);
+      this.Report(_('Dimension of matrices should be >= 1.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
     if (this.m_data.some(Number.isNaN)) {
-      this.Report('There are NaN elements in a matrix.', RPT_SEVERITY_ERROR);
+      this.Report(_('There are NaN elements in a matrix.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -116,15 +117,15 @@ export class IbisHeader extends IBIS_BASE {
   m_copyright = '';
 
   Check(): boolean {
-    const check = new CHECKER(this, 'Checking Header...');
+    const check = new CHECKER(this, _('Checking Header...'));
 
-    check.Fail(this.m_ibisVersion === -1, 'Missing [IBIS Ver]');
+    check.Fail(this.m_ibisVersion === -1, _('Missing [IBIS Ver]'));
     check.Fail(
       this.m_ibisVersion > IBIS_MAX_VERSION,
-      'The parser does not handle this IBIS version',
+      _('The parser does not handle this IBIS version'),
     );
-    check.Fail(this.m_fileRevision === -1, 'Missing [File Rev]');
-    check.Fail(this.m_fileName === '', 'Missing [File Name]');
+    check.Fail(this.m_fileRevision === -1, _('Missing [File Rev]'));
+    check.Fail(this.m_fileName === '', _('Missing [File Name]'));
     check.Fail(
       !/\.(ibs|pkg|ebd|ims)$/.test(this.m_fileName),
       'Invalid file extension in [File Name]',
@@ -186,7 +187,7 @@ export class IbisComponentPackage extends IBIS_BASE {
       ['C_pkg', this.m_Cpkg],
     ] as const) {
       if (!value.Check() || value.isNA()) {
-        this.Report(`Missing or invalid ${name} value.`, RPT_SEVERITY_ERROR);
+        this.Report(_(`Missing or invalid ${name} value.`), RPT_SEVERITY_ERROR);
         status = false;
       }
     }
@@ -213,9 +214,9 @@ export class IbisComponentPin extends IBIS_BASE {
 
     const check = new CHECKER(this, `Checking pin ${this.m_pinName}`);
 
-    check.Fail(this.m_pinName === '', 'Pin name cannot be empty.');
-    check.Fail(this.m_signalName === '', 'Signal name cannot be empty.');
-    check.Fail(this.m_modelName === '', 'Model name cannot be empty.');
+    check.Fail(this.m_pinName === '', _('Pin name cannot be empty.'));
+    check.Fail(this.m_signalName === '', _('Signal name cannot be empty.'));
+    check.Fail(this.m_modelName === '', _('Model name cannot be empty.'));
 
     return check.status;
   }
@@ -256,10 +257,10 @@ export class IbisComponent extends IBIS_BASE {
   Check(): boolean {
     const check = new CHECKER(this, `Checking component ${this.m_name}`);
 
-    check.Fail(this.m_name === '', 'Component: name cannot be empty.');
-    check.Fail(this.m_manufacturer === '', 'Component: manufacturer cannot be empty.');
-    check.Fail(!this.m_package.Check(), 'Component: invalid package.');
-    check.Fail(this.m_pins.length < 1, 'Component: no pin');
+    check.Fail(this.m_name === '', _('Component: name cannot be empty.'));
+    check.Fail(this.m_manufacturer === '', _('Component: manufacturer cannot be empty.'));
+    check.Fail(!this.m_package.Check(), _('Component: invalid package.'));
+    check.Fail(this.m_pins.length < 1, _('Component: no pin'));
 
     return this.m_pins.map((pin) => pin.Check()).every(Boolean) && check.status;
   }
@@ -289,7 +290,7 @@ export class IVtable extends IBIS_BASE {
       const bad = Number.isNaN(entry.V) ? 'voltage' : entry.I.Check() ? null : 'current';
 
       if (bad) {
-        this.Report(`There is an invalid ${bad} in an IV table`, RPT_SEVERITY_ERROR);
+        this.Report(_(`There is an invalid ${bad} in an IV table`), RPT_SEVERITY_ERROR);
         return false;
       }
     }
@@ -414,9 +415,9 @@ export class IbisRamp extends IBIS_BASE {
     let status = true;
 
     for (const [ok, message] of [
-      [!Number.isNaN(this.m_Rload), 'Invalid R_load.'],
-      [this.m_falling.Check(), 'Invalid falling dV/dt.'],
-      [this.m_rising.Check(), 'Invalid rising dV/dt.'],
+      [!Number.isNaN(this.m_Rload), _('Invalid R_load.')],
+      [this.m_falling.Check(), _('Invalid falling dV/dt.')],
+      [this.m_rising.Check(), _('Invalid rising dV/dt.')],
     ] as const) {
       if (!ok) {
         this.Report(message, RPT_SEVERITY_ERROR);
@@ -512,10 +513,10 @@ export class IbisModel extends IBIS_BASE {
   Check(): boolean {
     const check = new CHECKER(this, `Checking model ${this.m_name}`);
     const invalid = (aValue: TypMinMaxValue, aName: string): void =>
-      check.Fail(!aValue.Check(), `Missing or invalid ${aName} value.`);
+      check.Fail(!aValue.Check(), _(`Missing or invalid ${aName} value.`));
 
-    check.FailQuietly(this.m_name === '', 'Model name cannot be empty');
-    check.Fail(this.m_type === IBIS_MODEL_TYPE.UNDEFINED, 'Undefined model type.');
+    check.FailQuietly(this.m_name === '', _('Model name cannot be empty'));
+    check.Fail(this.m_type === IBIS_MODEL_TYPE.UNDEFINED, _('Undefined model type.'));
 
     invalid(this.m_C_comp, 'C_comp');
     invalid(this.m_C_comp_gnd_clamp, 'C_comp_gnd_clamp');
@@ -529,11 +530,11 @@ export class IbisModel extends IBIS_BASE {
         this.m_C_comp_power_clamp.isNA() &&
         this.m_C_comp_pullup.isNA() &&
         this.m_C_comp_pulldown.isNA(),
-      'No C_comp values are available.',
+      _('No C_comp values are available.'),
     );
     check.Fail(
       !this.m_temperatureRange.Check() || this.m_temperatureRange.isNA(),
-      'Missing or invalid Temperature Range value.',
+      _('Missing or invalid Temperature Range value.'),
     );
 
     invalid(this.m_voltageRange, 'Voltage Range');
@@ -548,20 +549,20 @@ export class IbisModel extends IBIS_BASE {
           this.m_pulldownReference.isNA() ||
           this.m_GNDClampReference.isNA() ||
           this.m_POWERClampReference.isNA()),
-      'Voltage Range or Reference is missing.',
+      _('Voltage Range or Reference is missing.'),
     );
 
-    check.FailQuietly(!this.m_pulldown.Check(), 'Invalid Pulldown table.');
-    check.FailQuietly(!this.m_pullup.Check(), 'Invalid Pullup table.');
-    check.FailQuietly(!this.m_ISSO_PD.Check(), 'Invalid ISSO_PD table.');
-    check.FailQuietly(!this.m_ISSO_PU.Check(), 'Invalid ISSO_PU table.');
-    check.FailQuietly(!this.m_compositeCurrent.Check(), 'Invalid Composite Current table.');
-    check.FailQuietly(!this.m_POWERClamp.Check(), 'Invalid POWER Clamp table.');
-    check.FailQuietly(!this.m_GNDClamp.Check(), 'Invalid GND Clamp table.');
+    check.FailQuietly(!this.m_pulldown.Check(), _('Invalid Pulldown table.'));
+    check.FailQuietly(!this.m_pullup.Check(), _('Invalid Pullup table.'));
+    check.FailQuietly(!this.m_ISSO_PD.Check(), _('Invalid ISSO_PD table.'));
+    check.FailQuietly(!this.m_ISSO_PU.Check(), _('Invalid ISSO_PU table.'));
+    check.FailQuietly(!this.m_compositeCurrent.Check(), _('Invalid Composite Current table.'));
+    check.FailQuietly(!this.m_POWERClamp.Check(), _('Invalid POWER Clamp table.'));
+    check.FailQuietly(!this.m_GNDClamp.Check(), _('Invalid GND Clamp table.'));
 
     // Reported, but upstream lets the model pass
     if (!RAMPLESS_TYPES.has(this.m_type) && !this.m_ramp.Check()) {
-      this.Report('Invalid Ramp specification.', RPT_SEVERITY_ERROR);
+      this.Report(_('Invalid Ramp specification.'), RPT_SEVERITY_ERROR);
     }
 
     return check.status;
@@ -594,18 +595,18 @@ export class IbisSubmodel extends IBIS_BASE {
   Check(): boolean {
     const check = new CHECKER(this, `Checking submodel ${this.m_name}`);
 
-    check.FailQuietly(this.m_name === '', 'Submodel name cannot be empty.');
-    check.Fail(this.m_type === IBIS_SUBMODEL_TYPE.UNDEFINED, 'The submodel has no type.');
-    check.Fail(!this.m_VtriggerR.Check(), 'Missing or invalid V_trigger_r value.');
-    check.Fail(!this.m_VtriggerF.Check(), 'Missing or invalid V_trigger_f value.');
-    check.Fail(!this.m_offDelay.Check(), 'Missing or invalid Off_delay value.');
-    check.FailQuietly(!this.m_pullup.Check(), 'Invalid Pullup table.');
-    check.FailQuietly(!this.m_pulldown.Check(), 'Invalid Pulldown table.');
-    check.FailQuietly(!this.m_GNDClamp.Check(), 'Invalid GND Clamp table.');
-    check.FailQuietly(!this.m_POWERClamp.Check(), 'Invalid POWER Clamp table.');
-    check.FailQuietly(!this.m_GNDPulse.Check(), 'Invalid GND Pulse table.');
-    check.FailQuietly(!this.m_POWERPulse.Check(), 'Invalid POWER Pulse table.');
-    check.FailQuietly(!this.m_ramp.Check(), 'Invalid Ramp specification.');
+    check.FailQuietly(this.m_name === '', _('Submodel name cannot be empty.'));
+    check.Fail(this.m_type === IBIS_SUBMODEL_TYPE.UNDEFINED, _('The submodel has no type.'));
+    check.Fail(!this.m_VtriggerR.Check(), _('Missing or invalid V_trigger_r value.'));
+    check.Fail(!this.m_VtriggerF.Check(), _('Missing or invalid V_trigger_f value.'));
+    check.Fail(!this.m_offDelay.Check(), _('Missing or invalid Off_delay value.'));
+    check.FailQuietly(!this.m_pullup.Check(), _('Invalid Pullup table.'));
+    check.FailQuietly(!this.m_pulldown.Check(), _('Invalid Pulldown table.'));
+    check.FailQuietly(!this.m_GNDClamp.Check(), _('Invalid GND Clamp table.'));
+    check.FailQuietly(!this.m_POWERClamp.Check(), _('Invalid POWER Clamp table.'));
+    check.FailQuietly(!this.m_GNDPulse.Check(), _('Invalid GND Pulse table.'));
+    check.FailQuietly(!this.m_POWERPulse.Check(), _('Invalid POWER Pulse table.'));
+    check.FailQuietly(!this.m_ramp.Check(), _('Invalid Ramp specification.'));
 
     switch (this.m_type) {
       case IBIS_SUBMODEL_TYPE.UNDEFINED:
@@ -619,7 +620,7 @@ export class IbisSubmodel extends IBIS_BASE {
       case IBIS_SUBMODEL_TYPE.DYNAMIC_CLAMP:
         check.FailQuietly(
           !this.m_VtriggerR.isNA() || !this.m_VtriggerF.isNA(),
-          'Triggered mode dynamic clamp submodels are not yet supported.',
+          _('Triggered mode dynamic clamp submodels are not yet supported.'),
         );
         break;
     }
@@ -642,22 +643,22 @@ export class IbisPackageModel extends IBIS_BASE {
   Check(): boolean {
     const check = new CHECKER(this, `Checking package model ${this.m_name}`);
 
-    check.FailQuietly(this.m_name === '', 'Package model name cannot be empty.');
-    check.Fail(this.m_manufacturer === '', 'Manufacturer cannot be empty.');
-    check.Fail(this.m_OEM === '', 'OEM cannot be empty.');
-    check.Fail(this.m_numberOfPins < 0, 'Negative number of pins.');
+    check.FailQuietly(this.m_name === '', _('Package model name cannot be empty.'));
+    check.Fail(this.m_manufacturer === '', _('Manufacturer cannot be empty.'));
+    check.Fail(this.m_OEM === '', _('OEM cannot be empty.'));
+    check.Fail(this.m_numberOfPins < 0, _('Negative number of pins.'));
     check.Fail(
       this.m_pins.size !== this.m_numberOfPins,
       'Number of pins does not match [Pin Numbers] size.',
     );
-    check.Fail(!this.m_resistanceMatrix.Check(), 'Resistance matrix is incorrect.');
+    check.Fail(!this.m_resistanceMatrix.Check(), _('Resistance matrix is incorrect.'));
 
     for (const [name, matrix] of [
       ['Capacitance', this.m_capacitanceMatrix],
       ['Inductance', this.m_inductanceMatrix],
     ] as const) {
-      check.Fail(matrix.m_type === IBIS_MATRIX_TYPE.UNDEFINED, `${name} matrix is undefined.`);
-      check.Fail(!matrix.Check(), `${name} matrix is incorrect.`);
+      check.Fail(matrix.m_type === IBIS_MATRIX_TYPE.UNDEFINED, _(`${name} matrix is undefined.`));
+      check.Fail(!matrix.Check(), _(`${name} matrix is incorrect.`));
     }
 
     return check.status;
@@ -763,7 +764,7 @@ export class IbisParser extends IBIS_BASE {
     const data = wxReadFileSync(aFileName);
 
     if (!data) {
-      this.Report(`Cannot open file ${aFileName}`, RPT_SEVERITY_ERROR);
+      this.Report(`${_('Cannot open file ')}${aFileName}`, RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -777,12 +778,12 @@ export class IbisParser extends IBIS_BASE {
 
     while (this.m_bufferIndex < this.m_buffer.length) {
       if (!this.getNextLine()) {
-        this.Report('Unexpected end of file. Missing [END] ?', RPT_SEVERITY_ERROR);
+        this.Report(_('Unexpected end of file. Missing [END] ?'), RPT_SEVERITY_ERROR);
         return false;
       }
 
       if (!this.tryNewLine()) {
-        this.Report(`Error on line ${this.m_lineCounter}`, RPT_SEVERITY_ERROR);
+        this.Report(`${_('Error on line ')}${this.m_lineCounter}`, RPT_SEVERITY_ERROR);
         return false;
       }
 
@@ -792,7 +793,7 @@ export class IbisParser extends IBIS_BASE {
     for (const model of this.m_ibisFile.m_models) {
       for (const submodel of model.m_submodels) {
         if (!this.m_ibisFile.m_submodels.has(submodel.m_name)) {
-          this.Report(`${submodel.m_name} submodel not found.`, RPT_SEVERITY_ERROR);
+          this.Report(`${submodel.m_name}${_(' submodel not found.')}`, RPT_SEVERITY_ERROR);
           return false;
         }
       }
@@ -848,7 +849,7 @@ export class IbisParser extends IBIS_BASE {
     }
 
     if (i === IBIS_MAX_LINE_LENGTH) {
-      this.Report('Line exceeds maximum length.', RPT_SEVERITY_ERROR);
+      this.Report(_('Line exceeds maximum length.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -895,13 +896,13 @@ export class IbisParser extends IBIS_BASE {
     const str = this.readWord();
 
     if (str === '') {
-      this.Report('A dV/dt value is missing.', RPT_SEVERITY_WARNING);
+      this.Report(_('A dV/dt value is missing.'), RPT_SEVERITY_WARNING);
       return null;
     }
 
     const value = this.parseDvdt(str);
 
-    if (!value) this.Report(`${str} is not a valid dV/dt value.`, RPT_SEVERITY_WARNING);
+    if (!value) this.Report(`${str}${_(' is not a valid dV/dt value.')}`, RPT_SEVERITY_WARNING);
 
     return value;
   }
@@ -911,13 +912,13 @@ export class IbisParser extends IBIS_BASE {
     const str = this.readWord();
 
     if (str === '') {
-      this.Report('Failed to read a word.', RPT_SEVERITY_WARNING);
+      this.Report(_('Failed to read a word.'), RPT_SEVERITY_WARNING);
       return null;
     }
 
     const value = this.parseDouble(str);
 
-    if (value.invalid) this.Report('Failed to read a double.', RPT_SEVERITY_WARNING);
+    if (value.invalid) this.Report(_('Failed to read a double.'), RPT_SEVERITY_WARNING);
 
     return value;
   }
@@ -933,14 +934,14 @@ export class IbisParser extends IBIS_BASE {
     const str = this.readWord();
 
     if (str === '') {
-      this.Report('Failed to read a word.', RPT_SEVERITY_WARNING);
+      this.Report(_('Failed to read a word.'), RPT_SEVERITY_WARNING);
       return null;
     }
 
     const { value, end } = strtol10(str);
 
     if (end !== str.length) {
-      this.Report('Number is not an integer', RPT_SEVERITY_WARNING);
+      this.Report(_('Number is not an integer'), RPT_SEVERITY_WARNING);
       return null;
     }
 
@@ -1012,7 +1013,7 @@ export class IbisParser extends IBIS_BASE {
     const d = this.char(index++);
 
     if (!COMMENT_CHARS.includes(d)) {
-      this.Report('New comment character is invalid.', RPT_SEVERITY_ERROR);
+      this.Report(_('New comment character is invalid.'), RPT_SEVERITY_ERROR);
     }
 
     let strChar = '';
@@ -1024,14 +1025,14 @@ export class IbisParser extends IBIS_BASE {
     }
 
     if (strChar !== '_char') {
-      this.Report('Invalid syntax. Should be |_char or &_char, etc...', RPT_SEVERITY_ERROR);
+      this.Report(_('Invalid syntax. Should be |_char or &_char, etc...'), RPT_SEVERITY_ERROR);
       return false;
     }
 
     while (isspace(c) && c !== '\n') c = this.char(index++);
 
     if (!isspace(c) && c !== d) {
-      this.Report('No extra argument was expected', RPT_SEVERITY_ERROR);
+      this.Report(_('No extra argument was expected'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -1147,7 +1148,10 @@ export class IbisParser extends IBIS_BASE {
         });
 
         if (file.m_submodels.has(submodel.m_name)) {
-          this.Report(`Submodel name is not unique: ${submodel.m_name}`, RPT_SEVERITY_ERROR);
+          this.Report(
+            `${_('Submodel name is not unique: ')}${submodel.m_name}`,
+            RPT_SEVERITY_ERROR,
+          );
           return false;
         }
 
@@ -1181,7 +1185,7 @@ export class IbisParser extends IBIS_BASE {
 
       default:
         this.Report(
-          `Unknown keyword in ${CONTEXT_NAMES[this.m_context] ?? '???'} context: ${aKeyword}`,
+          `${_('Unknown keyword in ')}${CONTEXT_NAMES[this.m_context] ?? '???'}${_(' context: ')}${aKeyword}`,
           RPT_SEVERITY_ERROR,
         );
         return false;
@@ -1212,7 +1216,7 @@ export class IbisParser extends IBIS_BASE {
         case IBIS_PARSER_CONTEXT.ALGORITHMIC_MODEL:
           return this.parseAlgorithmicModel(keyword);
         default:
-          this.Report('Internal error: Bad parser context.', RPT_SEVERITY_ERROR);
+          this.Report(_('Internal error: Bad parser context.'), RPT_SEVERITY_ERROR);
           return false;
       }
     }
@@ -1224,7 +1228,7 @@ export class IbisParser extends IBIS_BASE {
     // No new keyword ? Then it is the continuation of the previous one !
     if (this.m_continue) return this.m_continue();
 
-    this.Report('Missing keyword.', RPT_SEVERITY_ERROR);
+    this.Report(_('Missing keyword.'), RPT_SEVERITY_ERROR);
     return false;
   }
 
@@ -1318,7 +1322,7 @@ export class IbisParser extends IBIS_BASE {
     if (fields.length !== 4 + aExtraArg) {
       if (fields.length === 0) return true;
 
-      this.Report('A [Package] line requires exactly 4 elements.', RPT_SEVERITY_ERROR);
+      this.Report(_('A [Package] line requires exactly 4 elements.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -1359,13 +1363,13 @@ export class IbisParser extends IBIS_BASE {
         else if (field === 'L_pin') pin.m_Lcol = i;
         else if (field === 'C_pin') pin.m_Ccol = i;
         else {
-          this.Report('Invalid field name in [Pin]', RPT_SEVERITY_ERROR);
+          this.Report(_('Invalid field name in [Pin]'), RPT_SEVERITY_ERROR);
           status = false;
         }
       }
 
       if (pin.m_Rcol === 0 || pin.m_Lcol === 0 || pin.m_Ccol === 0) {
-        this.Report('Missing argument in [Pin]', RPT_SEVERITY_ERROR);
+        this.Report(_('Missing argument in [Pin]'), RPT_SEVERITY_ERROR);
         status = false;
       }
     }
@@ -1395,7 +1399,7 @@ export class IbisParser extends IBIS_BASE {
     if (fields.length !== 3) {
       if (pin.m_Rcol === 0 || pin.m_Lcol === 0 || pin.m_Ccol === 0) {
         // Did we just try to go from a 3 column table to a 6 ?
-        this.Report('Invalid pin entry: 6 values from a table with only 3.', RPT_SEVERITY_ERROR);
+        this.Report(_('Invalid pin entry: 6 values from a table with only 3.'), RPT_SEVERITY_ERROR);
         return false;
       }
 
@@ -1404,7 +1408,7 @@ export class IbisParser extends IBIS_BASE {
       );
 
       if (values.some(({ invalid }) => invalid)) {
-        this.Report("Can't read a R, L or C value for a pin.", RPT_SEVERITY_ERROR);
+        this.Report(_("Can't read a R, L or C value for a pin."), RPT_SEVERITY_ERROR);
         return false;
       }
 
@@ -1423,7 +1427,7 @@ export class IbisParser extends IBIS_BASE {
     const fields = this.readTableLine();
 
     if (fields.length > 6 || fields.length < 3) {
-      this.Report('Wrong number of columns for pin mapping.', RPT_SEVERITY_ERROR);
+      this.Report(_('Wrong number of columns for pin mapping.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -1445,7 +1449,7 @@ export class IbisParser extends IBIS_BASE {
     const pinB = this.readWord();
 
     if (pinB === '') {
-      this.Report('Incorrect inv_pin name', RPT_SEVERITY_ERROR);
+      this.Report(_('Incorrect inv_pin name'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -1462,7 +1466,7 @@ export class IbisParser extends IBIS_BASE {
     const fields = this.readTableLine();
 
     if (fields.length < 3) {
-      this.Report('Wrong number of columns for series pin mapping.', RPT_SEVERITY_WARNING);
+      this.Report(_('Wrong number of columns for series pin mapping.'), RPT_SEVERITY_WARNING);
       return true;
     }
 
@@ -1569,7 +1573,9 @@ export class IbisParser extends IBIS_BASE {
       }
 
       this.Report(
-        name === '' ? 'Internal Error while reading model_type' : `Unknown Model_type ${name}`,
+        name === ''
+          ? _('Internal Error while reading model_type')
+          : `${_('Unknown Model_type ')}${name}`,
         RPT_SEVERITY_ERROR,
       );
       return false;
@@ -1582,7 +1588,9 @@ export class IbisParser extends IBIS_BASE {
       else if (name === 'Active-Low') model.m_enable = IBIS_MODEL_ENABLE.ACTIVE_LOW;
       else {
         this.Report(
-          name === '' ? 'Internal Error while reading Enable' : `Unknown Enable: ${name}`,
+          name === ''
+            ? _('Internal Error while reading Enable')
+            : `${_('Unknown Enable: ')}${name}`,
           RPT_SEVERITY_ERROR,
         );
         return false;
@@ -1598,7 +1606,9 @@ export class IbisParser extends IBIS_BASE {
       else if (name === 'Non-Inverting') model.m_polarity = IBIS_MODEL_POLARITY.NON_INVERTING;
       else {
         this.Report(
-          name === '' ? 'Internal Error while reading Enable' : `Unknown polarity ${name}`,
+          name === ''
+            ? _('Internal Error while reading Enable')
+            : `${_('Unknown polarity ')}${name}`,
           RPT_SEVERITY_ERROR,
         );
         return false;
@@ -1632,7 +1642,7 @@ export class IbisParser extends IBIS_BASE {
     const str = this.readWord();
 
     if (str === '') {
-      this.Report('The submodel mode is missing.');
+      this.Report(_('The submodel mode is missing.'));
       return false;
     }
 
@@ -1643,7 +1653,7 @@ export class IbisParser extends IBIS_BASE {
     ]).get(str);
 
     if (m_mode === undefined) {
-      this.Report(`${str} is not a recognised submodel mode.`, RPT_SEVERITY_WARNING);
+      this.Report(`${str}${_(' is not a recognised submodel mode.')}`, RPT_SEVERITY_WARNING);
       return false;
     }
 
@@ -1700,7 +1710,7 @@ export class IbisParser extends IBIS_BASE {
         return this.readTypMinMaxValue(submodel.m_VtriggerF);
       default:
         this.Report(
-          `${subparam} is not a recognised Submodel Spec subparameter.`,
+          `${subparam}${_(' is not a recognised Submodel Spec subparameter.')}`,
           RPT_SEVERITY_ERROR,
         );
         return false;
@@ -1711,7 +1721,10 @@ export class IbisParser extends IBIS_BASE {
     const subparam = this.readWord();
 
     if (subparam !== 'Submodel_type') {
-      this.Report(`${subparam} is not a recognised Submodel subparameter.`, RPT_SEVERITY_ERROR);
+      this.Report(
+        `${subparam}${_(' is not a recognised Submodel subparameter.')}`,
+        RPT_SEVERITY_ERROR,
+      );
       return false;
     }
 
@@ -1725,8 +1738,8 @@ export class IbisParser extends IBIS_BASE {
     if (type === undefined) {
       this.Report(
         name === ''
-          ? 'The Submodel_type value is missing.'
-          : `${name} is not a recognised submodel type.`,
+          ? _('The Submodel_type value is missing.')
+          : `${name}${_(' is not a recognised submodel type.')}`,
         RPT_SEVERITY_ERROR,
       );
       return false;
@@ -1774,7 +1787,7 @@ export class IbisParser extends IBIS_BASE {
     if (typ) aDest.Set(IBIS_CORNER.TYP, typ);
 
     if (!typ || typ.invalid) {
-      this.Report('Typ-Min-Max Values requires at least Typ.', RPT_SEVERITY_ERROR);
+      this.Report(_('Typ-Min-Max Values requires at least Typ.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -1833,7 +1846,7 @@ export class IbisParser extends IBIS_BASE {
       case 'dV/dt_f':
         return this.readRampdvdt(aRamp.m_falling);
       default:
-        this.Report('Invalid ramp data', RPT_SEVERITY_ERROR);
+        this.Report(_('Invalid ramp data'), RPT_SEVERITY_ERROR);
         return false;
     }
   }
@@ -1968,8 +1981,8 @@ export class IbisParser extends IBIS_BASE {
 
     this.Report(
       name === ''
-        ? 'Missing pin name/number for matrix row.'
-        : 'Invalid pin name/number in matrix row.',
+        ? _('Missing pin name/number for matrix row.')
+        : _('Invalid pin name/number in matrix row.'),
     );
     return null;
   }
@@ -1981,7 +1994,7 @@ export class IbisParser extends IBIS_BASE {
     const str = this.readWord();
 
     if (str === '') {
-      this.Report('The matrix type is missing.', RPT_SEVERITY_ERROR);
+      this.Report(_('The matrix type is missing.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -2019,7 +2032,7 @@ export class IbisParser extends IBIS_BASE {
     const matrix = this.m_currentMatrix;
 
     if (!matrix || matrix.m_type !== IBIS_MATRIX_TYPE.BANDED || matrix.m_cols > 0) {
-      this.Report('Unexpected [Bandwidth] keyword.', RPT_SEVERITY_ERROR);
+      this.Report(_('Unexpected [Bandwidth] keyword.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -2028,7 +2041,7 @@ export class IbisParser extends IBIS_BASE {
     if (bandwidth === null) return false;
 
     if (bandwidth < 0) {
-      this.Report('Matrix bandwidth must be >= 0.', RPT_SEVERITY_ERROR);
+      this.Report(_('Matrix bandwidth must be >= 0.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -2040,7 +2053,7 @@ export class IbisParser extends IBIS_BASE {
     const matrix = this.m_currentMatrix;
 
     if (!matrix || matrix.m_rows < 0) {
-      this.Report('Unexpected [Row] keyword.', RPT_SEVERITY_ERROR);
+      this.Report(_('Unexpected [Row] keyword.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -2060,7 +2073,7 @@ export class IbisParser extends IBIS_BASE {
   private readMatrixBandedOrFull(aMatrix: IBIS_MATRIX): boolean {
     for (const field of this.readTableLine()) {
       if (this.m_currentMatrixCol >= aMatrix.m_cols) {
-        this.Report('Too much data for this matrix row.', RPT_SEVERITY_ERROR);
+        this.Report(_('Too much data for this matrix row.'), RPT_SEVERITY_ERROR);
         return false;
       }
 
@@ -2078,7 +2091,7 @@ export class IbisParser extends IBIS_BASE {
     const col = this.readMatrixPinIndex();
 
     if (col === null) {
-      this.Report('Failed to read a matrix pin name.', RPT_SEVERITY_ERROR);
+      this.Report(_('Failed to read a matrix pin name.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
@@ -2089,12 +2102,12 @@ export class IbisParser extends IBIS_BASE {
 
   private storeMatrixElement(aMatrix: IBIS_MATRIX, aIndex: number, aValue: IBIS_NUMBER): boolean {
     if (aValue.invalid) {
-      this.Report('Failed to read a matrix element.', RPT_SEVERITY_ERROR);
+      this.Report(_('Failed to read a matrix element.'), RPT_SEVERITY_ERROR);
       return false;
     }
 
     if (aIndex >= aMatrix.m_data.length) {
-      this.Report('Element location is outside the matrix.', RPT_SEVERITY_ERROR);
+      this.Report(_('Element location is outside the matrix.'), RPT_SEVERITY_ERROR);
       return false;
     }
 

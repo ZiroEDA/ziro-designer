@@ -38,7 +38,7 @@ import { useModalEscape } from '@ziroeda/common/dialog_shim.js';
 import '../ui/file_chooser.css';
 import { fileExtension, fileTypeLabel } from './file_types.js';
 import type { ChooserFilter, ChooserPlace } from './chooser_types.js';
-import type { Entry, FileSystem } from './filesystem.js';
+import { type Entry, type FileSystem, FsError, FsErrorCode } from './filesystem.js';
 import { formatModified, formatSize } from './format.js';
 import { ROOT, ancestors, basename, isValidName, join } from './path.js';
 import { MessageDialogYesNo } from '@ziroeda/common/dialogs/dialog_message.js';
@@ -386,11 +386,22 @@ export function FileChooser({
         setEntries(await activeFs.list(at));
         setError(null);
       } catch (e) {
+        // A default folder that is not there (a demo is in no account folder): GTK opens on its
+        // own default rather than on an error.
+        if (
+          at !== ROOT &&
+          at === initialPath &&
+          e instanceof FsError &&
+          e.code === FsErrorCode.NOT_FOUND
+        ) {
+          setDir(ROOT);
+          return;
+        }
         setEntries([]);
         setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [activeFs],
+    [activeFs, initialPath],
   );
 
   useEffect(() => {

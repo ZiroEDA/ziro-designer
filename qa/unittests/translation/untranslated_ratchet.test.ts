@@ -60,8 +60,9 @@ const FRAMES: Record<string, number> = {
   // string-literal type ('mm' as EdaUnits), and ~320 spellings KiCad marks in one place and
   // not another, which need reading one at a time.
   common: 1013,
-  // 4215 -> 1337 (stage 2), the same way.
-  eeschema: 1337,
+  // 4215 -> 1337 (stage 2), the same way. 1286 with the simulator, whose own are data: SPICE
+  // tokens, units and model names.
+  eeschema: 1286,
   // 7613 -> 2030 (stage 2), the same way.
   pcbnew: 2030,
   // The tools, the same way (stage 2): 433 -> 128, 192 -> 52, 343 -> 127, 70 -> 19,

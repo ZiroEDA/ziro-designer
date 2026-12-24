@@ -65,11 +65,12 @@ export interface OpenFileDialogProps {
    */
   multiple?: boolean;
   /**
-   * Rendered beside the buttons. Omitted, the dialog puts its own
-   * "Open from Computer..." there: the disk upstream's wxFileDialog browses,
-   * which a page reaches only through the browser's own picker.
+   * `wxFileDialogCustomizeHook`'s controls, beside the dialog's own "Open from Computer...": the
+   * disk upstream's wxFileDialog browses, which a page reaches only through the browser's picker.
    */
   extra?: JSX.Element;
+  /** The caller's own way in from the computer, in that button's place. */
+  computerButton?: JSX.Element;
   /** `wxFileDialog`'s title. */
   title?: string;
   /** The affirmative button. `Open` unless the caller is appending. */
@@ -82,6 +83,7 @@ export function OpenFileDialog({
   kind,
   multiple = false,
   extra,
+  computerButton,
   onDone,
   title = 'Open',
   accept = 'Open',
@@ -193,7 +195,12 @@ export function OpenFileDialog({
       {...(initialPath === undefined ? {} : { initialPath })}
       {...(filters === undefined ? {} : { filters })}
       multiple={multiple}
-      extra={extra ?? fromComputer}
+      extra={
+        <>
+          {extra}
+          {computerButton ?? fromComputer}
+        </>
+      }
       onAccept={(path, rest) => readAndDone(fs, path, rest)}
       onCancel={() => onDone(null)}
     />

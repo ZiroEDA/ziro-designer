@@ -12,6 +12,8 @@ import { DIALOG_SIM_MODEL, PARAM_COLUMN } from '@ziroeda/eeschema/dialogs/dialog
 import { SCH_FIELD } from '@ziroeda/eeschema/sch_field.js';
 import { SCH_SYMBOL } from '@ziroeda/eeschema/sch_symbol.js';
 import type { SCHEMATIC } from '@ziroeda/eeschema/schematic.js';
+import { IsPickedFilePath, wxFileDialogGetPath } from '@ziroeda/wx/filedlg.js';
+import { MEMORY_FILESYSTEM, wxMountFileSystem, wxReadFileSync } from '@ziroeda/wx/filefn.js';
 import type { wxPGProperty } from '@ziroeda/wx/propgrid.js';
 import { describe, expect, it } from 'vitest';
 import { loadIbisProject, loadSpiceProject, mountSpiceProjects } from './sim/spice_fixture.js';
@@ -318,5 +320,58 @@ describe('an IBIS component', () => {
     expect(dlg.IsIbisLoaded()).toBe(false);
     expect(dlg.m_modelFilter.IsEnabled()).toBe(true);
     expect(dlg.m_waveformChoice.GetCount()).toBe(0);
+  });
+});
+
+describe('a model file off the computer', () => {
+  const MODEL = '.model MYDIODE D(IS=1n)\n';
+  const pick = (aName: string, aText: string) =>
+    wxFileDialogGetPath({
+      path: aName,
+      text: aText,
+      bytes: new TextEncoder().encode(aText),
+      rest: [],
+    });
+
+  /** The dialog in a project folder that can be written, holding `held.lib`. */
+  const inProject = () => {
+    const dlg = open(rectifier(), 'D1');
+    const fs = new MEMORY_FILESYSTEM();
+
+    fs.Write('held.lib', new TextEncoder().encode(MODEL));
+    const unmount = wxMountFileSystem('/mine', fs);
+    const project = { GetProjectPath: () => '/mine/' };
+    const real = dlg.m_frame.Prj();
+
+    dlg.m_frame.Prj = () =>
+      new Proxy(real, {
+        get: (t, k) => (k in project ? project.GetProjectPath : Reflect.get(t, k)),
+      });
+    return { dlg, unmount };
+  };
+
+  it('is copied into the project, which the field then names', () => {
+    const { dlg, unmount } = inProject();
+    const path = pick('mine.lib', MODEL);
+
+    expect(IsPickedFilePath(path)).toBe(true);
+    dlg.OnLibraryBrowsed(path, false);
+    expect(dlg.m_libraryPathText.GetValue()).toBe('mine.lib');
+    expect(new TextDecoder().decode(wxReadFileSync('/mine/mine.lib')!)).toBe(MODEL);
+    expect(dlg.BrowsePath()).toBe('/mine/');
+    unmount();
+  });
+
+  it('never replaces a different file of its name, and takes the same one', () => {
+    const { dlg, unmount } = inProject();
+
+    dlg.OnLibraryBrowsed(pick('held.lib', '.model OTHER D\n'), false);
+    expect(dlg.m_infoBar).toBe("The project already has a different 'held.lib'.");
+    expect(dlg.m_libraryPathText.GetValue()).toBe('diode.lib');
+    expect(new TextDecoder().decode(wxReadFileSync('/mine/held.lib')!)).toBe(MODEL);
+
+    dlg.OnLibraryBrowsed(pick('held.lib', MODEL), false);
+    expect(dlg.m_libraryPathText.GetValue()).toBe('held.lib');
+    unmount();
   });
 });

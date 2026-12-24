@@ -19,7 +19,12 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import type { Entry, FileSystem } from '@ziroeda/designer/src/fs/filesystem.js';
+import {
+  type Entry,
+  type FileSystem,
+  FsError,
+  FsErrorCode,
+} from '@ziroeda/designer/src/fs/filesystem.js';
 
 /** The account root as the store hands it back: the four, and two projects. */
 const ROOT: Entry[] = [
@@ -33,6 +38,7 @@ const ROOT: Entry[] = [
 
 const fakeStore = (): FileSystem => ({
   async list(dir: string) {
+    if (dir === '/gone') throw new FsError(FsErrorCode.NOT_FOUND, dir);
     return dir === '/' ? ROOT : [];
   },
   async stat() {
@@ -73,5 +79,20 @@ describe('the root of a file dialog', () => {
   it('shows the projects and not the shared folders, saving', async () => {
     render(<SaveAsDialog initialName="" onDone={() => {}} />);
     expect(await rows()).toStrictEqual(['ACtoDCconverter', 'demo']);
+  });
+});
+
+describe('the open dialog', () => {
+  it('opens on the root when its default folder is not there', async () => {
+    render(<OpenFileDialog initialPath="/gone" onDone={() => {}} />);
+    expect(await rows()).toStrictEqual(['ACtoDCconverter', 'demo']);
+    expect(screen.queryByText(/NOT_FOUND/)).toBeNull();
+  });
+
+  it("keeps the way in from the computer beside a caller's own controls", async () => {
+    render(<OpenFileDialog extra={<span>Embed file</span>} onDone={() => {}} />);
+    await rows();
+    expect(screen.getByText('Embed file')).toBeTruthy();
+    expect(screen.getByText('Open from Computer...')).toBeTruthy();
   });
 });

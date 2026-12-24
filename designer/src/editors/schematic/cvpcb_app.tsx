@@ -57,11 +57,14 @@ export function useCvpcbApp(): CVPCB_APP {
       LibraryLoadingPanel: ({ label }) => <LibraryLoadingPanel kind="footprints" label={label} />,
       DialogFpLibTable: (props) => <DialogFpLibTable {...props} />,
       Preferences: (onClose) => <PreferencesDialog onClose={onClose} />,
-      // `extra` is `CVPCB_APP`'s narrower `ReactNode`; the only caller
+      // `computerButton` is `CVPCB_APP`'s narrower `ReactNode`; the only caller
       // (Manage Footprint Association Files' Add) always hands over one real
       // element, which is all designer's own `OpenFileDialogProps` accepts.
       OpenFileDialog: (props) => (
-        <OpenFileDialog {...props} extra={props.extra as JSX.Element | undefined} />
+        <OpenFileDialog
+          {...props}
+          computerButton={props.computerButton as JSX.Element | undefined}
+        />
       ),
 
       Viewer3DFrame: (props) => <Viewer3DFrame {...props} board={{ k: props.board }} />,

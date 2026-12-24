@@ -89,7 +89,7 @@ export interface CvpcbEquFilesApp {
     accept: string;
     multiple?: boolean;
     filters?: readonly ChooserFilter[];
-    extra?: ReactNode;
+    computerButton?: ReactNode;
     onDone: (file: OpenedFile | null) => void;
   }): ReactNode;
 }
@@ -277,7 +277,7 @@ export function DialogConfigEquFiles({
           accept: _('Add'),
           multiple: true,
           filters: [equFileWildcard()],
-          extra: (
+          computerButton: (
             <Button
               label={_('Add from Computer...')}
               onClick={() => {
