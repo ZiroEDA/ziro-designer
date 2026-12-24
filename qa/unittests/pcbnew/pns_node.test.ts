@@ -1277,6 +1277,10 @@ describe('rewind', () => {
       node.removeItem(a);
       node.addItem(seg({ x: 0, y: 0 }, { x: 0, y: 300 + i }));
 
+      const passing = seg({ x: 0, y: 0 }, { x: 900, y: 900 });
+      node.addItem(passing);
+      node.removeItem(passing);
+
       const branch = node.branch();
       branch.removeItem(v);
       branch.removeItem(b);
