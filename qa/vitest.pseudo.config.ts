@@ -34,6 +34,8 @@ export default mergeConfig(
         // GetErrorMessage( true ) and GetItemDescription, both translated. kicad-cli's English
         // report cannot be its oracle in another language.
         'unittests/eeschema/erc/erc_oracle.test.ts',
+        // The simulator's plot on screen, no file: its axes are named in the interface language.
+        'unittests/eeschema/sim/sim_plot_tab.test.ts',
       ],
     },
   }),
