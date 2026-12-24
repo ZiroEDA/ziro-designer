@@ -72,6 +72,7 @@ import {
   type Layer3dOptions,
 } from './board_3d_layers.js';
 import { pcbLayerOfFlag, type Layer3dFlag } from './viewer3d_appearance.js';
+import { yieldToEventLoop } from '@ziroeda/common/yield_to_event_loop.js';
 import { Board3dLayersJobAvailable, RunBoard3dLayersJob } from './board_3d_layers_job.js';
 import {
   DELTA_MOVE_STEP_FACTOR,
@@ -1351,6 +1352,9 @@ export function mount3DViewer(
         if (tris) TRIANGLES.set(poly, tris);
       }
     });
+    // Unpacking the job's answer is a long task of its own, and building the scene from it is
+    // another: input and frames run between them, not after both.
+    await yieldToEventLoop();
     reloadsPending++;
     return { built: result.built, startReloadTime };
   };
