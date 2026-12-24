@@ -26,6 +26,7 @@ import type { ToolEntry } from '@ziroeda/common/tool/action_toolbar_types.js';
 import type { FootprintIndexLibrary } from '../footprint_info_impl.js';
 import type { FOOTPRINT, FP_3DMODEL } from '../footprint.js';
 import type { BOARD } from '../board.js';
+import type { PCB_EDIT_FRAME } from '../pcb_edit_frame.js';
 import type { DRC_JOB_LIBRARY_SOURCE } from './drc_job_libraries.js';
 import type { NetClassAssignmentLike } from '@ziroeda/common/netclass_resolve.js';
 
@@ -79,6 +80,12 @@ export interface WindowGridCursorPrefsLike {
   snap: 0 | 1 | 2;
   crosshair: 'small' | 'full' | '45';
   always_show_cursor: boolean;
+}
+
+/** [ours] What the program's own widget at the end of the top toolbar is given. */
+export interface PcbnewToolbarExtraProps {
+  frame: () => PCB_EDIT_FRAME | null;
+  fileName: string;
 }
 
 export interface PCBNEW_APP {
@@ -135,6 +142,9 @@ export interface PCBNEW_APP {
 
   // ----- toolbars ------------------------------------------------------
   useToolbarEntries(app: 'pcbnew', loc: ToolbarLoc, defaults: ToolbarDefaults): ToolEntry[];
+
+  /** [ours] A widget of the program's own after KiCad's buttons on the top toolbar. */
+  TopToolbarExtra?: (props: PcbnewToolbarExtraProps) => ReactNode;
 
   // ----- footprint libraries / 3D cache ------------------------------------
   loadFootprintIndex(): Promise<FootprintIndexLibrary[]>;

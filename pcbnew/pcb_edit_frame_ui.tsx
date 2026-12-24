@@ -1211,6 +1211,7 @@ export function PcbEditor({
     preloadBoardLibraries,
     cleanup3dCache,
     EMPTY_PCB,
+    TopToolbarExtra,
   } = app;
   /**
    * `EDA_BASE_FRAME::RecreateToolbars` (`common/eda_base_frame.cpp:1728-1843`):
@@ -7093,6 +7094,11 @@ export function PcbEditor({
         orientation="horizontal"
         disabledIds={withSaveEnablement(topDisabled, dirty)}
         onActivate={onTopAction}
+        trailing={
+          TopToolbarExtra && (
+            <TopToolbarExtra frame={() => frameRef.current} fileName={fileName ?? ''} />
+          )
+        }
         controls={{
           /**
            * `UpdateVariantSelectionCtrl` (`toolbars_pcb_editor.cpp:503`) fills

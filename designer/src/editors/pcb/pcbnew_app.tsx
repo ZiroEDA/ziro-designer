@@ -19,6 +19,8 @@ import { PcbEditor } from '@ziroeda/pcbnew/pcb_edit_frame_ui.js';
 import { PreferencesDialog } from '../../dialogs/PreferencesDialog.js';
 import { HomeLink } from '../../ui/HomeLink.js';
 import { SaveAsDialog } from '../../fs/SaveAsDialog.js';
+import { FAB_QUOTE_URL } from '../../order/fab_quotes.js';
+import { OrderPcbButton } from '../../order/order_pcb_button.js';
 import { FootprintChooserFrame } from './dialogs/footprint_chooser_frame.js';
 import { Viewer3DFrame, type Viewer3DFrameProps } from './Viewer3DFrame.js';
 import { FootprintModelPreview3D } from './widgets/footprint_model_preview_3d.js';
@@ -101,6 +103,8 @@ export function usePcbnewApp(): PCBNEW_APP {
       userThemes,
 
       useToolbarEntries,
+      // Without a quote service there is nothing to order from: a self-hosted build has no button.
+      ...(FAB_QUOTE_URL ? { TopToolbarExtra: OrderPcbButton } : {}),
 
       loadFootprintIndex: footprintChooserIndex,
       loadFootprint: loadLibraryFootprint,
