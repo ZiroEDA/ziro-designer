@@ -22,7 +22,7 @@ import {
 } from '@ziroeda/common/tool/tool_event.js';
 import { SYNC_HANDLER } from '@ziroeda/common/tool/tool_interactive.js';
 import { ITEM_PICKER, PICKED_ITEMS_LIST, UNDO_REDO } from '@ziroeda/common/undo_redo_container.js';
-import { VIEW_UPDATE_FLAGS } from '@ziroeda/common/view/view_item.js';
+import { type VIEW_ITEM, VIEW_UPDATE_FLAGS } from '@ziroeda/common/view/view_item.js';
 import { wxID_CANCEL, wxID_OK } from '@ziroeda/wx/menu.js';
 import { updateEeschemaSettings } from '../eeschema_settings.js';
 import { SCH_COMMIT } from '../sch_commit.js';
@@ -87,7 +87,7 @@ import { FRAME_T } from '@ziroeda/common/frame_type.js';
 import { applyMixins } from '@ziroeda/core/mixins.js';
 import { SCH_ASSIGN_FOOTPRINTS_MIXIN } from './assign_footprints.js';
 import type { EDA_ITEM } from '@ziroeda/common/eda_item.js';
-import { EDA_TEXT } from '@ziroeda/common/eda_text.js';
+import { asEdaText, EDA_TEXT } from '@ziroeda/common/eda_text.js';
 import { KICURSOR } from '@ziroeda/common/gal/cursors.js';
 import { NET_SETTINGS } from '@ziroeda/common/project/net_settings.js';
 import { FIELD_T } from '@ziroeda/common/template_fieldnames.js';
@@ -599,6 +599,44 @@ export class SCH_EDITOR_CONTROL extends SCH_TOOL_BASE<SCH_EDIT_FRAME> {
     });
 
     this.m_toolMgr!.RunAction(ACTIONS.pickerTool, aEvent);
+
+    return 0;
+  }
+
+  MarkSimExclusions(_aEvent: TOOL_EVENT): number {
+    const sheetPath = this.m_frame!.GetCurrentSheet();
+    const variant = this.m_frame!.Schematic().GetCurrentVariant();
+
+    updateEeschemaSettings((cfg) => {
+      cfg.appearance.mark_sim_exclusions = !cfg.appearance.mark_sim_exclusions;
+    });
+
+    this.getView()!.UpdateAllItemsConditionally((aItem: VIEW_ITEM): number => {
+      let flags = 0;
+
+      const invalidateTextVars = (aText: unknown): void => {
+        const text = asEdaText(aText);
+
+        if (text?.HasTextVars()) {
+          text.ClearRenderCache();
+          text.ClearBoundingBoxCache();
+          flags |= VIEW_UPDATE_FLAGS.GEOMETRY | VIEW_UPDATE_FLAGS.REPAINT;
+        }
+      };
+
+      if (aItem instanceof SCH_ITEM) {
+        aItem.RunOnChildren(invalidateTextVars, RECURSE_MODE.NO_RECURSE);
+
+        if (aItem.GetExcludedFromSim(sheetPath, variant))
+          flags |= VIEW_UPDATE_FLAGS.GEOMETRY | VIEW_UPDATE_FLAGS.REPAINT;
+      }
+
+      invalidateTextVars(aItem);
+
+      return flags;
+    });
+
+    this.m_frame!.GetCanvas()!.Refresh();
 
     return 0;
   }
@@ -2793,7 +2831,8 @@ export class SCH_EDITOR_CONTROL extends SCH_TOOL_BASE<SCH_EDIT_FRAME> {
     this.Go(this.ImportFPAssignments, SCH_ACTIONS.importFPAssignments.MakeEvent());
 
     // Not ported yet, in KiCad's order:
-    // ImportNonKicadSchematic, DrawSheetOnClipboard, MarkSimExclusions.
+    // ImportNonKicadSchematic, DrawSheetOnClipboard.
+    this.Go(SYNC_HANDLER(this.MarkSimExclusions), SCH_ACTIONS.markSimExclusions.MakeEvent());
     this.Go(SYNC_HANDLER(this.SimProbe), SCH_ACTIONS.simProbe.MakeEvent());
     this.Go(SYNC_HANDLER(this.SimTune), SCH_ACTIONS.simTune.MakeEvent());
     this.Go(SYNC_HANDLER(this.ToggleOPVoltages), SCH_ACTIONS.toggleOPVoltages.MakeEvent());

@@ -164,7 +164,7 @@ export class wxComboBox extends wxChoice {
     return this.m_value;
   }
 
-  /** What typing does too: GTK's active row is gone as soon as the entry is edited. */
+  /** What typing does too: a row is selected only while the entry says exactly that. */
   SetValue(aValue: string): void {
     super.SetSelection(this.FindString(aValue));
     this.m_value = aValue;

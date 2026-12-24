@@ -234,7 +234,7 @@ export function buildMenus(h: MenuHandlers, checks: MenuChecks = {}): Menu[] {
         stubChk(_('Show ERC Errors')),
         stubChk(_('Show ERC Warnings')),
         stubChk(_('Show ERC Exclusions')),
-        stubChk(_('Mark items excluded from simulation')),
+        chk(_('Mark items excluded from simulation'), 'markSimExclusions'),
         chk(_('Show OP Voltages'), 'toggleOPVoltages'),
         chk(_('Show OP Currents'), 'toggleOPCurrents'),
         stubChk(_('Show Pin Alternate Icons')),

@@ -2035,6 +2035,13 @@ export function App(): JSX.Element {
     },
     [flushSaves, openWindows, windowLayout, view],
   );
+  /** The schematic, closed once the simulator it was asked to close first is gone. */
+  const [closeNext, setCloseNext] = useState<WindowKind | null>(null);
+  useEffect(() => {
+    if (!closeNext || simMounted) return;
+    setCloseNext(null);
+    closeWindow(closeNext);
+  }, [closeNext, simMounted, closeWindow]);
   const onSimulatorFrame = useCallback((aFrame: SIMULATOR_FRAME | null) => {
     simFrameRef.current = aFrame;
   }, []);
@@ -2556,6 +2563,11 @@ export function App(): JSX.Element {
             if (aKind === 'simulator' && simFrameRef.current) {
               showWindow(aKind);
               void simFrameRef.current.Close();
+            } else if (aKind === 'schematic' && simFrameRef.current) {
+              // `Kiway().PlayerClose( FRAME_SIMULATOR, false )`: can close the simulator?
+              void simFrameRef.current.Close().then((aClosed) => {
+                if (aClosed) setCloseNext(aKind);
+              });
             } else closeWindow(aKind);
           }}
           onPick={pickWindow}

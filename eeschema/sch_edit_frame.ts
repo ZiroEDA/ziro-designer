@@ -13,7 +13,11 @@
  * live items: the frame methods `SCH_COMMIT` and `schematic_undo_redo.ts`
  * (`SCH_UNDO_REDO_MIXIN`, mixed in below) need.
  */
-import { eeschemaKifaceSettings, storeEeschemaKifaceSettings } from './eeschema_settings.js';
+import {
+  currentEeschemaSettings,
+  eeschemaKifaceSettings,
+  storeEeschemaKifaceSettings,
+} from './eeschema_settings.js';
 import { IsOK } from '@ziroeda/common/confirm.js';
 import { IS_MOVING, SKIP_STRUCT, STRUCT_DELETED } from '@ziroeda/common/eda_item_flags.js';
 import { IsPointOnSegment } from '@ziroeda/kimath/src/trigo.js';
@@ -60,7 +64,10 @@ export type FILEDLG_HOOK =
   | FILEDLG_HOOK_NEW_LIBRARY
   | FILEDLG_IMPORT_SHEET_CONTENTS;
 import { PosixPath } from './sch_io/kicad_sexpr/sch_io_kicad_sexpr.js';
-import { TEXTVARS_CHANGED } from '@ziroeda/common/tool/tools_holder.js';
+import {
+  TEXTVARS_CHANGED,
+  type TOOLS_HOLDER_INPUT_SETTINGS,
+} from '@ziroeda/common/tool/tools_holder.js';
 import { DIALOG_BOOK_REPORTER } from '@ziroeda/common/dialogs/dialog_book_reporter.js';
 import { SCH_NAVIGATE_TOOL } from './tools/sch_navigate_tool.js';
 import { SCH_POINT_EDITOR } from './tools/sch_point_editor.js';
@@ -820,6 +827,7 @@ export class SCH_EDIT_FRAME extends SCH_BASE_FRAME implements SCHEMATIC_HOLDER {
     // dangling state can also have changed if different units with different pin locations are
     // used
     screen.TestDanglingEnds();
+    this.RefreshOperatingPointDisplay();
 
     if (!screen.m_zoomInitialized) {
       this.initScreenZoom();
@@ -836,6 +844,21 @@ export class SCH_EDIT_FRAME extends SCH_BASE_FRAME implements SCHEMATIC_HOLDER {
     this.m_toolManager.ResetTools(RESET_REASON.MODEL_RELOAD);
 
     this.hooks.liveSheetChanged?.();
+  }
+
+  /** `SCH_EDIT_FRAME::CommonSettingsChanged` (sch_edit_frame.cpp:1979): the operating points. */
+  override CommonSettingsChanged(aFlags = 0, aInput?: TOOLS_HOLDER_INPUT_SETTINGS): void {
+    super.CommonSettingsChanged(aFlags, aInput);
+
+    const view = this.GetCanvas()?.GetView();
+
+    if (!view) return;
+
+    const { show_op_voltages, show_op_currents } = currentEeschemaSettings().appearance;
+    view.SetLayerVisible(SCH_LAYER_ID.LAYER_OP_VOLTAGES, show_op_voltages);
+    view.SetLayerVisible(SCH_LAYER_ID.LAYER_OP_CURRENTS, show_op_currents);
+
+    this.RefreshOperatingPointDisplay();
   }
 
   /** `SCH_EDIT_FRAME::GetScreenDesc` (sch_edit_frame.cpp:1054): the current sheet's name. */

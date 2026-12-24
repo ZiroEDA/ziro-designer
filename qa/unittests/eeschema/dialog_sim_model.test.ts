@@ -287,6 +287,7 @@ describe('an IBIS component', () => {
 
     expect(dlg.DifferentialShown()).toBe(true);
     expect(dlg.m_differentialCheckbox.GetValue()).toBe(true);
+    expect(dlg.curModel().GetPinCount()).toBe(3);
     dlg.TransferDataFromWindow();
     expect(field(dlg, 'Diff')).toBe('1');
 
@@ -301,9 +302,11 @@ describe('an IBIS component', () => {
     const dlg = open(loadIbisProject('ibis'), 'U4');
 
     dlg.m_pinCombobox.SetValue('1 - VCC');
+    expect(dlg.m_pinCombobox.GetSelection()).toBe(0);
     dlg.onPinComboboxTextEnter();
     expect(dlg.m_pinCombobox.GetSelection()).toBe(0);
     dlg.m_pinCombobox.SetValue('9');
+    expect(dlg.m_pinCombobox.GetSelection()).toBe(-1);
     dlg.onPinComboboxTextEnter();
     dlg.TransferDataFromWindow();
     expect(field(dlg, 'Pin')).toBeUndefined();

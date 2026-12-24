@@ -170,7 +170,6 @@ describe('no entry is silently inert', () => {
       'Show ERC Errors',
       'Show ERC Warnings',
       'Show ERC Exclusions',
-      'Mark items excluded from simulation',
       'Show Pin Alternate Icons',
       'Show Bus Syntax Help',
       'Compare Symbol with Library',

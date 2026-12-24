@@ -5160,7 +5160,7 @@ export function SchematicEditor({
         runLiveAction(attr);
         return;
       }
-      if (id === 'toggleOPVoltages' || id === 'toggleOPCurrents') {
+      if (id === 'markSimExclusions' || id === 'toggleOPVoltages' || id === 'toggleOPCurrents') {
         runLiveAction(SCH_ACTIONS[id]);
         return;
       }
@@ -5250,6 +5250,7 @@ export function SchematicEditor({
           // while the tool is running, the same condition the button uses.
           zoomTool: activeTool === 'zoomTool',
           toggleHiddenPins: es.appearance.show_hidden_pins,
+          markSimExclusions: es.appearance.mark_sim_exclusions,
           toggleOPVoltages: es.appearance.show_op_voltages,
           toggleOPCurrents: es.appearance.show_op_currents,
           toggleHiddenFields: es.appearance.show_hidden_fields,
