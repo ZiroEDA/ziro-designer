@@ -19,6 +19,12 @@ the engineering detail (3,700+ commits since 29 June 2026).
   spacing and amplitude while you draw, reshape a finished pattern by its handles, set a target
   length in its properties, or delete it to get the straight track back. Patterns from KiCad boards
   can be edited the same way.
+- **ZIRO Parts, a second tab in Choose Symbol.** Real parts by their part number, each with its
+  symbol, footprint and 3D model already linked, so placing one is all it takes. Search by value,
+  size or part number, or narrow the list by category; a part number opens the page where it is
+  sold. It starts with capacitors, drawn from their makers' datasheets, and grows from
+  there. KiCad's own libraries stay the first tab, unchanged, and the dialog opens on the tab you
+  used last.
 - **Simulate your circuit.** The Simulator, from KiCad, is on the schematic editor's toolbar and
   in the Inspect menu. It runs ngspice, the engine KiCad uses, inside your browser: operating
   point, DC, AC, transient, noise, S-parameter and the other analyses. Click a wire or a pin to
