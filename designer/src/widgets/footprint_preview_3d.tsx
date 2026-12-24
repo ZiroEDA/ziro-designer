@@ -12,14 +12,17 @@
  * two-layer stackup (panel_footprint_chooser.cpp:107-115) — with the selected
  * footprint loaded into it, through the same `mount3DViewer` the 3D viewer
  * frame uses, in its footprint-holder mode.
+ *
+ * One widget for every chooser that previews a footprint in 3D: the footprint chooser, and
+ * (ZIRO) Choose Symbol, whose right column draws the selected symbol's footprint here too.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import { BOARD, BOARD_USE } from '@ziroeda/pcbnew/board.js';
 import type { FOOTPRINT } from '@ziroeda/pcbnew/footprint.js';
 import type { Viewer3D } from '@ziroeda/3d-viewer/viewer3d_types.js';
-import { MODELS3D_HOST } from '../../../libraryHosts.js';
-import '../viewer3d_cache_shim.js';
+import { MODELS3D_HOST } from '../libraryHosts.js';
+import '../editors/pcb/viewer3d_cache_shim.js';
 
 /**
  * The panel's `dummyBoard` as a file: `SetBoardThickness( 1.6 )`, front and
@@ -96,7 +99,17 @@ export function FootprintPreview3D({ board }: FootprintPreview3DProps): JSX.Elem
     void import('@ziroeda/3d-viewer/pcb3d.js').then(({ mount3DViewer }) => {
       if (cancelled) return;
       try {
-        viewer = mount3DViewer(el, board, [], undefined, { footprintHolder: true }, MODELS3D_HOST);
+        // No project files: an empty list would still mount the project's directory, read-only
+        // and empty, over the editor's own mount for as long as the preview lives - and a
+        // download into the project from the same dialog could not create its folder.
+        viewer = mount3DViewer(
+          el,
+          board,
+          undefined,
+          undefined,
+          { footprintHolder: true },
+          MODELS3D_HOST,
+        );
       } catch {
         viewer = null;
       }

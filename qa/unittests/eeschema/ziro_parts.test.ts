@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ZiroEDA and contributors.
+/**
+ * ZIRO_PARTS_SOURCE (eeschema/widgets/ziro_parts.ts): the ZIRO Parts tab's catalogue, its
+ * previews read from a part's files, and a part downloaded into a project that has no library
+ * tables yet, through KiCad's REMOTE_SYMBOL_IMPORT_JOB.
+ */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { LIB_ID } from '@ziroeda/common/lib_id.js';
+import { PGM_BASE, Pgm, SETTINGS_MANAGER, SetPgm } from '@ziroeda/common/pgm_base.js';
+import { ZIRO_PARTS_SOURCE, type ZIRO_PART } from '@ziroeda/eeschema/widgets/ziro_parts.js';
+import { MEMORY_FILESYSTEM, wxMountFileSystem, wxReadFileSync } from '@ziroeda/wx/filefn.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { schFrame } from './support/sch_tool_harness.js';
+
+const R = readFileSync(resolve(__dirname, '../../data/R.kicad_sym'), 'utf8');
+const FP =
+  '(footprint "R_0603" (version 20241229) (generator "pcbnew") (layer "F.Cu") (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu")) (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu")))\n';
+const BASE = 'http://localhost:9999';
+const size = (t: string) => new TextEncoder().encode(t).length;
+const sha = (t: string) => createHash('sha256').update(t).digest('hex');
+
+const PART: ZIRO_PART = {
+  zid: 'Z1',
+  mpn: 'R',
+  maker: 'Maker',
+  value: '10k',
+  current: '',
+  dcr: '',
+  tol: '1%',
+  size: '0603',
+  price: 1,
+  category: 'resistors',
+  sub: 'chip',
+  footprint: 'R_0603',
+  description: 'Resistor',
+  datasheet: '/datasheets/Z1.pdf',
+};
+
+/** What the provider serves; the manifest's download URLs are site-relative, as ours are. */
+const files: Record<string, { body: string; type: string }> = {
+  '/.well-known/kicad-remote-provider': {
+    type: 'application/json',
+    body: JSON.stringify({
+      provider_name: 'Test',
+      provider_version: '1',
+      api_base_url: BASE,
+      panel_url: `${BASE}/panel`,
+      allow_insecure_localhost: true,
+      auth: { type: 'none' },
+      capabilities: {
+        web_ui_v1: true,
+        parts_v1: true,
+        direct_downloads_v1: true,
+        inline_payloads_v1: false,
+      },
+      max_download_bytes: 1000000,
+      supported_asset_types: ['symbol', 'footprint'],
+      parts: { endpoint_template: '/parts/{part_id}.json' },
+    }),
+  },
+  '/catalogue.json': {
+    type: 'application/json',
+    body: JSON.stringify({
+      categories: [
+        { slug: 'resistors', name: 'Resistors', subs: [{ slug: 'chip', name: 'Chip' }] },
+      ],
+      parts: [PART],
+    }),
+  },
+  '/parts/Z1.json': {
+    type: 'application/json',
+    body: JSON.stringify({
+      part_id: 'Z1',
+      display_name: 'R',
+      summary: 'Resistor',
+      license: 'CC-BY-SA-4.0',
+      assets: [
+        {
+          asset_type: 'footprint',
+          name: 'R_0603.kicad_mod',
+          target_library: 'parts',
+          target_name: 'R_0603',
+          content_type: 'application/x-kicad-footprint',
+          size_bytes: size(FP),
+          sha256: sha(FP),
+          download_url: '/dl/fp',
+          required: true,
+        },
+        {
+          asset_type: 'symbol',
+          name: 'R.kicad_sym',
+          target_library: 'parts',
+          target_name: 'R',
+          content_type: 'application/x-kicad-symbol',
+          size_bytes: size(R),
+          sha256: sha(R),
+          download_url: '/dl/sym',
+          required: true,
+        },
+      ],
+    }),
+  },
+  '/dl/sym': { type: 'application/x-kicad-symbol', body: R },
+  '/dl/fp': { type: 'application/x-kicad-footprint', body: FP },
+};
+
+let unmount: () => void = () => {};
+const source = () => new ZIRO_PARTS_SOURCE({ providerId: 'p', metadataUrl: BASE });
+
+beforeEach(() => {
+  SetPgm(new PGM_BASE(null, new SETTINGS_MANAGER()));
+  const fs = new MEMORY_FILESYSTEM();
+  fs.Write('demo.kicad_pro', new TextEncoder().encode('{}'));
+  unmount = wxMountFileSystem('/demo', fs);
+  Pgm().GetSettingsManager().LoadProject('/demo/demo.kicad_pro', {});
+  vi.stubGlobal('fetch', async (url: string) => {
+    const f = files[new URL(url).pathname];
+    return f
+      ? new Response(f.body, { status: 200, headers: { 'content-type': f.type } })
+      : new Response('', { status: 404 });
+  });
+});
+
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+  SetPgm(null);
+});
+
+describe('ZIRO_PARTS_SOURCE', () => {
+  it('reads the catalogue from the provider the metadata names', async () => {
+    const c = await source().Catalogue();
+    expect(c?.categories.map((x) => x.name)).toEqual(['Resistors']);
+    expect(c?.parts.map((p) => p.zid)).toEqual(['Z1']);
+  });
+
+  it('says why when the provider cannot be found', async () => {
+    const s = new ZIRO_PARTS_SOURCE({ providerId: 'p', metadataUrl: 'http://localhost:1/nothing' });
+    expect(await s.Catalogue()).toBe(null);
+    expect(s.MetadataError()).not.toBe('');
+  });
+
+  it('previews a part from its files, before it is downloaded', async () => {
+    const s = source();
+    expect((await s.Symbol(PART))?.libId).toBe('ziro:R');
+    expect(await s.FootprintText(PART)).toBe(FP);
+    expect(await s.DatasheetUrl(PART)).toBe(`${BASE}/datasheets/Z1.pdf`);
+  });
+
+  it('finds a symbol by its symbol name when the part number is not a usable one', async () => {
+    // the catalogue's symbol_name for a part number with '/' or ',' in it: the file's symbol is R
+    const s = source();
+    expect((await s.Symbol({ ...PART, mpn: 'R/X,1', symbol_name: 'R' }))?.libId).toBe('ziro:R');
+    expect(await s.Symbol({ ...PART, mpn: 'R/X,1' })).toBe(null);
+  });
+
+  it('downloads a part into a project with no tables yet, and says what it saved', async () => {
+    const error = { value: '' };
+    const imported = await source().Import(schFrame(), PART, error);
+
+    expect(error.value).toBe('');
+    expect(imported).toEqual({ nickname: 'remote_parts', name: 'R' });
+    expect(wxReadFileSync('/demo/RemoteLibrary/symbols/remote_parts.kicad_sym')).not.toBe(null);
+    expect(new TextDecoder().decode(wxReadFileSync('/demo/sym-lib-table')!)).toContain(
+      'remote_parts',
+    );
+    const sym = await schFrame().GetLibSymbol(new LIB_ID('remote_parts', 'R'));
+    expect(sym?.GetFootprintField().GetText()).toBe('remote_parts:R_0603');
+  });
+});
+
+describe('the ZIRO Parts list sorts a value by what it is', () => {
+  it('reads the SI prefix, so nH comes before µH and mA before A', async () => {
+    const { quantity } = await import('@ziroeda/eeschema/widgets/panel_ziro_parts.js');
+    const values = ['2.2µH', '2.7nH', '330µH', '1mH'];
+    expect([...values].sort((a, b) => quantity(a) - quantity(b))).toEqual([
+      '2.7nH',
+      '2.2µH',
+      '330µH',
+      '1mH',
+    ]);
+    expect(quantity('250mA')).toBeLessThan(quantity('1A'));
+    expect(Number.isNaN(quantity(''))).toBe(true);
+  });
+
+  it('shows the columns and filters the parts in view are chosen by', async () => {
+    const { listColumns, filterTitles } = await import(
+      '@ziroeda/eeschema/widgets/panel_ziro_parts.js'
+    );
+    const { specColumns, specValue } = await import('@ziroeda/eeschema/widgets/ziro_parts.js');
+    const resistor = {
+      ...PART,
+      specs: [
+        ['Resistance', '4.7kΩ'],
+        ['Tolerance', '±1%'],
+        ['Power', '100mW'],
+      ] as [string, string][],
+    };
+    const ic = {
+      ...PART,
+      specs: [
+        ['Description', 'Quad comparator'],
+        ['Voltage', '36V'],
+      ] as [string, string][],
+    };
+    // resistors alone: their three specs, no inductor current, nothing blank
+    expect(listColumns(specColumns([resistor]))).toEqual([
+      'Part',
+      'Resistance',
+      'Tolerance',
+      'Power',
+      'Package',
+      'Manufacturer',
+      'ZIRO Part#',
+      'Price',
+      'Stock',
+      'Datasheet',
+    ]);
+    expect(filterTitles(specColumns([resistor]))).toEqual([
+      'Package',
+      'Manufacturer',
+      'Resistance',
+      'Tolerance',
+      'Power',
+    ]);
+    // a description is a column but never a filter; a mixed list has both parts' specs, in order
+    expect(specColumns([ic, resistor])).toEqual([
+      'Description',
+      'Voltage',
+      'Resistance',
+      'Tolerance',
+      'Power',
+    ]);
+    expect(filterTitles(specColumns([ic]))).toEqual(['Package', 'Manufacturer', 'Voltage']);
+    // five specs (CERN's inductors): only the first three become filters, so the row stays one row
+    expect(filterTitles(['Value', 'Current', 'DCR', 'Tolerance', 'Voltage'])).toEqual([
+      'Package',
+      'Manufacturer',
+      'Value',
+      'Current',
+      'DCR',
+    ]);
+    expect(specValue(resistor, 'Power')).toBe('100mW');
+    expect(specValue(ic, 'Power')).toBe('');
+    // an older catalogue without specs still reads as an inductor's
+    expect(specColumns([{ ...PART, value: '2.2µH', current: '3A', dcr: '', tol: '±20%' }])).toEqual(
+      ['Value', 'Rated current', 'Tolerance'],
+    );
+  });
+});

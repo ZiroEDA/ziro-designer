@@ -22,6 +22,7 @@
  * `wxWebView` and hands this job the manifest the page posts back. That panel
  * is not one of the ported files, so nothing in the app starts a job yet.
  */
+import { wxFileExists } from '@ziroeda/wx/filefn.js';
 import { LIB_ID } from '@ziroeda/common/lib_id.js';
 import {
   LIBRARY_TABLE_SCOPE,
@@ -64,6 +65,8 @@ export interface REMOTE_SYMBOL_IMPORT_CONTEXT {
  */
 export interface REMOTE_SYMBOL_IMPORT_FRAME extends REMOTE_SYMBOL_PLACEMENT_FRAME {
   SaveSymbol(aNickname: string, aSymbol: LIB_SYMBOL, aOverwrite: boolean): boolean;
+  /** `SYMBOL_LIBRARY_ADAPTER::CreateLibrary( aNickname )`: the row's (empty) library made on disk. */
+  CreateLibrary(aNickname: string): boolean;
   GetLibraryManager(): REMOTE_LIBRARY_MANAGER;
 }
 
@@ -104,6 +107,16 @@ function validateSymbolPayload(
 export class REMOTE_SYMBOL_IMPORT_JOB {
   private readonly m_frame: REMOTE_SYMBOL_IMPORT_FRAME | null;
   private readonly m_downloader: REMOTE_SYMBOL_DOWNLOAD_MANAGER;
+  /** The symbol the last `Import` saved (upstream's locals `placedNickname`, `placedSymbolName`). */
+  private m_imported: { nickname: string; name: string } | null = null;
+
+  /**
+   * The symbol the last `Import` brought in, for a host that places it itself (the Choose
+   * Symbol dialog's provider tab); null when it imported none.
+   */
+  ImportedSymbol(): { nickname: string; name: string } | null {
+    return this.m_imported;
+  }
 
   constructor(
     aFrame: REMOTE_SYMBOL_IMPORT_FRAME | null,
@@ -302,6 +315,14 @@ export class REMOTE_SYMBOL_IMPORT_JOB {
         )
           return false;
 
+        // The sexpr plugin refuses to save into a library file that does not exist yet.
+        // [upstream fix] Not in 10.0.6, where the first download into a project fails here; KiCad
+        // master's SaveRemoteSymbolToLibrary (remote_symbol_import_utils.cpp:219-224) creates it.
+        if (!wxFileExists(outFile) && !this.m_frame!.CreateLibrary(nickname)) {
+          aError.value = `Unable to create '${outFile}'.`;
+          return false;
+        }
+
         if (!this.m_frame!.SaveSymbol(nickname, loaded, true)) {
           aError.value = _('Unable to save the downloaded symbol.');
           return false;
@@ -335,6 +356,7 @@ export class REMOTE_SYMBOL_IMPORT_JOB {
       importedSymbol = true;
       placedNickname = nickname;
       placedSymbolName = symbolName;
+      this.m_imported = { nickname, name: symbolName };
     }
 
     if (aPlaceSymbol) {

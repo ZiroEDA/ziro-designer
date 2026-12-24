@@ -7,7 +7,7 @@
  * from the app and cannot resolve itself (`ModelCache`'s doc comment there).
  *
  * Imported for its side effect by every designer module that can trigger a
- * 3D model load (`Viewer3DFrame.tsx`, `widgets/footprint_preview_3d.tsx`), so
+ * 3D model load (`Viewer3DFrame.tsx`, `designer/src/widgets/footprint_preview_3d.tsx`), so
  * the seam is live before the first one runs regardless of which caller gets
  * there first. A module's top level runs once no matter how many importers
  * it has, so two importers calling this cost nothing extra.

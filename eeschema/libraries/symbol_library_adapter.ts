@@ -109,7 +109,7 @@ function requireHost(): SymbolLibraryHost {
  * but it must not pass in silence, because the symptom (a part that draws as
  * its field text and nothing else) says nothing about the cause.
  */
-function readLibraryText(name: string, text: string): LibSymbol[] {
+export function readLibraryText(name: string, text: string): LibSymbol[] {
   const reporter = new Reporter();
   const symbols = readSymbolLib(parse(text), reporter);
   for (const line of reporter.lines) console.warn(`symbol library "${name}": ${line.message}`);

@@ -109,6 +109,8 @@ export function useEeschemaApp(): EESCHEMA_APP {
       symbolsBase,
       libraryUri,
       preloadSchematicLibraries,
+      // ZIRO Components, where this build is told where it is served from.
+      defaultRemoteProviderUrl: () => import.meta.env.VITE_ZIRO_COMPONENTS_URL || null,
 
       // The schematic's own registry (remapEvent's default `app`).
       remapEvent: (e, overrides) => remapEvent(e, overrides),

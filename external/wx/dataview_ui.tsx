@@ -7,7 +7,15 @@
  * list. GTK draws it as a treeview, the same face as wxCheckListBox (`.ze-gridlist`). The icon is
  * a COLOR_SWATCH bitmap, so a row's icon is its colour.
  */
-import type { JSX, ReactNode, Ref } from 'react';
+import {
+  type JSX,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { CheckBox } from './controls.js';
 
 export interface DATAVIEW_TOGGLE_ROW {
@@ -70,6 +78,54 @@ export function DataViewIconText({
   );
 }
 
+/** [data] Up to this many rows are simply drawn; a longer list draws the ones in view. */
+const DRAW_ALL_ROWS = 200;
+/** [data] Rows drawn beyond each edge of the view, so a scroll does not show a gap. */
+const SPARE_ROWS = 20;
+
+/**
+ * The rows to draw, [first, last): wxDataViewCtrl paints only what its window shows, so a model of
+ * thousands of rows costs no more than one of forty.
+ */
+function useVisibleRows(
+  aWindow: RefObject<HTMLDivElement>,
+  aRowCount: number,
+): { first: number; last: number; rowHeight: number } {
+  const [view, setView] = useState({ top: 0, height: 0, rowHeight: 0 });
+  const long = aRowCount > DRAW_ALL_ROWS;
+
+  useLayoutEffect(() => {
+    const el = aWindow.current;
+    if (!el || !long) return;
+    const read = () => {
+      const rowHeight = el.querySelector<HTMLElement>('tr[data-row]')?.offsetHeight ?? 0;
+      setView((v) =>
+        v.top === el.scrollTop && v.height === el.clientHeight && v.rowHeight === rowHeight
+          ? v
+          : { top: el.scrollTop, height: el.clientHeight, rowHeight },
+      );
+    };
+    read();
+    el.addEventListener('scroll', read, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', read);
+      observer?.disconnect();
+    };
+  }, [aWindow, long]);
+
+  if (!long) return { first: 0, last: aRowCount, rowHeight: 0 };
+  // Not measured yet: enough rows to measure one.
+  if (!view.rowHeight) return { first: 0, last: 2 * SPARE_ROWS, rowHeight: 0 };
+  const shown = Math.ceil(view.height / view.rowHeight) + 2 * SPARE_ROWS;
+  const first = Math.max(
+    0,
+    Math.min(Math.floor(view.top / view.rowHeight) - SPARE_ROWS, aRowCount - shown),
+  );
+  return { first, last: Math.min(aRowCount, first + shown), rowHeight: view.rowHeight };
+}
+
 /**
  * `wxDataViewCtrl` over a list model (`wxDataViewIndexListModel`): a header row of the appended
  * columns, one row per item, single selection (wxDV_SINGLE), with wxDV_HORIZ_RULES and
@@ -83,7 +139,25 @@ export function DataViewCtrl({
   onSelect,
   tableRef,
   ariaLabel,
+  libTreeRowHeight = false,
+  sortable,
+  sortColumn = null,
+  sortAscending = true,
+  onSort,
 }: {
+  /** Which columns are `wxDATAVIEW_COL_SORTABLE`: a click on such a header sorts by it. */
+  sortable?: readonly boolean[];
+  /** The column the model is sorted by (`GetSortingColumn`), or null for the model's order. */
+  sortColumn?: number | null;
+  /** `IsSortOrderAscending`. */
+  sortAscending?: boolean;
+  /** wxEVT_DATAVIEW_COLUMN_SORTED: the owner re-sorts; a second click on the column reverses. */
+  onSort?: (aCol: number) => void;
+  /**
+   * `SetRowHeight( FromDIP( 6 ) + GetTextExtent( "pdI" ).y )`: the row height LIB_TREE gives its
+   * wxDataViewCtrl, for a list that sits beside one.
+   */
+  libTreeRowHeight?: boolean;
   /** `AppendTextColumn` / `AppendIconTextColumn`: each column's title. */
   columns: readonly string[];
   /** The model's `GetCount()`. */
@@ -98,21 +172,54 @@ export function DataViewCtrl({
   tableRef?: Ref<HTMLTableElement>;
   ariaLabel: string;
 }): JSX.Element {
+  const windowRef = useRef<HTMLDivElement>(null);
+  const { first, last, rowHeight } = useVisibleRows(windowRef, rowCount);
+
+  // Only some rows are drawn, so a column would change width as others scroll in: it only grows.
+  useLayoutEffect(() => {
+    if (rowCount <= DRAW_ALL_ROWS) return;
+    for (const th of windowRef.current?.querySelectorAll('th') ?? []) {
+      if (th.offsetWidth > (Number.parseFloat(th.style.minWidth) || 0) + 2)
+        th.style.minWidth = `${th.offsetWidth}px`;
+    }
+  });
+
   return (
     // The window scrolls its rows, as a wxDataViewCtrl does.
-    <div className="ze-dataview-window">
-      <table className="ze-grid ze-dataview" ref={tableRef} tabIndex={0} aria-label={ariaLabel}>
+    <div className="ze-dataview-window" ref={windowRef}>
+      <table
+        className={`ze-grid ze-dataview${libTreeRowHeight ? ' ze-dataview-libtree-rows' : ''}`}
+        ref={tableRef}
+        tabIndex={0}
+        aria-label={ariaLabel}
+      >
         <thead>
           <tr>
-            {columns.map((c) => (
-              <th key={c}>{c}</th>
-            ))}
+            {columns.map((c, col) => {
+              const canSort = !!sortable?.[col] && !!onSort;
+              return (
+                <th
+                  key={c}
+                  onClick={canSort ? () => onSort(col) : undefined}
+                  aria-sort={
+                    sortColumn === col ? (sortAscending ? 'ascending' : 'descending') : undefined
+                  }
+                >
+                  {c}
+                  {/* GTK's sort indicator on the sorted column's header: the app's chevron,
+                      pointing up while ascending and down while descending. */}
+                  {sortColumn === col && (
+                    <span className={`twisty expandable ${sortAscending ? 'up' : 'open'}`} />
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
-          {Array.from({ length: rowCount }, (_, row) => (
+          {first > 0 && <tr aria-hidden style={{ height: first * rowHeight }} />}
+          {Array.from({ length: last - first }, (_, i) => first + i).map((row) => (
             <tr
-              // biome-ignore lint/suspicious/noArrayIndexKey: an index-list model's item IS its row
               key={row}
               data-row={row}
               aria-selected={selection === row}
@@ -124,6 +231,7 @@ export function DataViewCtrl({
               ))}
             </tr>
           ))}
+          {last < rowCount && <tr aria-hidden style={{ height: (rowCount - last) * rowHeight }} />}
         </tbody>
       </table>
     </div>

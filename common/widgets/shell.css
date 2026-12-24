@@ -5848,7 +5848,11 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   min-height: 0;
   min-width: 0;
 }
-
+.ze-symbol-chooser .ze-nb-body {
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
 /* ---- FOOTPRINT_CHOOSER_FRAME (pcbnew/footprint_chooser_frame.cpp) -------- */
 
 /* The frame states no size of its own; the PANEL does, and only when the saved
@@ -6045,6 +6049,11 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   min-height: 0;
   display: flex;
   overflow: hidden;
+}
+/* ZIRO: the 3D preview under the footprint preview (SymbolChooserRightPanel). The footprint
+   preview's own wxBOTTOM is what parts them: [data] its border, 5. */
+.ze-chooser-fppreview + .ze-chooser-fppreview {
+  margin-top: 5px; /* [data] the footprint preview's wxBOTTOM border */
 }
 /* treeSizer->Add( m_tree, 1, wxALL | wxEXPAND, 5 ): 5px on ALL four sides, and
    the LIB_TREE itself is built wxNO_BORDER (lib_tree.cpp:56-57), so there is no
@@ -14090,8 +14099,48 @@ td.ze-grid-bool {
   min-height: 0;
   contain: inline-size;
 }
+/* ZIRO Parts: the list takes its column's free height (proportion 1). */
+.ze-chooser-treepane .ze-dataview-window {
+  flex: 1;
+}
 .ze-dataview {
   outline: none;
+}
+/* A wxDataViewCtrl's selection is a GtkTreeView's: the row filled in HIGHLIGHT while the control
+   has the focus, as LIB_TREE's is (.ze-libtree-row.active). The idle fill .ze-grid switches to
+   under :focus-within is a wxGrid's, for a cell editor holding the focus; a data view has no cell
+   editor, and a click on a row focuses the table itself - so the selection went pale on click. */
+.ze-grid.ze-dataview:focus-within tr.selected td {
+  background: var(--selection-bg);
+}
+/* A link in a selected row is drawn in the row's HIGHLIGHTTEXT, as the rest of the row is. */
+.ze-dataview tr.selected a {
+  color: inherit;
+}
+/* `SetRowHeight( FromDIP( 6 ) + GetTextExtent( "pdI" ).y )`, the row height LIB_TREE asks of its
+   wxDataViewCtrl (lib_tree.cpp:177-180), with GTK's separator inside the band: the 26 px pitch of
+   .ze-libtree-row, from the same tokens. */
+.ze-dataview th[aria-sort] .twisty {
+  vertical-align: middle;
+}
+/* The expander chevron turned to point up: the ascending sort indicator. */
+.ze-dataview th .twisty.expandable.up::before {
+  transform: translate(-50%, -30%) rotate(-45deg);
+}
+/* A wxDataViewCtrl keeps each column at its width and scrolls when they add up to more than the
+   window - it does not squeeze them to fit, which is what width: 100% did. It still fills a window
+   wider than its columns. */
+.ze-dataview.ze-dataview-libtree-rows {
+  width: max-content;
+  min-width: 100%;
+}
+.ze-dataview.ze-dataview-libtree-rows td {
+  padding-top: calc(var(--libtree-row-pad) + var(--libtree-row-sep) / 2);
+  padding-bottom: calc(var(--libtree-row-pad) + var(--libtree-row-sep) / 2);
+  padding-left: 6px; /* [data] the header's own padding (.ze-grid th), so a cell lines up under it */
+  padding-right: 6px; /* [data] the same */
+  line-height: var(--ui-text-height);
+  white-space: nowrap;
 }
 .ze-dataview-icon {
   display: inline-flex;

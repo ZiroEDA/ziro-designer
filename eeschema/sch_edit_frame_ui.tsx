@@ -2,6 +2,8 @@
 // Copyright (C) 2026 ZiroEDA and contributors.
 // Portions derived from KiCad, copyright The KiCad Developers. See NOTICE.md.
 import type { HOSTED_LIBRARY } from '@ziroeda/common/libraries/library_manager.js';
+import { REMOTE_PROVIDER_SETTINGS } from '@ziroeda/common/remote_provider_settings.js';
+import type { REMOTE_PROVIDER_CHOICE } from './widgets/ziro_parts.js';
 import { Reporter } from '@ziroeda/common/reporter.js';
 import type { INCREMENT_ANNOTATIONS_VALUES } from './tools/sch_editor_control.js';
 import { ANNOTATE_ALGO_T, ANNOTATE_ORDER_T, ANNOTATE_SCOPE_T } from './sch_reference_list.js';
@@ -1762,6 +1764,24 @@ export function SchematicEditor({
     showFootprints: boolean;
     resolve: (aPicked: PICKED_SYMBOL | null) => void;
   } | null>(null);
+  // The remote symbol provider the chooser's second tab shows: the one last used from
+  // `remote_symbols.providers` (PANEL_REMOTE_SYMBOL's `last_used_provider_id`), else the first,
+  // else the one this deployment offers.
+  const remoteSettings = app.settings.eeschema.remote_symbols;
+  const remoteProviderChoice = useMemo((): REMOTE_PROVIDER_CHOICE | null => {
+    const entry =
+      remoteSettings?.providers.find(
+        (p) => p.provider_id === remoteSettings.last_used_provider_id,
+      ) ?? remoteSettings?.providers[0];
+    const url = entry?.metadata_url ?? app.defaultRemoteProviderUrl?.() ?? null;
+
+    if (!url) return null;
+
+    return {
+      providerId: entry?.provider_id ?? REMOTE_PROVIDER_SETTINGS.CreateProviderId(url),
+      metadataUrl: url,
+    };
+  }, [remoteSettings, app]);
   // MAIL_ASSIGN_FOOTPRINTS and MAIL_SCH_SAVE, filled in below once the
   // project edit and the save they call exist.
   const saveProjectRef = useRef<() => boolean>(() => false);
@@ -6763,6 +6783,11 @@ export function SchematicEditor({
           showFootprints={chooserRequest.showFootprints}
           historyList={chooserRequest.history.map(pickedToChooser)}
           alreadyPlaced={chooserRequest.placed.map(pickedToChooser)}
+          remoteProvider={
+            remoteProviderChoice && !chooserRequest.filter?.GetFilterPowerSymbols()
+              ? { choice: remoteProviderChoice, frame: schFrameRef.current }
+              : undefined
+          }
           onOk={(result) => {
             setChooserRequest(null);
             chooserRequest.resolve(result ? chooserToPicked(result) : null);

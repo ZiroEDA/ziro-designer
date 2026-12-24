@@ -49,6 +49,15 @@ import {
 import { _ } from '@ziroeda/wx/translation.js';
 
 /**
+ * A footprint that is not in the footprint libraries yet - a part not downloaded - read from its
+ * file instead: when the preview is asked for \a libId, it parses \a text().
+ */
+export interface FOOTPRINT_SOURCE {
+  libId: string;
+  text: () => Promise<string | null>;
+}
+
+/**
  * What `PANEL_SYMBOL_CHOOSER` reaches in the app: the settings store, the
  * hosted symbol library layer (`SYMBOL_LIBRARY_ADAPTER` as designer configures
  * it), the footprint index `FOOTPRINT_SELECT_WIDGET` filters, and the two
@@ -80,7 +89,17 @@ export interface PANEL_SYMBOL_CHOOSER_APP {
    * `FOOTPRINT_PREVIEW_WIDGET` over pcbnew's `FRAME_FOOTPRINT_PREVIEW` panel
    * (`Kiway().KiFACE( FACE_PCB )->CreateKiWindow(…)`).
    */
-  FootprintPreviewWidget(props: { footprint: string; statusText: string }): ReactNode;
+  FootprintPreviewWidget(props: {
+    footprint: string;
+    statusText: string;
+    source?: FOOTPRINT_SOURCE;
+  }): ReactNode;
+  /**
+   * ZIRO: the footprint chooser's 3D preview (`FOOTPRINT_CHOOSER_FRAME::m_preview3DCanvas`), the
+   * same widget, drawing the footprint the footprint preview above it shows. KiCad's symbol
+   * chooser has no 3D pane.
+   */
+  FootprintPreview3DWidget(props: { footprint: string; source?: FOOTPRINT_SOURCE }): ReactNode;
   /** `SYMBOL_PREVIEW_WIDGET`. */
   SymbolPreviewWidget(props: {
     symbol: LibSymbol | null;

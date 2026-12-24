@@ -13,11 +13,8 @@ import { FOOTPRINT, FP_3DMODEL } from '@ziroeda/pcbnew/footprint.js';
 
 const seen: (BOARD | null)[] = [];
 
-vi.mock('@ziroeda/designer/src/editors/pcb/widgets/footprint_preview_3d.js', async (orig) => {
-  const real =
-    await orig<
-      typeof import('@ziroeda/designer/src/editors/pcb/widgets/footprint_preview_3d.js')
-    >();
+vi.mock('@ziroeda/designer/src/widgets/footprint_preview_3d.js', async (orig) => {
+  const real = await orig<typeof import('@ziroeda/designer/src/widgets/footprint_preview_3d.js')>();
   return {
     ...real,
     FootprintPreview3D: ({ board }: { board: BOARD | null }) => {

@@ -13,7 +13,10 @@ import {
   type FOOTPRINT_CHOOSER_FRAME_APP,
   type FootprintChooserFrameProps as FootprintChooserFrameUiProps,
 } from '@ziroeda/pcbnew/footprint_chooser_frame.js';
-import { FootprintPreview3D, useFootprintHolderBoard } from '../widgets/footprint_preview_3d.js';
+import {
+  FootprintPreview3D,
+  useFootprintHolderBoard,
+} from '../../../widgets/footprint_preview_3d.js';
 import { loadLibraryFootprint } from '../footprint_lib_adapter_app.js';
 import { Viewer3DFrame } from '../Viewer3DFrame.js';
 import { PCB_FOOTPRINT_PREVIEW_PANEL } from '../footprint_preview_panel.js';

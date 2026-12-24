@@ -7,9 +7,20 @@
  * "Place all units" checkboxes ahead of the standard OK/Cancel buttons.
  * Mirrors kicad/eeschema/dialogs/dialog_symbol_chooser.cpp
  * (DIALOG_SYMBOL_CHOOSER).
+ *
+ * ZIRO: with a remote symbol provider the body is a notebook - KiCad's libraries first, the
+ * chooser exactly as upstream has it, and ZIRO Parts second (the provider's catalogue, drawn with
+ * the chooser's own widgets). OK on ZIRO Parts downloads the selected part into the
+ * project's remote library and hands it back as if it had been picked in the chooser.
  */
 import { Button, CheckBox } from '@ziroeda/wx/controls.js';
+import { Notebook } from '@ziroeda/wx/notebook_ui.js';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { DisplayErrorMessage } from '@ziroeda/common/confirm.js';
+import {
+  PanelZiroParts,
+  type PanelZiroPartsHandle,
+} from '@ziroeda/eeschema/widgets/panel_ziro_parts.js';
 import {
   PanelSymbolChooser,
   type PanelSymbolChooserHandle,
@@ -26,6 +37,7 @@ export function DialogSymbolChooser({
   historyList = [],
   alreadyPlaced = [],
   getPlacedLibSymbol,
+  remoteProvider,
   onOk,
   onCancel,
 }: DialogSymbolChooserProps): JSX.Element {
@@ -73,6 +85,49 @@ export function DialogSymbolChooser({
     [],
   );
 
+  // KiCad's libraries first, and always the tab the dialog opens on: not remembered, so A is
+  // KiCad's chooser every time.
+  const [page, setPage] = useState(0);
+  const onZiroTab = !!remoteProvider && page === 1;
+  // The notebook keeps every page mounted, and this one loads a catalogue: built when its tab is
+  // first opened, so A costs what it does without it.
+  const [ziroOpened, setZiroOpened] = useState(false);
+  const ziroRef = useRef<PanelZiroPartsHandle>(null);
+  // Not controls, so not remembered: the selected ZIRO part, and OK's download of it.
+  const [ziroPart, setZiroPart] = useState<string | null>(null);
+  const [download, setDownload] = useState<'idle' | 'running'>('idle');
+
+  // OK on ZIRO Parts: the part is downloaded into the project's remote library, so it is picked
+  // the way the chooser picks, and the place tool takes it from there.
+  const acceptZiro = useCallback(() => {
+    void (async () => {
+      setDownload('running');
+      try {
+        const imported = await ziroRef.current?.accept();
+        if (!imported) return;
+        await SYMBOL_CHOOSER_APP.loadIndex();
+        const symbol = await SYMBOL_CHOOSER_APP.loadSymbol(imported.nickname, imported.name);
+        if (symbol) onOk({ symbol, unit: 0, fields: [], keepSymbol, placeAllUnits });
+      } finally {
+        setDownload('idle');
+      }
+    })();
+  }, [onOk, keepSymbol, placeAllUnits]);
+
+  const chooser = (
+    <PanelSymbolChooser
+      app={SYMBOL_CHOOSER_APP}
+      ref={panelRef}
+      powerFilter={powerFilter}
+      showFootprints={showFootprints}
+      historyList={historyList}
+      alreadyPlaced={alreadyPlaced}
+      getPlacedLibSymbol={getPlacedLibSymbol}
+      onAccept={accept}
+      onItemCountChanged={setItemCount}
+    />
+  );
+
   return (
     <DialogShim
       title={title}
@@ -81,17 +136,33 @@ export function DialogSymbolChooser({
       initialFocus={focusTarget}
     >
       <div className="ze-modal-body">
-        <PanelSymbolChooser
-          app={SYMBOL_CHOOSER_APP}
-          ref={panelRef}
-          powerFilter={powerFilter}
-          showFootprints={showFootprints}
-          historyList={historyList}
-          alreadyPlaced={alreadyPlaced}
-          getPlacedLibSymbol={getPlacedLibSymbol}
-          onAccept={accept}
-          onItemCountChanged={setItemCount}
-        />
+        {remoteProvider ? (
+          <Notebook
+            selection={page}
+            onPageChanged={(aPage) => {
+              setPage(aPage);
+              if (aPage === 1) setZiroOpened(true);
+            }}
+            pages={[
+              { text: 'KiCad', content: chooser },
+              {
+                text: 'ZIRO Parts',
+                content: ziroOpened && (
+                  <PanelZiroParts
+                    ref={ziroRef}
+                    app={SYMBOL_CHOOSER_APP}
+                    provider={remoteProvider.choice}
+                    frame={remoteProvider.frame}
+                    onSelectionChanged={setZiroPart}
+                    onError={DisplayErrorMessage}
+                  />
+                ),
+              },
+            ]}
+          />
+        ) : (
+          chooser
+        )}
       </div>
       <div className="ze-modal-footer ze-chooser-footer">
         <CheckBox
@@ -111,7 +182,12 @@ export function DialogSymbolChooser({
           and the order every other dialog here already uses. This one had
           them the other way round. */}
         <Button label={_('Cancel')} onClick={onCancel} />
-        <Button label={_('OK')} isDefault onClick={accept} />
+        <Button
+          label={_('OK')}
+          isDefault
+          disabled={onZiroTab && (ziroPart === null || download === 'running')}
+          onClick={onZiroTab ? acceptZiro : accept}
+        />
       </div>
     </DialogShim>
   );

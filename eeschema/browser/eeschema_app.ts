@@ -163,6 +163,11 @@ export interface EESCHEMA_APP {
   libraryUri(library: string): string;
   /** Warm the symbol and footprint libraries a set of sheets uses. */
   preloadSchematicLibraries(docs: Iterable<Schematic>): void;
+  /**
+   * The remote symbol provider this deployment offers when the user has configured none
+   * (`remote_symbols.providers` empty): its metadata URL, or null for none.
+   */
+  defaultRemoteProviderUrl?(): string | null;
 
   // ----- hotkeys -------------------------------------------------------
   /** The event the user's hotkey overrides turn a keystroke into (null: swallowed). */

@@ -71,6 +71,11 @@ export interface CheckListBoxProps {
   /** wxEVT_RIGHT_DOWN on the list: the owner's popup menu. */
   onContextMenu?: (aEvent: MouseEvent<HTMLDivElement>) => void;
   ariaLabel?: string;
+  /**
+   * The constructor's `size`: a list given a height keeps it and scrolls, as a wxCheckListBox
+   * made with `wxSize( -1, h )` does. -1 leaves that axis to the list's best size.
+   */
+  size?: readonly [number, number];
 }
 
 /**
@@ -93,13 +98,19 @@ export function CheckListBox({
   onSelect,
   onContextMenu,
   ariaLabel,
+  size,
 }: CheckListBoxProps): JSX.Element {
   return (
     <div
       className="ze-gridlist ze-checklist"
       role="listbox"
       aria-label={ariaLabel}
-      style={{ minHeight: CheckListBoxBestHeight(items.length) }}
+      style={{
+        ...(size && size[0] >= 0 ? { width: size[0] } : {}),
+        ...(size && size[1] >= 0
+          ? { height: size[1] }
+          : { minHeight: CheckListBoxBestHeight(items.length) }),
+      }}
       onContextMenu={(e) => {
         if (!onContextMenu) return;
         e.preventDefault();

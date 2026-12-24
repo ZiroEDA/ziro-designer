@@ -141,6 +141,9 @@ import { SCH_SCREEN } from './sch_screen.js';
 import type { SYMBOL_LIBRARY_FILTER } from './symbol_library_common.js';
 import type { PICKED_SYMBOL } from './sch_screen.js';
 import type { LIB_SYMBOL } from './lib_symbol.js';
+import { SymbolLibAdapter } from './project_sch.js';
+import { SAVE_T } from './libraries/symbol_library_adapter.js';
+import type { LIBRARY_MANAGER } from '@ziroeda/common/libraries/library_manager.js';
 import type { LIB_ID } from '@ziroeda/common/lib_id.js';
 import type { SCH_SHEET } from './sch_sheet.js';
 import { SCH_SHEET_PATH } from './sch_sheet_path.js';
@@ -2111,6 +2114,37 @@ export class SCH_EDIT_FRAME extends SCH_BASE_FRAME implements SCHEMATIC_HOLDER {
     this.m_toolManager?.ProcessEvent(EVENTS.SelectedItemsModified);
 
     return result;
+  }
+
+  /**
+   * What `REMOTE_SYMBOL_IMPORT_JOB` asks of the editor (remote_symbol_import_job.cpp): the
+   * symbol library adapter's `SaveSymbol( nickname, symbol, true ) == SAVE_OK`.
+   */
+  SaveSymbol(aNickname: string, aSymbol: LIB_SYMBOL, aOverwrite: boolean): boolean {
+    return (
+      SymbolLibAdapter(this.Prj()).SaveSymbol(aNickname, aSymbol, aOverwrite) === SAVE_T.SAVE_OK
+    );
+  }
+
+  /** The symbol library adapter's `CreateLibrary( aNickname )`, for a download's new library. */
+  CreateLibrary(aNickname: string): boolean {
+    return SymbolLibAdapter(this.Prj()).CreateLibrary(aNickname);
+  }
+
+  /** `Pgm().GetLibraryManager()`, which the import job registers the downloaded libraries with. */
+  GetLibraryManager(): LIBRARY_MANAGER {
+    return Pgm().GetLibraryManager();
+  }
+
+  /**
+   * `PlaceRemoteDownloadedSymbol`'s placement (remote_symbol_import_utils.cpp:210-248):
+   * `Raise()`, then `SCH_ACTIONS::placeSymbol` with the downloaded symbol on the cursor.
+   *
+   * [gap] Only the docked remote panel places this way, and it is not ported; the Choose
+   * Symbol dialog's provider tab hands the symbol back through the chooser instead.
+   */
+  PlaceSymbol(_aLibSymbol: LIB_SYMBOL, _aLibId: LIB_ID): boolean {
+    return false;
   }
 
   /**

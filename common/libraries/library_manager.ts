@@ -243,6 +243,20 @@ export class LIBRARY_MANAGER {
     for (const adapter of this.m_adapters.values()) adapter.ProjectChanged();
   }
 
+  /** `ReloadLibraryEntry( aType, aNickname, aScope )` (library_manager.cpp:875-880). */
+  ReloadLibraryEntry(
+    aType: LIBRARY_TABLE_TYPE,
+    aNickname: string,
+    aScope: LIBRARY_TABLE_SCOPE = LIBRARY_TABLE_SCOPE.BOTH,
+  ): void {
+    this.Adapter(aType)?.ReloadLibraryEntry(aNickname, aScope);
+  }
+
+  /** `LoadLibraryEntry( aType, aNickname )` (:883-890). */
+  LoadLibraryEntry(aType: LIBRARY_TABLE_TYPE, aNickname: string): LIB_STATUS | undefined {
+    return this.Adapter(aType)?.LoadLibraryEntry(aNickname);
+  }
+
   /** `AbortAsyncLoads()` (:671-677). */
   AbortAsyncLoads(): void {
     for (const adapter of this.m_adapters.values()) adapter.AbortAsyncLoad();
@@ -390,8 +404,32 @@ export class LIBRARY_MANAGER {
 
   /** `Table( aType, aScope )`: the table itself, or null. */
   Table(aType: LIBRARY_TABLE_TYPE, aScope: LIBRARY_TABLE_SCOPE): LIBRARY_TABLE | null {
-    const map = aScope === LIBRARY_TABLE_SCOPE.PROJECT ? this.m_projectTables : this.m_tables;
-    return map.get(aType) ?? null;
+    if (aScope === LIBRARY_TABLE_SCOPE.PROJECT) {
+      // A real project with no table of this type gets an empty one, which the first library
+      // added to it creates on disk (library_manager.cpp:737-746).
+      if (!this.m_projectTables.has(aType)) {
+        const prj = PgmOrNull()?.GetSettingsManager().Prj();
+
+        if (!prj || prj.IsNullProject()) return null;
+
+        this.createEmptyTable(aType, prj.GetProjectDirectory());
+      }
+
+      return this.m_projectTables.get(aType) ?? null;
+    }
+
+    return this.m_tables.get(aType) ?? null;
+  }
+
+  /**
+   * `createEmptyTable( aType, PROJECT )` (library_manager.cpp:280-299): an empty, OK project
+   * table whose file is the project directory's `sym-lib-table` (or the footprint or design
+   * block one). The global branch is not ported; the global tables are the hosted set.
+   */
+  private createEmptyTable(aType: LIBRARY_TABLE_TYPE, aProjectDir: string): void {
+    const table = LIBRARY_TABLE.Empty(LIBRARY_TABLE_SCOPE.PROJECT, aType);
+    table.SetPath(`${aProjectDir.replace(/\/+$/, '')}/${LIBRARY_MANAGER.TableFileName(aType)}`);
+    this.m_projectTables.set(aType, table);
   }
 
   /**
@@ -860,6 +898,15 @@ export abstract class LIBRARY_MANAGER_ADAPTER {
     }
 
     return { ok: false, error: new LIBRARY_ERROR(wxFormat(_('Library %s not found'), aNickname)) };
+  }
+
+  /** `LoadLibraryEntry( aNickname )` (library_manager.cpp:1526-1534). */
+  LoadLibraryEntry(aNickname: string): LIB_STATUS | undefined {
+    const result = this.loadIfNeeded(aNickname);
+
+    if (result.ok) return this.LoadOne(result.value);
+
+    return undefined;
   }
 
   /**

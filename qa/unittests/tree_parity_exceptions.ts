@@ -400,8 +400,14 @@ export const TREE_EXCEPTIONS: Record<string, string> = {
     "UNAUDITED: no KiCad file of this name - port it under KiCad's name, fold it into its owner, or justify it here",
   'eeschema/types.ts':
     "UNAUDITED: no KiCad file of this name - port it under KiCad's name, fold it into its owner, or justify it here",
+  'eeschema/widgets/panel_ziro_parts.tsx':
+    "ZIRO: Choose Symbol's ZIRO Parts tab, the provider's catalogue on the chooser's own widgets - KiCad shows a provider's web page instead (PANEL_REMOTE_SYMBOL, which stays ported)",
   'eeschema/widgets/net_navigator_panel.tsx':
     "UNAUDITED: no KiCad file of this name - port it under KiCad's name, fold it into its owner, or justify it here",
+  'eeschema/widgets/symbol_chooser_right_panel.tsx':
+    'PANEL_SYMBOL_CHOOSER::constructRightPanel as its own widget, for the ZIRO Parts tab: the same previews and a 3D pane under them',
+  'eeschema/widgets/ziro_parts.ts':
+    "ZIRO: the ZIRO Parts tab's catalogue source - KiCad's remote-provider metadata, manifests and REMOTE_SYMBOL_IMPORT_JOB, plus our catalogue.json; not a KiCad file",
   'gerbview/gerbview_settings_bridge.ts':
     "UNAUDITED: no KiCad file of this name - port it under KiCad's name, fold it into its owner, or justify it here",
   'gerbview/libc.ts': 'MISPLACED: not KiCad code (libc) - fold into external/libc',

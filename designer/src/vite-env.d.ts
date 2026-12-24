@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_DEMOS_URL?: string;
   /** Full hosted symbol-library base URL (R2); falls back to bundled /symbols. */
   readonly VITE_SYMBOLS_URL?: string;
+  /** ZIRO Components: the remote symbol provider's URL (its metadata is discovered from it). */
+  readonly VITE_ZIRO_COMPONENTS_URL?: string;
   /** Full hosted footprint-library base URL (R2); falls back to bundled /footprints. */
   readonly VITE_FOOTPRINTS_URL?: string;
   /** The community chat (Discord invite) the account menu offers; absent, no row - a self-hoster's choice. */

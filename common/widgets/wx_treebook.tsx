@@ -60,6 +60,7 @@ export function PagedDialogTree({
   onToggleSection,
   onSelect,
   treeRef,
+  width,
 }: {
   readonly sections: readonly PagedTreeSection[];
   readonly page: string;
@@ -68,9 +69,16 @@ export function PagedDialogTree({
   readonly onToggleSection: (label: string) => void;
   readonly onSelect: (id: string) => void;
   readonly treeRef?: React.Ref<HTMLDivElement>;
+  /** CSS px, when a sash beside the tree sizes it; otherwise the stylesheet's width. */
+  readonly width?: number;
 }): JSX.Element {
   return (
-    <div className="ze-paged-tree" ref={treeRef} tabIndex={0}>
+    <div
+      className="ze-paged-tree"
+      ref={treeRef}
+      tabIndex={0}
+      {...(width === undefined ? {} : { style: { width } })}
+    >
       {sections.map((section) => {
         // A parentless run: no expander, no indent, and nothing to collapse.
         if (section.label === '') {

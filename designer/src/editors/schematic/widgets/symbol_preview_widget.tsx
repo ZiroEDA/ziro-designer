@@ -119,7 +119,14 @@ export function SymbolPreviewWidget({
           onContextMenu={view.handlers.onContextMenu}
         />
       ) : (
-        <div className="ze-preview-status">{statusText}</div>
+        // m_statusPanel: the colour theme's background, the label in its reference colour
+        // (symbol_preview_widget.cpp:96-99) - not white, which is no theme's.
+        <div
+          className="ze-preview-status"
+          style={{ background: theme.background, color: theme.reference }}
+        >
+          {statusText}
+        </div>
       )}
     </div>
   );

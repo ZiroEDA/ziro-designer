@@ -9,6 +9,8 @@
  * (`dialogs/dialog_symbol_chooser.tsx`), reached through
  * `EESCHEMA_APP.DialogSymbolChooser`.
  */
+import type { REMOTE_SYMBOL_IMPORT_FRAME } from './remote_symbol_import_job.js';
+import type { REMOTE_PROVIDER_CHOICE } from './widgets/ziro_parts.js';
 import type { LibSymbol } from './types.js';
 
 /** Upstream PICKED_SYMBOL (sch_screen.h): LIB_ID + unit + edited fields. */
@@ -39,6 +41,11 @@ export interface DialogSymbolChooserProps {
   historyList?: readonly PickedSymbol[];
   alreadyPlaced?: readonly PickedSymbol[];
   getPlacedLibSymbol?: (libId: string) => LibSymbol | undefined;
+  /**
+   * ZIRO: a remote symbol provider shown as the dialog's second tab, and the editor its import
+   * job works through. Absent: KiCad's chooser alone.
+   */
+  remoteProvider?: { choice: REMOTE_PROVIDER_CHOICE; frame: REMOTE_SYMBOL_IMPORT_FRAME | null };
   /** wxID_OK, null when OK was pressed with nothing selected (invalid LIB_ID). */
   onOk: (result: SymbolChooserResult | null) => void;
   /** wxID_CANCEL. */
