@@ -227,6 +227,7 @@ export function HomePage({
   onOpenProject,
   onProjectShown,
   flushEditors,
+  askToSaveChanges = () => Promise.resolve(true),
   onProjectReloaded,
   onOpenPcb,
   onImportNonKicadBoard,
@@ -250,6 +251,11 @@ export function HomePage({
   onOpenSchematic: () => void;
   /** Every open editor's work into the store, settled once written (App's flushSaves). */
   flushEditors?: () => Promise<void>;
+  /**
+   * `SCH_EDIT_FRAME::AskToSaveChanges` (files-io.cpp:1711), before another project replaces the
+   * open one: false when the user keeps what is open.
+   */
+  askToSaveChanges?: () => Promise<boolean>;
   /** A project's files changed in the store under the editors (a Git pull): they reload. */
   onProjectReloaded?: (files: PickedHomeFile[]) => void;
   /** The project the manager shows (its name), or null with none: before any editor opens it. */
@@ -848,6 +854,7 @@ export function HomePage({
     const gh = isGithubId(id) ? githubSpecFromId(id) : null;
     const known = gh ? null : demos.find((x) => x.id === id);
     if (!gh && !known) return;
+    if (!(await askToSaveChanges())) return;
     const what = gh ? `${gh.owner}/${gh.repo}` : known!.title;
     const title = gh ? 'Open from GitHub' : 'Download Demo';
     // Demos open as themselves and are not persisted — see the `ingest(…, false)`
@@ -1334,6 +1341,7 @@ export function HomePage({
     persist = true,
     templateId?: string,
   ): Promise<string | null> => {
+    if (!(await askToSaveChanges())) return null;
     setLoading({ title: _('Load Files'), label: { message: _('Reading files...'), value: 0 } });
     await nextPaint(); // show the overlay before the main thread gets busy
     try {
@@ -1569,6 +1577,7 @@ export function HomePage({
   ): Promise<PickedHomeFile[] | null> => {
     /** What was opened, for a caller that reloads the editors from it (a Git pull). */
     let openedFiles: PickedHomeFile[] | null = null;
+    if (!(await askToSaveChanges())) return null;
     setLoading({ title: 'Open Project', label: _('Opening project...') });
     await nextPaint();
     /** Whether what failed was fetching it from the account, which leaves nothing in this browser. */
@@ -2215,10 +2224,12 @@ export function HomePage({
     },
     openRecent: (id) => void openStored(id),
     clearRecent: () => void clearRecent(),
-    closeProject: () => {
-      setPicked(null);
-      onCloseProject?.();
-    },
+    closeProject: () =>
+      void askToSaveChanges().then((aGoOn) => {
+        if (!aGoOn) return;
+        setPicked(null);
+        onCloseProject?.();
+      }),
     restoreLocalHistory: () => setRestoreListOpen(true),
     hasLocalHistory: history.length > 0,
     saveAs: () => void saveAsProject(),

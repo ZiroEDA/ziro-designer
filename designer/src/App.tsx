@@ -2054,6 +2054,11 @@ export function App(): JSX.Element {
     setView((v) => (v === 'simulator' ? 'schematic' : v));
   }, []);
   closeSimulatorRef.current = closeSimulator;
+  /** Close the simulator before its project goes: it may ask about the workbook. */
+  const askToSaveChanges = useCallback(
+    async (): Promise<boolean> => (await simFrameRef.current?.Close()) ?? true,
+    [],
+  );
   /**
    * The board editor opening or closing its 3D viewer (View > 3D Viewer, its own Escape and back
    * link). Opened, it is a window of its own: it joins the dock and comes to the front, the whole
@@ -2430,6 +2435,7 @@ export function App(): JSX.Element {
            handler that opens one, so the address is delivered to it. */
         openDemoRequest={demoRequest}
         flushEditors={flushSaves}
+        askToSaveChanges={askToSaveChanges}
         // A Git pull (or branch switch) rewrote this project's files in the store: the editors
         // that hold it reload, as KiCad's do from disk - not merely the manager's tree. Without it
         // the open schematic kept its pre-pull sheet and wrote it back over the pull at the next

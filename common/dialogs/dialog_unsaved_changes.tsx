@@ -22,6 +22,7 @@
 import { Button } from '@ziroeda/wx/controls.js';
 import type { JSX } from 'react';
 import { useEffect, useRef } from 'react';
+import { createRoot } from 'react-dom/client';
 import {
   UNSAVED_CHANGES_CANCEL_LABEL,
   UNSAVED_CHANGES_DISCARD_LABEL,
@@ -81,4 +82,26 @@ export function UnsavedChangesDialog({
       </div>
     </div>
   );
+}
+
+/**
+ * `UnsavedChangesDialog( aParent, aMessage )` in a root of its own, for a frame that is asked to
+ * close while another window is in front (ShowTextEntryModal).
+ */
+export function ShowUnsavedChangesModal(aMessage: string): Promise<UnsavedChangesResult> {
+  return new Promise((resolve) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(
+      <UnsavedChangesDialog
+        message={aMessage}
+        onResult={(aResult) => {
+          root.unmount();
+          host.remove();
+          resolve(aResult);
+        }}
+      />,
+    );
+  });
 }

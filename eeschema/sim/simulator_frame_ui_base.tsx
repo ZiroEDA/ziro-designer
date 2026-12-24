@@ -16,9 +16,8 @@ import {
   useState,
 } from 'react';
 import { browserSafeKey } from '@ziroeda/common/browser_reserved.js';
-import type { UnsavedChangesResult } from '@ziroeda/common/confirm.js';
 import { ShowAboutDialog } from '@ziroeda/common/dialog_about/AboutDialog_main.js';
-import { UnsavedChangesDialog } from '@ziroeda/common/dialogs/dialog_unsaved_changes.js';
+import { ShowUnsavedChangesModal } from '@ziroeda/common/dialogs/dialog_unsaved_changes.js';
 import { standardHelpMenu } from '@ziroeda/common/eda_base_frame_help_menu.js';
 import { setLanguageMenuItem } from '@ziroeda/common/eda_base_frame_language_menu.js';
 import { FRAME_T } from '@ziroeda/common/frame_type.js';
@@ -396,10 +395,7 @@ export function SimulatorFrame({
               />
             ),
           ),
-        unsavedChanges: (aMessage) =>
-          showModal<UnsavedChangesResult>((end) => (
-            <UnsavedChangesDialog message={aMessage} onResult={end} />
-          )),
+        unsavedChanges: ShowUnsavedChangesModal,
         screenshot: mpWindowScreenshot,
         download: downloadBlob,
       }),

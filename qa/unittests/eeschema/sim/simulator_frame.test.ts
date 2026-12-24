@@ -5,6 +5,7 @@
  * SIMULATOR_FRAME with the real engine: a run fills the grids, the workbook and the project keep
  * what the user set up, and closing asks about it (simulator_frame.cpp, simulator_frame_ui.cpp).
  */
+import { Pgm } from '@ziroeda/common/pgm_base.js';
 import {
   EESCHEMA_DEFAULTS,
   setEeschemaSettingsProvider,
@@ -132,4 +133,14 @@ it('closing asks about a changed workbook, and Cancel keeps the window', async (
   expect(destroy).toHaveBeenCalledOnce();
   expect(asked).toBe(2);
   expect(wxFileExists(WORKBOOK)).toBe(false);
+});
+
+it('a frame taken off with its schematic writes nothing into the project', async () => {
+  const save = vi.spyOn(Pgm().GetSettingsManager(), 'SaveProject');
+  const frame = await open(schematic());
+  save.mockClear();
+
+  await frame.Close(true);
+  expect(save).not.toHaveBeenCalled();
+  save.mockRestore();
 });

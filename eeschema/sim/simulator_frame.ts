@@ -223,18 +223,15 @@ export class SIMULATOR_FRAME extends KIWAY_PLAYER {
     super.SaveSettings(aCfg);
     updateEeschemaSettings((cfg) => this.m_ui.SaveSettings(cfg.simulator));
 
-    this.saveNgspiceSettings();
+    if (this.ngspiceSettings().SaveToFile()) this.m_schematicFrame.OnModify();
   }
 
   /**
-   * The workbook's name and the compatibility mode into the project. Upstream leaves writing the
-   * project file to the schematic's next save; the window's save here does not write it, and a
-   * browser tab closes without asking, so it is written now.
+   * The settings into the project file. Upstream leaves that to the schematic's next save; the
+   * window's save here does not write the project file, and a browser tab closes without asking.
    */
-  private saveNgspiceSettings(): void {
-    if (!this.ngspiceSettings().SaveToFile()) return;
-
-    this.m_schematicFrame.OnModify();
+  private saveProject(): void {
+    this.SaveSettings(this.config());
     Pgm().GetSettingsManager().SaveProject(this.Prj());
   }
 
@@ -516,7 +513,7 @@ export class SIMULATOR_FRAME extends KIWAY_PLAYER {
   SaveWorkbook(aPath: string): boolean {
     if (!this.m_ui.SaveWorkbook(aPath)) return false;
 
-    this.saveNgspiceSettings();
+    this.saveProject();
 
     this.m_workbookModified = false;
     this.UpdateTitle();
@@ -618,7 +615,11 @@ export class SIMULATOR_FRAME extends KIWAY_PLAYER {
    */
   async Close(aForce = false): Promise<boolean> {
     if (this.m_isClosing) return true;
-    if (!aForce && !(await this.canCloseWindow())) return false;
+    if (!aForce) {
+      if (!(await this.canCloseWindow())) return false;
+
+      this.saveProject();
+    }
 
     this.m_isClosing = true;
     this.doCloseWindow();
