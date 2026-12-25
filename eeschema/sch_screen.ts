@@ -97,6 +97,7 @@ export interface PICKED_SYMBOL {
   KeepSymbol?: boolean;
   PlaceAllUnits?: boolean;
   Fields: readonly (readonly [FIELD_T, string])[];
+  UserFields?: readonly (readonly [string, string])[];
 }
 
 export class SCH_SCREEN extends BASE_SCREEN {

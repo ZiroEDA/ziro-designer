@@ -326,6 +326,18 @@ export class SCH_SYMBOL extends SYMBOL {
       }
     }
 
+    if (aSel.UserFields) {
+      for (const [fieldName, fieldValue] of aSel.UserFields) {
+        if (!fieldName) continue;
+        let field = symbol.GetField(fieldName);
+        if (!field) {
+          field = symbol.AddField(new SCH_FIELD(symbol, FIELD_T.USER, fieldName));
+          field.SetVisible(false);
+        }
+        field.SetText(fieldValue);
+      }
+    }
+
     return symbol;
   }
 

@@ -124,6 +124,8 @@ export interface DIALOG_SYMBOL_FIELDS_TABLE_WINDOW {
   saveFileDialog?(aDefaultName: string): Promise<string | null>;
   /** `wxFFile( aPath, "wb" ).Write( aText )`: false when the file cannot be written. */
   writeFile(aPath: string, aText: string): boolean;
+  /** Optional ZIROPART BOM cost estimator launcher. */
+  openBomCost?(): void;
   /** `KIWAY::Player( FRAME_FOOTPRINT_CHOOSER )->ShowModal( &fpid )`: the picked LIB_ID or null. */
   chooseFootprint(aCurrent: string): Promise<string | null>;
   /** `Show( aShow )` / `Raise()` / `Destroy()`: the React window. */
@@ -2160,6 +2162,7 @@ export function DialogSymbolFieldsTable({
       onSidebarToggle={() => d.OnSidebarToggle()}
       status={d.m_status}
       onExport={() => void d.OnExport()}
+      onOpenBomCost={d.m_window.openBomCost ? () => d.m_window.openBomCost?.() : undefined}
       onApply={() => d.OnSaveAndContinue()}
       onOK={() => d.OnOk()}
       onCancel={() => d.OnCancel()}

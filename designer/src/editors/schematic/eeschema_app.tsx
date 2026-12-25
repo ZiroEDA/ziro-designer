@@ -44,6 +44,8 @@ import {
 } from '@ziroeda/pcbnew/cross-probing.js';
 import type { ComponentProps, JSX } from 'react';
 import { SchematicEditor } from '@ziroeda/eeschema/sch_edit_frame_ui.js';
+import { ZiroPartBomModal } from '../../ziropart/ZiroPartBomModal.js';
+import { registerZiroPartSchApi } from '../../ziropart/store.js';
 
 /** CvPcb's window with the program's own `CVPCB_APP` — a component so the
  *  `useCvpcbApp()` hook runs inside it. */
@@ -121,19 +123,22 @@ export function useEeschemaApp(): EESCHEMA_APP {
       PresencePanel: (props) => <PresencePanel {...props} />,
 
       AssignFootprints: (props) => <AssignFootprintsWithApp {...props} />,
+      ZiroPartBomModal: (props) => <ZiroPartBomModal {...props} />,
     }),
     [],
   );
 }
 
-/** The AI pane drives whichever schematic frame is shown. */
+/** The AI pane, Learn guide, and ZIROPART dock drive whichever schematic frame is shown. */
 const registerAiScriptApi = (api: SchScriptApi) => {
   const offAi = registerAiBridge(schBridge(api));
   // The Learn guide reads the same frame: what is on the sheet and which tool is on.
   const offLearn = registerLearnSch(api);
+  const offZiroPart = registerZiroPartSchApi(api);
   return () => {
     offAi();
     offLearn();
+    offZiroPart();
   };
 };
 

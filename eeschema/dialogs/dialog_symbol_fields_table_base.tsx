@@ -102,6 +102,7 @@ export interface DIALOG_SYMBOL_FIELDS_TABLE_BASE_PROPS {
   /** The status text DIALOG_SYMBOL_FIELDS_TABLE writes after an export or a save. */
   status: string;
   onExport: () => void;
+  onOpenBomCost?: () => void;
   onApply: () => void;
   onOK: () => void;
   onCancel: () => void;
@@ -488,6 +489,11 @@ export function DIALOG_SYMBOL_FIELDS_TABLE_BASE(
           <SizerItem flag={wxALIGN_CENTER_VERTICAL | wxRIGHT} border={10}>
             <Button label={_('Export')} onClick={p.onExport} />
           </SizerItem>
+          {p.onOpenBomCost && (
+            <SizerItem flag={wxALIGN_CENTER_VERTICAL | wxRIGHT} border={10}>
+              <Button label={_('ZIROPART Cost...')} onClick={p.onOpenBomCost} />
+            </SizerItem>
+          )}
           <SizerItem flag={wxALIGN_CENTER_VERTICAL | wxRIGHT} border={10}>
             <Button label={_('Apply, Save Schematic & Continue')} onClick={p.onApply} />
           </SizerItem>
