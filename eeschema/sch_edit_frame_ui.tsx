@@ -4,6 +4,7 @@
 import type { HOSTED_LIBRARY } from '@ziroeda/common/libraries/library_manager.js';
 import { REMOTE_PROVIDER_SETTINGS } from '@ziroeda/common/remote_provider_settings.js';
 import type { REMOTE_PROVIDER_CHOICE } from './widgets/ziro_parts.js';
+import { buildBom, type BomRow } from './exporters/bom.js';
 import { Reporter } from '@ziroeda/common/reporter.js';
 import type { INCREMENT_ANNOTATIONS_VALUES } from './tools/sch_editor_control.js';
 import { ANNOTATE_ALGO_T, ANNOTATE_ORDER_T, ANNOTATE_SCOPE_T } from './sch_reference_list.js';
@@ -491,6 +492,7 @@ function chooserToPicked(aResult: SymbolChooserResult): PICKED_SYMBOL {
     KeepSymbol: aResult.keepSymbol,
     PlaceAllUnits: aResult.placeAllUnits,
     Fields: fields,
+    ...(aResult.userFields?.length ? { UserFields: aResult.userFields } : {}),
   };
 }
 
@@ -830,6 +832,7 @@ export function SchematicEditor({
     DialogSymbolChooser,
     DialogRescueEach,
     SymbolChooserFrame,
+    ZiroPartBomModal,
   } = app;
   const [error, setError] = useState<string | null>(null);
   const initial = useMemo<Schematic | null>(() => {
@@ -1563,6 +1566,7 @@ export function SchematicEditor({
     message: string;
     resolve: (aResult: UnsavedChangesResult) => void;
   } | null>(null);
+  const [bomCostRows, setBomCostRows] = useState<readonly BomRow[] | null>(null);
   /** `new DIALOG_SYMBOL_FIELDS_TABLE( this )`, as GetSymbolFieldsTableDialog asks for one. */
   const fieldsTableFactoryRef = useRef<() => DIALOG_SYMBOL_FIELDS_TABLE | null>(() => null);
   /** `new DIALOG_ERC( this )`, as SCH_EDIT_FRAME::GetErcDialog asks for one. */
@@ -4301,6 +4305,12 @@ export function SchematicEditor({
         else downloadBlob(new Blob([text], { type: 'text/csv' }), file);
         return true;
       },
+      openBomCost: ZiroPartBomModal
+        ? () => {
+            const allDocs = docRef.current ? [...docsWith(docRef.current).values()] : [];
+            setBomCostRows(buildBom(allDocs));
+          }
+        : undefined,
       chooseFootprint: (current) =>
         new Promise<string | null>((resolve) =>
           setFpChooser({ current, commit: resolve, fpFilters: [], cancel: () => resolve(null) }),
@@ -6195,6 +6205,9 @@ export function SchematicEditor({
             )}
             {ercDialog?.shown && <DialogErc dialog={ercDialog.dialog} />}
             {fieldsTable?.shown && <DialogSymbolFieldsTable dialog={fieldsTable.dialog} />}
+            {bomCostRows && ZiroPartBomModal && (
+              <ZiroPartBomModal rows={bomCostRows} onClose={() => setBomCostRows(null)} />
+            )}
             {fieldsTextEntry && (
               <WX_TEXT_ENTRY_DIALOG
                 label={fieldsTextEntry.message}

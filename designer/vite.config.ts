@@ -4,6 +4,7 @@ import { sentryVitePlugin } from '@sentry/vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ziroPartDevApiPlugin } from './ziropart_dev_api.js';
 
 function gitSha(short = false): string | undefined {
   try {
@@ -112,6 +113,7 @@ export default defineConfig({
   worker: { format: 'es' },
   plugins: [
     react(),
+    ziroPartDevApiPlugin(process.cwd()),
     /**
      * The app is installed, not fetched.
      *

@@ -1,0 +1,18 @@
+{
+  "name": "@ziroeda/ziropart",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ZIROPART electronic component catalog, pricing engine, importer, and BOM cost evaluator.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./*.js": "./*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

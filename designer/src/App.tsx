@@ -192,6 +192,11 @@ const DrawingSheetEditor = lazy(() =>
     default: m.DrawingSheetEditor,
   })),
 );
+const ZiroPartDock = lazy(() =>
+  import('./ziropart/ZiroPartDock.js').then((m) => ({
+    default: m.ZiroPartDock,
+  })),
+);
 const ImageConverter = lazy(() =>
   import('./editors/image/ImageConverter.js').then((m) => ({ default: m.ImageConverter })),
 );
@@ -2547,6 +2552,11 @@ export function App(): JSX.Element {
     <ProjectSyncProvider projectName={projectName} projectUid={openUid} view={syncView}>
       {manager}
       {view !== 'home' && <SaveIndicator />}
+      {(view === 'schematic' || view === 'pcb') && (
+        <Suspense fallback={null}>
+          <ZiroPartDock />
+        </Suspense>
+      )}
       {aiEnabled() && <AiDock />}
       {learnEnabled() && (
         <Suspense fallback={null}>

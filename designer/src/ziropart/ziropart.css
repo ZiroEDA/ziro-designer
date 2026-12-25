@@ -1,0 +1,372 @@
+/* ZIROPART Electronic Component Catalog & Price Engine styles.
+ * Reuses GTK dark chrome CSS variables defined in common/widgets/shell.css. */
+
+.zp-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 440px;
+  background: var(--chrome-bg2, #272727);
+  color: var(--chrome-fg, #f7f7f7);
+  font-size: 12px;
+}
+
+.zp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--chrome-bg, #2c2c2c);
+  border-bottom: 1px solid var(--chrome-border, #1e1e1e);
+}
+
+.zp-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--selection-fg, #ffffff);
+  margin-right: 6px;
+}
+
+.zp-brand-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--selection-bg, #e95420);
+  color: var(--selection-fg, #ffffff);
+  font-weight: 600;
+}
+
+.zp-search {
+  flex: 1 1 220px;
+  min-width: 160px;
+  padding: 4px 8px;
+  background: var(--chrome-bg2, #272727);
+  color: var(--view-fg, #ffffff);
+  border: 1px solid var(--chrome-border, #1e1e1e);
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+.zp-select {
+  padding: 4px 6px;
+  background: var(--chrome-bg2, #272727);
+  color: var(--view-fg, #ffffff);
+  border: 1px solid var(--chrome-border, #1e1e1e);
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+.zp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--chrome-fg-muted, #c3c8d0);
+  cursor: pointer;
+  user-select: none;
+}
+
+.zp-btn {
+  padding: 4px 10px;
+  background: #373737;
+  color: var(--chrome-fg, #f7f7f7);
+  border: 1px solid var(--chrome-border, #1e1e1e);
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.zp-btn:hover {
+  background: var(--chrome-hover, rgb(247 247 247 / 14.9%));
+}
+
+.zp-btn-primary {
+  background: var(--selection-bg, #e95420);
+  color: var(--selection-fg, #ffffff);
+  border-color: var(--selection-bg, #e95420);
+  font-weight: 600;
+}
+
+.zp-btn-primary:hover {
+  filter: brightness(1.08);
+  background: var(--selection-bg, #e95420);
+}
+
+.zp-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.zp-body {
+  display: grid;
+  grid-template-columns: 165px minmax(280px, 1fr) 295px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.zp-sidebar {
+  border-right: 1px solid var(--chrome-border, #1e1e1e);
+  background: var(--chrome-bg, #2c2c2c);
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.zp-cat-header {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--chrome-fg-muted, #c3c8d0);
+  padding: 4px 10px;
+}
+
+.zp-cat-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--chrome-fg, #f7f7f7);
+  padding: 5px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zp-cat-item:hover {
+  background: var(--chrome-hover, rgb(247 247 247 / 14.9%));
+}
+
+.zp-cat-item.active {
+  background: var(--selection-bg, #e95420);
+  color: var(--selection-fg, #ffffff);
+  font-weight: 600;
+}
+
+.zp-table-wrap {
+  overflow: auto;
+  border-right: 1px solid var(--chrome-border, #1e1e1e);
+}
+
+.zp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.zp-table th {
+  position: sticky;
+  top: 0;
+  background: var(--chrome-bg, #2c2c2c);
+  color: var(--chrome-fg-muted, #c3c8d0);
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--chrome-border, #1e1e1e);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.zp-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #1e1e1e;
+  vertical-align: top;
+}
+
+.zp-table tr {
+  cursor: pointer;
+}
+
+.zp-table tbody tr:hover {
+  background: var(--chrome-hover, rgb(247 247 247 / 14.9%));
+}
+
+.zp-table tbody tr.selected {
+  background: rgb(233 84 32 / 24%);
+}
+
+.zp-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.zp-muted {
+  color: var(--chrome-fg-muted, #c3c8d0);
+}
+
+.zp-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.zp-badge-verified {
+  background: rgb(101 187 106 / 20%);
+  color: var(--encrypted-icon-fg, #65bb6a);
+}
+
+.zp-badge-estimated,
+.zp-badge-stale {
+  background: rgb(233 160 32 / 22%);
+  color: #f3b54a;
+}
+
+.zp-badge-unavailable,
+.zp-badge-unmatched {
+  background: rgb(180 183 188 / 16%);
+  color: var(--chrome-fg-muted, #c3c8d0);
+}
+
+.zp-inspector {
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--chrome-bg2, #272727);
+}
+
+.zp-insp-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--view-fg, #ffffff);
+  word-break: break-word;
+}
+
+.zp-kv {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 4px 8px;
+  font-size: 11px;
+}
+
+.zp-kv-k {
+  color: var(--chrome-fg-muted, #c3c8d0);
+}
+
+.zp-tiers {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  border: 1px solid var(--chrome-border, #1e1e1e);
+}
+
+.zp-tiers th,
+.zp-tiers td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--chrome-border, #1e1e1e);
+}
+
+.zp-tiers th {
+  background: var(--chrome-bg, #2c2c2c);
+  color: var(--chrome-fg-muted, #c3c8d0);
+  text-align: left;
+}
+
+.zp-tiers td:last-child,
+.zp-tiers th:last-child {
+  text-align: right;
+}
+
+.zp-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.zp-importer {
+  padding: 10px;
+  background: var(--chrome-bg, #2c2c2c);
+  border-bottom: 1px solid var(--chrome-border, #1e1e1e);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zp-importer textarea {
+  width: 100%;
+  min-height: 90px;
+  background: var(--chrome-bg2, #272727);
+  color: var(--view-fg, #ffffff);
+  border: 1px solid var(--chrome-border, #1e1e1e);
+  border-radius: 3px;
+  padding: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+
+.zp-bom-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(110px, 1fr));
+  gap: 8px;
+  padding: 10px;
+  background: var(--chrome-bg, #2c2c2c);
+  border-bottom: 1px solid var(--chrome-border, #1e1e1e);
+}
+
+.zp-bom-card {
+  background: var(--chrome-bg2, #272727);
+  border: 1px solid var(--chrome-border, #1e1e1e);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.zp-bom-card-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--chrome-fg-muted, #c3c8d0);
+}
+
+.zp-bom-card-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--view-fg, #ffffff);
+  margin-top: 2px;
+}
+
+.zp-dock-pill {
+  position: fixed;
+  right: 16px;
+  bottom: 34px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--chrome-bg, #2c2c2c);
+  border: 1px solid var(--chrome-border, #1e1e1e);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 45%);
+}
+
+.zp-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 0;
+  background: var(--chrome-bg, #2c2c2c);
+  border-bottom: 1px solid var(--chrome-border, #1e1e1e);
+}
+
+.zp-mode-tab {
+  padding: 5px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  color: var(--chrome-fg-muted, #c3c8d0);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.zp-mode-tab.active {
+  color: var(--view-fg, #ffffff);
+  border-bottom-color: var(--selection-bg, #e95420);
+}

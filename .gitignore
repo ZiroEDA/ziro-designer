@@ -25,3 +25,6 @@ tools/demos/index.json*.bak
 
 # Cloudflare wrangler local state
 .wrangler/
+
+# Local ZIROPART price cache (never commit scraped/cached supplier offers)
+.ziropart-cache/

@@ -102,6 +102,16 @@ export interface EESCHEMA_APP {
     onOk: (libId: string) => void;
     onCancel: () => void;
   }) => ReactNode;
+  /** Optional ZIROPART BOM Cost Estimator modal opened from Symbol Fields / BOM. */
+  ZiroPartBomModal?: (props: {
+    rows: readonly {
+      refs: string;
+      qty: number;
+      fields: Record<string, string>;
+      dnp: boolean;
+    }[];
+    onClose: () => void;
+  }) => ReactNode;
   /** `EDA_BASE_FRAME::ShowPreferences()`, opened on a page. */
   PreferencesDialog: (props: { initialPage?: PrefsPageId; onClose: () => void }) => ReactNode;
   /** The home link in the menu bar's left slot. */

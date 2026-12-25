@@ -27,6 +27,8 @@ export interface SymbolChooserResult {
   unit: number;
   /** Field edits, currently just a footprint override: [name, value]. */
   fields: [string, string][];
+  /** Additional user-defined symbol fields (e.g. Manufacturer, MPN, ZiroPart): [name, value]. */
+  userFields?: [string, string][];
   /** "Place repeated copies", keep the symbol selected for subsequent clicks. */
   keepSymbol: boolean;
   /** "Place all units", sequentially place all units of the symbol. */

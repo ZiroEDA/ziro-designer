@@ -34,6 +34,7 @@
     "@ziroeda/potrace": "workspace:*",
     "@ziroeda/sexpr": "workspace:*",
     "@ziroeda/wx": "workspace:*",
+    "@ziroeda/ziropart": "workspace:*",
     "@ziroeda/zint": "workspace:*"
   },
   "devDependencies": {

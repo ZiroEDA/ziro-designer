@@ -30,6 +30,10 @@ import type { DialogSymbolChooserProps } from '@ziroeda/eeschema/picksymbol.js';
 import { useDialogControl } from '../../../ui/useDialogControl.js';
 import { DialogShim } from '@ziroeda/common/dialog_shim.js';
 import { _ } from '@ziroeda/wx/translation.js';
+import type { PublicCatalogPart } from '@ziroeda/ziropart';
+import { ZiroPartCatalogPanel } from '../../../ziropart/ZiroPartCatalogPanel.js';
+import { buildChooserResultFromPart, resolveLibSymbolForPart } from '../../../ziropart/store.js';
+import { loadSymbol } from '../symbols/index.js';
 
 /** [data] The dialog with a ZIRO Parts tab: room for its categories, list and previews side by
  *  side. Without that tab it is KiCad's own size (`.ze-symbol-chooser`). */
@@ -47,6 +51,7 @@ export function DialogSymbolChooser({
 }: DialogSymbolChooserProps): JSX.Element {
   const panelRef = useRef<PanelSymbolChooserHandle>(null);
   const [itemCount, setItemCount] = useState(0);
+  const [mode, setMode] = useState<'libraries' | 'ziropart'>('libraries');
 
   // onLazyLoadUpdate runs once in the constructor, so the count is in the title
   // from the outset, including the "(0 items loaded)" of an empty tree.
@@ -83,6 +88,14 @@ export function DialogSymbolChooser({
   // first opened, so A on KiCad costs what it does without it.
   const [ziroOpened, setZiroOpened] = useState(onZiroTab);
   const ziroRef = useRef<PanelZiroPartsHandle>(null);
+
+  const acceptZiroPart = useCallback(
+    async (part: PublicCatalogPart) => {
+      const libSym = await resolveLibSymbolForPart(part, loadSymbol);
+      onOk(buildChooserResultFromPart(part, libSym, keepSymbol, placeAllUnits));
+    },
+    [onOk, keepSymbol, placeAllUnits],
+  );
   // `SetInitialFocus( m_chooserPanel->GetFocusTarget() )` (dialog_symbol_chooser.cpp:102): the
   // filter, read when the dialog is shown - the tree's own focus() on mount lands while the
   // window is still hidden for its first layout, and a hidden control takes no focus, so
@@ -133,46 +146,71 @@ export function DialogSymbolChooser({
 
   return (
     <DialogShim
-      title={title}
+      title={mode === 'ziropart' ? _('ZIROPART Component Catalog') : title}
       onClose={onCancel}
       className="ze-symbol-chooser"
       initialFocus={focusTarget}
       // One size for both tabs, so switching never moves the window.
       {...(remoteProvider ? { style: ZIRO_PARTS_SIZE } : {})}
     >
+      {!powerFilter && (
+        <div className="zp-mode-bar" role="tablist" aria-label={_('Symbol source')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'libraries'}
+            className={`zp-mode-tab${mode === 'libraries' ? ' active' : ''}`}
+            onClick={() => setMode('libraries')}
+          >
+            {_('KiCad Libraries')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'ziropart'}
+            className={`zp-mode-tab${mode === 'ziropart' ? ' active' : ''}`}
+            onClick={() => setMode('ziropart')}
+          >
+            ZIROPART Catalog
+          </button>
+        </div>
+      )}
       <div className="ze-modal-body">
-        {remoteProvider ? (
-          <Notebook
-            selection={page}
-            onPageChanged={(aPage) => {
-              setPage(aPage);
-              if (aPage === 1) setZiroOpened(true);
-            }}
-            pages={[
-              { text: 'KiCad', content: chooser },
-              {
-                text: 'ZIRO Parts',
-                content: ziroOpened && (
-                  <PanelZiroParts
-                    ref={ziroRef}
-                    app={SYMBOL_CHOOSER_APP}
-                    provider={remoteProvider.choice}
-                    frame={remoteProvider.frame}
-                    onSelectionChanged={setZiroPart}
-                    onAccept={acceptZiro}
-                    onSearchKiCad={(aQuery) => {
-                      setPage(0);
-                      panelRef.current?.SetSearchString(aQuery);
-                    }}
-                    onError={DisplayErrorMessage}
-                  />
-                ),
-              },
-            ]}
-          />
-        ) : (
-          chooser
-        )}
+        <div style={{ display: mode === 'libraries' ? 'contents' : 'none' }}>
+          {remoteProvider ? (
+            <Notebook
+              selection={page}
+              onPageChanged={(aPage) => {
+                setPage(aPage);
+                if (aPage === 1) setZiroOpened(true);
+              }}
+              pages={[
+                { text: 'KiCad', content: chooser },
+                {
+                  text: 'ZIRO Parts',
+                  content: ziroOpened && (
+                    <PanelZiroParts
+                      ref={ziroRef}
+                      app={SYMBOL_CHOOSER_APP}
+                      provider={remoteProvider.choice}
+                      frame={remoteProvider.frame}
+                      onSelectionChanged={setZiroPart}
+                      onAccept={acceptZiro}
+                      onSearchKiCad={(aQuery) => {
+                        setPage(0);
+                        panelRef.current?.SetSearchString(aQuery);
+                      }}
+                      onError={DisplayErrorMessage}
+                    />
+                  ),
+                },
+              ]}
+            />
+          ) : (
+            chooser
+          )}
+        </div>
+        {mode === 'ziropart' && <ZiroPartCatalogPanel onPlacePart={acceptZiroPart} />}
       </div>
       <div className="ze-modal-footer ze-chooser-footer">
         <CheckBox

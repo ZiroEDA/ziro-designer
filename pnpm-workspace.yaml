@@ -17,4 +17,5 @@ packages:
   - "utils/*"
   - "bitmaps_png"
   - "qa"
+  - "ziropart"
   - "docs"
