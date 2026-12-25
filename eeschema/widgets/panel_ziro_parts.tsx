@@ -210,6 +210,10 @@ function filterValues(aParts: readonly ZIRO_ROW[], aTitle: string): string[] {
   );
 }
 
+// [data] ours, no KiCad window has them: four filters across the dialog, four rows each.
+const FILTER_WIDTH = 150;
+const FILTER_LIST_HEIGHT = 86;
+
 /** One filter: a type's values under one title, with a box to find one among many. */
 function PartFilter({
   title,
@@ -226,27 +230,43 @@ function PartFilter({
   const asked = find.trim().toLowerCase();
   const listed = values.filter((v) => v.toLowerCase().includes(asked) || chosen.includes(v));
   return (
-    <div className="ze-chooser-filter">
-      <StaticText label={title} />
-      <WxSearchCtrl
-        value={find}
-        onChange={setFind}
-        onCancel={() => setFind('')}
-        descriptiveText={_('Filter')}
-        ariaLabel={`Find ${title}`}
-      />
-      <WxListBox
-        items={listed}
-        selection={wxNOT_FOUND}
-        selections={chosen.map((v) => listed.indexOf(v))}
-        // Ctrl and Shift choose several; a click on the only one chosen lets it go
-        onSelectRows={(rows) => {
-          const next = rows.map((r) => listed[r]!);
-          onChange(next.length === 1 && chosen.length === 1 && next[0] === chosen[0] ? [] : next);
-        }}
-        ariaLabel={title}
-      />
-    </div>
+    <BoxSizer orient={wxVERTICAL}>
+      <SizerItem flag={wxEXPAND} minSize={[FILTER_WIDTH, -1]} maxSize={[FILTER_WIDTH, -1]}>
+        <StaticText label={title} />
+      </SizerItem>
+      <SizerItem
+        flag={wxEXPAND | wxTOP}
+        border={5}
+        minSize={[FILTER_WIDTH, -1]}
+        maxSize={[FILTER_WIDTH, -1]}
+      >
+        <WxSearchCtrl
+          value={find}
+          onChange={setFind}
+          onCancel={() => setFind('')}
+          descriptiveText={_('Filter')}
+          ariaLabel={`Find ${title}`}
+        />
+      </SizerItem>
+      <SizerItem
+        flag={wxEXPAND | wxTOP}
+        border={5}
+        minSize={[FILTER_WIDTH, FILTER_LIST_HEIGHT]}
+        maxSize={[FILTER_WIDTH, FILTER_LIST_HEIGHT]}
+      >
+        <WxListBox
+          items={listed}
+          selection={wxNOT_FOUND}
+          selections={chosen.map((v) => listed.indexOf(v))}
+          // Ctrl and Shift choose several; a click on the only one chosen lets it go
+          onSelectRows={(rows) => {
+            const next = rows.map((r) => listed[r]!);
+            onChange(next.length === 1 && chosen.length === 1 && next[0] === chosen[0] ? [] : next);
+          }}
+          ariaLabel={title}
+        />
+      </SizerItem>
+    </BoxSizer>
   );
 }
 
