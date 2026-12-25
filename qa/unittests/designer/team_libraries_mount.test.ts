@@ -23,6 +23,7 @@ import {
   withTeamsRow,
 } from '@ziroeda/designer/src/fs/team_libraries_mount.js';
 import {
+  deleteProject,
   listSyncMeta,
   readProjectFile,
   saveProject,
@@ -224,11 +225,14 @@ describe('mounted', () => {
       },
     } as never);
   });
-  afterEach(() => {
+  afterEach(async () => {
     unmount();
     unmount = () => {};
     setCloudBackend(null);
     vi.useRealTimers();
+    // Offline, every team library on the device is mounted, in the order of random ids: one left
+    // by an earlier test would take the name `Lab`.
+    await deleteProject(libId);
   });
 
   it('puts the team’s files at /Teams/<team>, and names its libraries in the nested table', async () => {
