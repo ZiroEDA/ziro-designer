@@ -407,7 +407,7 @@ export const TREE_EXCEPTIONS: Record<string, string> = {
   'eeschema/widgets/symbol_chooser_right_panel.tsx':
     'PANEL_SYMBOL_CHOOSER::constructRightPanel as its own widget, for the ZIRO Parts tab: the same previews and a 3D pane under them',
   'eeschema/widgets/ziro_parts.ts':
-    "ZIRO: the ZIRO Parts tab's catalogue source - KiCad's remote-provider metadata, manifests and REMOTE_SYMBOL_IMPORT_JOB, plus our catalogue.json; not a KiCad file",
+    "ZIRO: the ZIRO Parts tab's parts source - KiCad's remote-provider metadata, manifests and REMOTE_SYMBOL_IMPORT_JOB, plus our own part lists; not a KiCad file",
   'eeschema/widgets/ziro_search.ts':
     "ZIRO: the search behind the ZIRO Parts tab. KiCad shows a provider's own web page instead.",
   'gerbview/gerbview_settings_bridge.ts':

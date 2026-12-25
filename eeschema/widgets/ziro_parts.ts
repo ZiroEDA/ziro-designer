@@ -9,7 +9,9 @@
  * (`REMOTE_PROVIDER_CLIENT::DiscoverProvider`), each part's manifest
  * (`REMOTE_PROVIDER_PART_MANIFEST::FromJson`), and the files the manifest lists. Placing a part is
  * `REMOTE_SYMBOL_IMPORT_JOB`, exactly as PANEL_REMOTE_SYMBOL runs it. The one thing added is the
- * catalogue itself (`catalogue.json`): the categories and the parts' public fields.
+ * parts list. It is tens of thousands of parts, so it comes in pieces, each when it is looked at:
+ * `index.json` (the categories), `list/<type>.json` and `prices/<type>.json` (one type's parts), and
+ * `search.json` (what a search reads and shows of every part) once something is typed.
  */
 import { REMOTE_PROVIDER_CLIENT } from '@ziroeda/common/remote_provider_client.js';
 import type { REMOTE_PROVIDER_METADATA } from '@ziroeda/common/remote_provider_metadata.js';
@@ -24,6 +26,8 @@ import {
 } from '../remote_symbol_import_job.js';
 import type { LibSymbol } from '../types.js';
 import { _ } from '@ziroeda/wx/translation.js';
+import { yieldToEventLoop } from '@ziroeda/common/yield_to_event_loop.js';
+import { ZIRO_SEARCH } from './ziro_search.js';
 
 /** `REMOTE_PROVIDER_ENTRY` as the tab uses it: which provider, and where its metadata is. */
 export interface REMOTE_PROVIDER_CHOICE {
@@ -38,6 +42,8 @@ export interface ZIRO_SUBCATEGORY {
   name: string;
   /** Other words people call it by, space separated: "mlcc cer". */
   keywords?: string;
+  /** How many parts it has. */
+  count: number;
 }
 
 export interface ZIRO_CATEGORY {
@@ -49,73 +55,58 @@ export interface ZIRO_CATEGORY {
   subs: ZIRO_SUBCATEGORY[];
 }
 
-/** One part's public fields, as the catalogue lists it. */
-export interface ZIRO_PART {
+/** What the list shows of a part: all that a search result carries. */
+export interface ZIRO_ROW {
   zid: string;
   mpn: string;
   maker: string;
-  value: string;
-  current: string;
-  dcr: string;
-  tol: string;
   size: string;
+  /** What it is, its main values included: "Transistor NPN 40V 200mA, SOT-23". */
+  description: string;
+  category: string;
+  sub: string;
   /** Rupees per piece for one; null when the supplier lists no price. */
   price: number | null;
   /** Cheaper from a quantity up: [from, rupees per piece], the first from the least sold. */
   price_breaks?: [number, number][];
-  /** Whether it can be ordered now; absent when the catalogue does not say. */
+  /** Whether it can be ordered now; absent when the store does not say. */
   in_stock?: boolean;
   /** Days until it ships: 1 is on the store's shelf, more is ordered in first. */
   ship_days?: number;
   /** The fewest the store sells, when that is more than one. */
   min_qty?: number;
-  category: string;
-  sub: string;
+  /** Where the part is bought: the provider's own address, which forwards to the store of the day. */
+  page: string;
+  /** What this kind of part is chosen by: [label, value] pairs such as ["Resistance", "4.7kΩ"]. */
+  specs: [string, string][];
+}
+
+/** One part's public fields, as its type's list has it. */
+export interface ZIRO_PART extends ZIRO_ROW {
   /** The footprint's name, without a library. */
   footprint: string;
-  description: string;
-  /** Site-relative: the provider serves the PDF; '' when there is none yet. */
+  /** The maker's own PDF; '' when there is none yet. */
   datasheet: string;
-  /**
-   * Where the part is bought: the provider's own address, which forwards to the store of the day.
-   * Absent in an older catalogue, where a part opens its page on the provider's site.
-   */
-  page?: string;
   /**
    * The symbol's name in its file, when the part number is not a usable one (a '/' or ','
    * in it); the part number otherwise.
    */
   symbol_name?: string;
-  /**
-   * What this kind of part is chosen by, in the order a list shows it: [label, value] pairs such
-   * as ["Resistance", "4.7kΩ"] or ["Description", "Quad comparator"]. Absent in an older
-   * catalogue, where value/current/dcr/tol stand for an inductor's.
-   */
-  specs?: [string, string][];
 }
 
-/** \a aPart's specs, or the inductor fields an older catalogue carried instead. */
-export function partSpecs(aPart: ZIRO_PART): readonly (readonly [string, string])[] {
-  if (aPart.specs) return aPart.specs;
-  const legacy: [string, string][] = [
-    ['Value', aPart.value],
-    ['Rated current', aPart.current],
-    ['DCR', aPart.dcr],
-    ['Tolerance', aPart.tol],
-  ];
-  return legacy.filter(([, v]) => v);
-}
+/** \a aPart's type, as the tree and the files name it: "capacitors/ceramic". */
+export const partType = (aPart: ZIRO_ROW): string => `${aPart.category}/${aPart.sub}`;
 
 /** The spec labels \a aParts have between them, each where it first appears. */
-export function specColumns(aParts: readonly ZIRO_PART[]): string[] {
+export function specLabels(aParts: readonly ZIRO_ROW[]): string[] {
   const seen = new Set<string>();
-  for (const p of aParts) for (const [label] of partSpecs(p)) seen.add(label);
+  for (const p of aParts) for (const [label] of p.specs) seen.add(label);
   return [...seen];
 }
 
 /** \a aPart's value for spec \a aLabel; '' when it has none. */
-export function specValue(aPart: ZIRO_PART, aLabel: string): string {
-  return partSpecs(aPart).find(([l]) => l === aLabel)?.[1] ?? '';
+export function specValue(aPart: ZIRO_ROW, aLabel: string): string {
+  return aPart.specs.find(([l]) => l === aLabel)?.[1] ?? '';
 }
 
 /**
@@ -131,58 +122,104 @@ export function PartLink(aHref: string, aSite: string): string | null {
   }
 }
 
-/** `prices.json`: what the store said last, apart from the catalogue because it changes daily. */
+/** What the store said last of one part. */
+interface ZIRO_PRICE {
+  price: number | null;
+  breaks: [number, number][];
+  /** null when the store does not say. */
+  in_stock: boolean | null;
+  days?: number | null;
+  min_qty?: number | null;
+  /** When the store was asked, ISO 8601. */
+  checked: string;
+}
+
+/** `prices/<type>.json`: apart from the parts because it changes daily. */
 export interface ZIRO_PRICES {
   gst_included: boolean;
-  parts: Record<
-    string,
-    {
-      price: number | null;
-      breaks: [number, number][];
-      /** null when the store does not say. */
-      in_stock: boolean | null;
-      days?: number | null;
-      min_qty?: number | null;
-      /** When the store was asked, ISO 8601. */
-      checked: string;
-    }
-  >;
+  parts: Record<string, ZIRO_PRICE>;
 }
 
 /** [data] A price this old is not shown: it is no longer what the store asks. */
 const PRICE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** \a aCatalogue with the prices and stock of \a aPrices that are still fresh at \a aNow. */
-export function WithPrices(
-  aCatalogue: ZIRO_CATALOGUE,
-  aPrices: ZIRO_PRICES,
+/** \a aParts with the prices and stock of \a aPrices that are still fresh at \a aNow. */
+export function WithPrices<T extends ZIRO_ROW>(
+  aParts: readonly T[],
+  aPrices: Pick<ZIRO_PRICES, 'parts'>,
   aNow: number,
-): ZIRO_CATALOGUE {
-  return {
-    ...aCatalogue,
-    gst_included: aPrices.gst_included,
-    parts: aCatalogue.parts.map((part) => {
-      const p = aPrices.parts[part.zid];
-      if (!p || !(aNow - Date.parse(p.checked) <= PRICE_MAX_AGE_MS)) return part;
-      return {
-        ...part,
-        price: p.price,
-        price_breaks: p.breaks,
-        ...(p.in_stock === null ? {} : { in_stock: p.in_stock }),
-        ...(p.days ? { ship_days: p.days } : {}),
-        ...(p.min_qty && p.min_qty > 1 ? { min_qty: p.min_qty } : {}),
-      };
-    }),
-  };
+): T[] {
+  return aParts.map((part) => {
+    const p = aPrices.parts[part.zid];
+    if (!p || !(aNow - Date.parse(p.checked) <= PRICE_MAX_AGE_MS)) return part;
+    return {
+      ...part,
+      price: p.price,
+      price_breaks: p.breaks,
+      ...(p.in_stock === null ? {} : { in_stock: p.in_stock }),
+      ...(p.days ? { ship_days: p.days } : {}),
+      ...(p.min_qty && p.min_qty > 1 ? { min_qty: p.min_qty } : {}),
+    };
+  });
 }
 
-export interface ZIRO_CATALOGUE {
+/** `index.json`: what the tab opens with. */
+export interface ZIRO_INDEX {
   /** The store the parts' `page` links open, for saying so. */
   store?: { name: string };
-  /** Whether the prices have GST in them; our own catalogue's always did. */
-  gst_included?: boolean;
+  /** A part's `page`, with {zid} for its number. */
+  page: string;
   categories: ZIRO_CATEGORY[];
+}
+
+/** One type's parts, with their prices. */
+export interface ZIRO_TYPE_LIST {
+  /** Whether the prices have GST in them. */
+  gst_included: boolean;
   parts: ZIRO_PART[];
+}
+
+/** A part in `search.json`; the price, stock, days and day read are absent when never read. */
+export type ZIRO_SEARCH_ROW = [
+  zid: string,
+  mpn: string,
+  maker: string,
+  size: string,
+  description: string,
+  values: string[],
+  price?: number | null,
+  in_stock?: boolean | null,
+  days?: number | null,
+  /** Days since 1970. */
+  checked?: number,
+];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The parts \a aRows of type \a aType stand for, as the list shows them. */
+export function searchParts(
+  aRows: readonly ZIRO_SEARCH_ROW[],
+  aType: string,
+  aPage: string,
+  aNow: number,
+): ZIRO_ROW[] {
+  const [category = '', sub = ''] = aType.split('/');
+  const prices: Record<string, ZIRO_PRICE> = {};
+  const parts = aRows.map((r): ZIRO_ROW => {
+    const [zid, mpn, maker, size, description, values, price, in_stock, days, checked] = r;
+    if (checked !== undefined)
+      prices[zid] = {
+        price: price ?? null,
+        breaks: [],
+        in_stock: in_stock ?? null,
+        days: days ?? null,
+        checked: new Date(checked * DAY_MS).toISOString(),
+      };
+    const page = aPage.replace('{zid}', zid);
+    const specs = values.map((v): [string, string] => ['', v]);
+    return { zid, mpn, maker, size, description, category, sub, price: null, page, specs };
+  });
+  return WithPrices(parts, { parts: prices }, aNow);
 }
 
 /** The nickname a downloaded part's libraries get: `remote_` + the manifest's target library. */
@@ -193,6 +230,9 @@ export class ZIRO_PARTS_SOURCE {
   private m_metadata: Promise<REMOTE_PROVIDER_METADATA | null> | null = null;
   private m_metadataError = '';
   private readonly m_manifests = new Map<string, Promise<REMOTE_PROVIDER_PART_MANIFEST | null>>();
+  private m_index: Promise<ZIRO_INDEX | null> | null = null;
+  private m_search: Promise<ZIRO_SEARCH | null> | null = null;
+  private readonly m_lists = new Map<string, Promise<ZIRO_TYPE_LIST | null>>();
   private readonly m_files = new Map<string, Promise<string | null>>();
 
   constructor(
@@ -228,32 +268,74 @@ export class ZIRO_PARTS_SOURCE {
     return metadata ? new URL(aPath, `${metadata.api_base_url}/`).href : null;
   }
 
-  /** The categories and parts; null when the provider cannot be reached. */
-  async Catalogue(): Promise<ZIRO_CATALOGUE | null> {
-    const url = await this.url('catalogue.json');
+  /** The provider's file \a aPath as JSON; null when it cannot be had. */
+  private async json<T>(aPath: string): Promise<T | null> {
+    const url = await this.url(aPath);
     if (!url) return null;
     try {
       const response = await fetch(url);
-      if (!response.ok) return null;
-      const catalogue = (await response.json()) as ZIRO_CATALOGUE;
-      const prices = await this.prices();
-      return prices ? WithPrices(catalogue, prices, Date.now()) : catalogue;
+      return response.ok ? ((await response.json()) as T) : null;
     } catch {
       return null;
     }
   }
 
-  /** The store's prices, or null: a catalogue without them is still a catalogue. */
-  private async prices(): Promise<ZIRO_PRICES | null> {
-    const url = await this.url('prices.json');
-    if (!url) return null;
-    try {
-      const response = await fetch(url);
-      const prices = response.ok ? ((await response.json()) as ZIRO_PRICES) : null;
-      return prices?.parts ? prices : null;
-    } catch {
-      return null;
+  /** The categories; null when the provider cannot be reached. Asked again after a failure. */
+  Index(): Promise<ZIRO_INDEX | null> {
+    this.m_index ??= this.json<ZIRO_INDEX>('index.json').then((index) => {
+      if (!index) this.m_index = null;
+      return index;
+    });
+    return this.m_index;
+  }
+
+  /** The parts of \a aType, with their prices; null when they cannot be had now. */
+  List(aType: string): Promise<ZIRO_TYPE_LIST | null> {
+    let p = this.m_lists.get(aType);
+    if (!p) {
+      p = Promise.all([
+        this.json<{ parts: ZIRO_PART[] }>(`list/${aType}.json`),
+        // a list without prices is still a list
+        this.json<ZIRO_PRICES>(`prices/${aType}.json`),
+      ]).then(([list, prices]) => {
+        if (!list) {
+          this.m_lists.delete(aType);
+          return null;
+        }
+        return {
+          gst_included: prices?.gst_included ?? false,
+          parts: prices?.parts ? WithPrices(list.parts, prices, Date.now()) : list.parts,
+        };
+      });
+      this.m_lists.set(aType, p);
     }
+    return p;
+  }
+
+  /** The search over every part: a type at a time, so that typing goes on while it is made. */
+  Search(): Promise<ZIRO_SEARCH | null> {
+    this.m_search ??= (async () => {
+      const [index, rows] = await Promise.all([
+        this.Index(),
+        this.json<Record<string, ZIRO_SEARCH_ROW[]>>('search.json'),
+      ]);
+      if (!index || !rows) {
+        this.m_search = null;
+        return null;
+      }
+      const search = new ZIRO_SEARCH(index.categories);
+      for (const [type, parts] of Object.entries(rows)) {
+        await yieldToEventLoop();
+        search.Add(searchParts(parts, type, index.page, Date.now()));
+      }
+      return search;
+    })();
+    return this.m_search;
+  }
+
+  /** All that is known of \a aRow, from its type's list. */
+  async Part(aRow: ZIRO_ROW): Promise<ZIRO_PART | null> {
+    return (await this.List(partType(aRow)))?.parts.find((p) => p.zid === aRow.zid) ?? null;
   }
 
   /** The datasheet's address, for opening in a new tab. */

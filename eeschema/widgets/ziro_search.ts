@@ -5,7 +5,7 @@
  * a value as the quantity it is: "0.1uF" finds 100nF, "4k7" finds 4.7kΩ, "ceramic 100nF 0603" is a
  * type, a value and a size. Not KiCad's: its chooser matches text (EDA_COMBINED_MATCHER).
  */
-import { type ZIRO_CATALOGUE, type ZIRO_PART, partSpecs } from './ziro_parts.js';
+import type { ZIRO_CATEGORY, ZIRO_ROW } from './ziro_parts.js';
 
 const PREFIX: Record<string, number> = {
   p: 1e-12,
@@ -79,7 +79,7 @@ export function queryWords(aQuery: string): string[] {
 }
 
 interface INDEXED {
-  part: ZIRO_PART;
+  part: ZIRO_ROW;
   mpn: string;
   /** Part number, ZIRO number, maker, package and description, folded: a word is found in it. */
   text: string;
@@ -95,26 +95,30 @@ const startsName = (aWord: string, aNames: readonly string[]): boolean => {
 };
 
 export class ZIRO_SEARCH {
-  private readonly m_parts: INDEXED[];
+  private readonly m_parts: INDEXED[] = [];
+  /** By type, "capacitors/ceramic". */
+  private readonly m_names = new Map<string, string[]>();
 
-  constructor(aCatalogue: ZIRO_CATALOGUE) {
-    const names = new Map<string, string[]>();
+  constructor(aCategories: readonly ZIRO_CATEGORY[]) {
     const words = (...s: (string | undefined)[]): string[] =>
       fold(s.filter(Boolean).join(' '))
         .split(/[^a-z0-9Ω]+/)
         .filter(Boolean);
-    for (const c of aCatalogue.categories)
+    for (const c of aCategories)
       for (const s of c.subs)
-        names.set(`${c.slug}/${s.slug}`, words(c.name, c.keywords, s.name, s.keywords));
-    this.m_parts = aCatalogue.parts.map((part) => ({
-      part,
-      mpn: fold(part.mpn),
-      text: fold([part.mpn, part.zid, part.maker, part.size, part.description].join(' ')),
-      names: names.get(`${part.category}/${part.sub}`) ?? [],
-      quantities: partSpecs(part)
-        .map(([, v]) => parseQuantity(v))
-        .filter((q) => q !== null),
-    }));
+        this.m_names.set(`${c.slug}/${s.slug}`, words(c.name, c.keywords, s.name, s.keywords));
+  }
+
+  /** \a aParts can be found from now on. */
+  Add(aParts: readonly ZIRO_ROW[]): void {
+    for (const part of aParts)
+      this.m_parts.push({
+        part,
+        mpn: fold(part.mpn),
+        text: fold([part.mpn, part.zid, part.maker, part.size, part.description].join(' ')),
+        names: this.m_names.get(`${part.category}/${part.sub}`) ?? [],
+        quantities: part.specs.map(([, v]) => parseQuantity(v)).filter((q) => q !== null),
+      });
   }
 
   /**
@@ -122,7 +126,7 @@ export class ZIRO_SEARCH {
    * numbers that start with it, then what is in stock, each in the catalogue's own order (which is
    * how much a part is used). An empty query is every part, in that order.
    */
-  Find(aQuery: string): ZIRO_PART[] {
+  Find(aQuery: string): ZIRO_ROW[] {
     const words = queryWords(aQuery).map((w) => ({ text: fold(w), quantity: parseQuantity(w) }));
     if (words.length === 0) return this.m_parts.map((p) => p.part);
 

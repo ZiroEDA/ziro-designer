@@ -6001,6 +6001,22 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="
   display: flex;
   min-height: 0;
 }
+/* One filter of the ZIRO Parts tab: a title, a search entry and a list that scrolls. */
+.ze-chooser-filter {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px; /* [data] the 5 KiCad's sizers put between controls */
+  width: 150px; /* [data] ours, no KiCad window: four filters across the dialog */
+  height: 150px; /* [data] ours: the title, the entry and four rows */
+}
+.ze-chooser-filter > .ze-libtree-entry {
+  flex: none;
+}
+.ze-chooser-filter > .ze-listbox {
+  flex: 1 1 0;
+  min-height: 0;
+}
 .ze-chooser-treepane {
   flex: 1;
   min-width: 0;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 ZiroEDA and contributors.
 /** The ZIRO Parts tab's search: values read as quantities, categories and parts in one box. */
-import type { ZIRO_CATALOGUE, ZIRO_PART } from '@ziroeda/eeschema/widgets/ziro_parts.js';
+import type { ZIRO_CATEGORY, ZIRO_ROW } from '@ziroeda/eeschema/widgets/ziro_parts.js';
 import { parseQuantity, queryWords, ZIRO_SEARCH } from '@ziroeda/eeschema/widgets/ziro_search.js';
 import { describe, expect, it } from 'vitest';
 
@@ -11,37 +11,32 @@ const part = (
   size: string,
   specs: [string, string][],
   in_stock = true,
-): ZIRO_PART => ({
+): ZIRO_ROW => ({
   zid: `Z-${mpn}`,
   mpn,
   maker: 'Murata',
-  value: '',
-  current: '',
-  dcr: '',
-  tol: '',
   size,
   price: null,
   in_stock,
   category: sub === 'chip' ? 'resistors' : 'capacitors',
   sub,
-  footprint: '',
   description: '',
-  datasheet: '',
+  page: '',
   specs,
 });
 
-const CATALOGUE: ZIRO_CATALOGUE = {
+const CATALOGUE: { categories: ZIRO_CATEGORY[]; parts: ZIRO_ROW[] } = {
   categories: [
     {
       slug: 'capacitors',
       name: 'Capacitors',
       keywords: 'cap',
       subs: [
-        { slug: 'ceramic', name: 'Ceramic', keywords: 'mlcc' },
-        { slug: 'tantalum', name: 'Tantalum' },
+        { slug: 'ceramic', name: 'Ceramic', keywords: 'mlcc', count: 3 },
+        { slug: 'tantalum', name: 'Tantalum', count: 1 },
       ],
     },
-    { slug: 'resistors', name: 'Resistors', subs: [{ slug: 'chip', name: 'Chip' }] },
+    { slug: 'resistors', name: 'Resistors', subs: [{ slug: 'chip', name: 'Chip', count: 1 }] },
   ],
   parts: [
     part(
@@ -72,7 +67,11 @@ const CATALOGUE: ZIRO_CATALOGUE = {
     ]),
   ],
 };
-const find = (q: string) => new ZIRO_SEARCH(CATALOGUE).Find(q).map((p) => p.mpn);
+const find = (q: string) => {
+  const search = new ZIRO_SEARCH(CATALOGUE.categories);
+  search.Add(CATALOGUE.parts);
+  return search.Find(q).map((p) => p.mpn);
+};
 
 describe('a value is read as the quantity it is', () => {
   it.each([
